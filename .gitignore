@@ -1,11 +1,9 @@
 # Rust build artifacts
-/target/
-/dist/
+src-tauri/target/
+src-tauri/gen/schemas/
 
 # Local compiled binaries
 *.exe
-*.exe.old
-*.exe.new
 *.msi
 *.sig
 *.key

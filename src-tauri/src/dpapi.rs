@@ -10,10 +10,10 @@ pub fn key_file_path(app_data_dir: &Path) -> PathBuf {
 #[cfg(windows)]
 pub fn encrypt_string(plaintext: &str) -> Result<Vec<u8>, String> {
     use std::ptr;
-    use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Cryptography::{
         CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
     };
+    use windows_sys::Win32::Foundation::LocalFree;
 
     let bytes = plaintext.as_bytes();
     let in_blob = CRYPT_INTEGER_BLOB {
@@ -53,10 +53,10 @@ pub fn encrypt_string(plaintext: &str) -> Result<Vec<u8>, String> {
 #[cfg(windows)]
 pub fn decrypt_string(ciphertext: &[u8]) -> Result<String, String> {
     use std::ptr;
-    use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Cryptography::{
         CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
     };
+    use windows_sys::Win32::Foundation::LocalFree;
 
     if ciphertext.is_empty() {
         return Err("Şifreli veri boş.".to_string());
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn roundtrip_encrypt_decrypt() {
-        let sample = "AIzaSyTestKey1234567890_YksStudioTürkçe";
+        let sample = "AIzaSyTestKey1234567890_ÖzelTürkçeKarakterler";
         let encrypted = encrypt_string(sample).expect("encryption should succeed");
         assert_ne!(encrypted, sample.as_bytes());
         let decrypted = decrypt_string(&encrypted).expect("decryption should succeed");
