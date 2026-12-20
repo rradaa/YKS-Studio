@@ -33,21 +33,23 @@
 
   window.desktopStorage = {
     load: () => invoke('storage_load'),
-    save: (exams, branches) =>
+    save: (exams, branches, mistakesMeta) =>
       invoke('storage_save', {
         data: {
           exams: Array.isArray(exams) ? exams : [],
-          branches: Array.isArray(branches) ? branches : []
+          branches: Array.isArray(branches) ? branches : [],
+          ...(mistakesMeta && typeof mistakesMeta === 'object' ? { mistakesMeta } : {})
         }
       }).catch((err) => {
         console.error('Disk depolama kaydı başarısız:', err);
         return false;
       }),
-    exportBackup: (exams, branches) =>
+    exportBackup: (exams, branches, mistakesMeta) =>
       invoke('backup_export', {
         data: {
           exams: Array.isArray(exams) ? exams : [],
-          branches: Array.isArray(branches) ? branches : []
+          branches: Array.isArray(branches) ? branches : [],
+          ...(mistakesMeta && typeof mistakesMeta === 'object' ? { mistakesMeta } : {})
         }
       }),
     importBackup: () => invoke('backup_import')

@@ -5,11 +5,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-
-const FLUX_COOLDOWN_SECS: u64 = 60;
-static LAST_FLUX_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 use std::time::{Duration, Instant};
 use uuid::Uuid;
+
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-flash-lite-latest";
+pub const FALLBACK_GEMINI_MODEL: &str = "gemini-flash-latest";
+const FLUX_COOLDOWN_SECS: u64 = 60;
+const AI_HORDE_ANON_KEY: &str = "0000000000";
+static LAST_FLUX_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 
 static GEMINI_REQUEST_ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -129,119 +132,92 @@ struct GeminiCallResult {
 pub fn default_models() -> Vec<ModelInfo> {
     vec![
         ModelInfo {
-            id: "gemini-3.5-flash-lite".to_string(),
-            label: "Gemini 3.5 Flash-Lite".to_string(),
-            kind: "chat".to_string(),
-            free: true,
-            badge: "Ücretsiz · Hızlı".to_string(),
-        },
-        ModelInfo {
-            id: "gemini-3.8-flash".to_string(),
-            label: "Gemini 3.8 Flash".to_string(),
-            kind: "chat".to_string(),
-            free: true,
-            badge: "Ücretsiz · Güçlü".to_string(),
-        },
-        ModelInfo {
-            id: "gemini-3.6-flash".to_string(),
-            label: "Gemini 3.6 Flash".to_string(),
-            kind: "chat".to_string(),
-            free: true,
-            badge: "Ücretsiz · Dengeli".to_string(),
-        },
-        ModelInfo {
-            id: "gemini-flash-latest".to_string(),
-            label: "Gemini Flash (Otomatik Güncel)".to_string(),
+            id: DEFAULT_GEMINI_MODEL.to_string(),
+            label: "Gemini".to_string(),
             kind: "chat".to_string(),
             free: true,
             badge: "Ücretsiz".to_string(),
         },
         ModelInfo {
             id: "free-flux".to_string(),
-            label: "Ücretsiz Görsel (Flux · 1/dk)".to_string(),
+            label: "Ücretsiz Görsel (Pollinations · 1/dk)".to_string(),
             kind: "image".to_string(),
             free: true,
             badge: "Ücretsiz".to_string(),
         },
+        ModelInfo {
+            id: "free-horde".to_string(),
+            label: "Ücretsiz Görsel (AI Horde)".to_string(),
+            kind: "image".to_string(),
+            free: true,
+            badge: "Ücretsiz · Sıralı".to_string(),
+        },
     ]
 }
 
+fn free_image_models() -> Vec<ModelInfo> {
+    default_models()
+        .into_iter()
+        .filter(|m| m.kind == "image")
+        .collect()
+}
+
+pub fn count_active_chat_models(body: &Value) -> usize {
+    let Some(arr) = body.get("models").and_then(Value::as_array) else {
+        return 0;
+    };
+    let mut seen: Vec<String> = Vec::new();
+    for item in arr {
+        let raw_name = item.get("name").and_then(Value::as_str).unwrap_or_default();
+        let id = raw_name.trim_start_matches("models/").trim();
+        if !id.starts_with("gemini-") {
+            continue;
+        }
+        let lower = id.to_lowercase();
+        // Omni ve sohbet dışı modelleri dışarıda bırak
+        if !lower.contains("flash")
+            || lower.contains("omni")
+            || lower.contains("image")
+            || lower.contains("pro")
+            || lower.contains("embedding")
+            || lower.contains("tts")
+            || lower.contains("aqa")
+            || lower.contains("bisect")
+            || lower.contains("robotics")
+            || lower.contains("computer-use")
+            || lower.contains("audio")
+            || lower.contains("live")
+        {
+            continue;
+        }
+        let supports_generate = item
+            .get("supportedGenerationMethods")
+            .and_then(Value::as_array)
+            .map(|m| m.iter().any(|v| v.as_str() == Some("generateContent")))
+            .unwrap_or(false);
+        if supports_generate && !seen.iter().any(|s| s == id) {
+            seen.push(id.to_string());
+        }
+    }
+    seen.len()
+}
+
 pub fn filter_active_models(body: &Value) -> Vec<ModelInfo> {
-    let mut chat_models: Vec<ModelInfo> = Vec::new();
-    let image_models: Vec<ModelInfo> = vec![ModelInfo {
-        id: "free-flux".to_string(),
-        label: "Ücretsiz Görsel (Flux · 1/dk)".to_string(),
-        kind: "image".to_string(),
+    // Kullanıcıya her zaman tek bir "Gemini" sohbet seçeneği gösterilir;
+    // arka planda önce flash-lite-latest, hata verirse flash-latest denenir.
+    let _active_count = count_active_chat_models(body);
+    let mut models = vec![ModelInfo {
+        id: DEFAULT_GEMINI_MODEL.to_string(),
+        label: "Gemini".to_string(),
+        kind: "chat".to_string(),
         free: true,
         badge: "Ücretsiz".to_string(),
     }];
-
-    if let Some(arr) = body.get("models").and_then(Value::as_array) {
-        for item in arr {
-            let raw_name = item.get("name").and_then(Value::as_str).unwrap_or_default();
-            let id = raw_name.trim_start_matches("models/").trim();
-            if !id.starts_with("gemini-") {
-                continue;
-            }
-            let lower = id.to_lowercase();
-            // Yalnızca ücretsiz Flash / Flash-Lite sohbet modelleri
-            if !lower.contains("flash")
-                || lower.contains("image")
-                || lower.contains("pro")
-                || lower.contains("embedding")
-                || lower.contains("tts")
-                || lower.contains("aqa")
-                || lower.contains("bisect")
-                || lower.contains("robotics")
-                || lower.contains("computer-use")
-                || lower.contains("audio")
-                || lower.contains("live")
-            {
-                continue;
-            }
-
-            let methods = item.get("supportedGenerationMethods").and_then(Value::as_array);
-            let supports_generate = methods
-                .map(|m| m.iter().any(|v| v.as_str() == Some("generateContent")))
-                .unwrap_or(false);
-            if !supports_generate {
-                continue;
-            }
-
-            let display = item
-                .get("displayName")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(id)
-                .to_string();
-
-            if !chat_models.iter().any(|m| m.id == id) {
-                let badge = if lower.contains("lite") {
-                    "Ücretsiz · Hızlı"
-                } else {
-                    "Ücretsiz · Flash"
-                };
-                chat_models.push(ModelInfo {
-                    id: id.to_string(),
-                    label: display,
-                    kind: "chat".to_string(),
-                    free: true,
-                    badge: badge.to_string(),
-                });
-            }
-        }
-    }
-
-    chat_models.sort_by(|a, b| b.id.cmp(&a.id));
-    if chat_models.is_empty() {
-        chat_models = default_models().into_iter().filter(|m| m.kind == "chat").collect();
-    }
-    chat_models.extend(image_models);
-    chat_models
+    models.extend(free_image_models());
+    models
 }
 
-pub async fn list_active_models(api_key: &str) -> Result<Vec<ModelInfo>, String> {
+async fn fetch_active_models_body(api_key: &str) -> Result<Value, String> {
     let client = Client::builder()
         .timeout(Duration::from_secs(12))
         .build()
@@ -265,13 +241,17 @@ pub async fn list_active_models(api_key: &str) -> Result<Vec<ModelInfo>, String>
         return Err(format!("Gemini API hatası ({status}): {msg}"));
     }
 
+    Ok(data)
+}
+
+pub async fn list_active_models(api_key: &str) -> Result<Vec<ModelInfo>, String> {
+    let data = fetch_active_models_body(api_key).await?;
     Ok(filter_active_models(&data))
 }
 
 pub async fn test_api_key(api_key: &str) -> Result<usize, String> {
-    let models = list_active_models(api_key).await?;
-    let chat_count = models.iter().filter(|m| m.kind == "chat").count();
-    Ok(chat_count)
+    let data = fetch_active_models_body(api_key).await?;
+    Ok(count_active_chat_models(&data))
 }
 
 pub fn percent_encode(input: &str) -> String {
@@ -350,21 +330,25 @@ fn mark_flux_request_now() {
     *guard = Some(Instant::now());
 }
 
-async fn generate_free_flux_image(client: &Client, prompt: &str) -> Result<ImageResponse, String> {
+async fn generate_pollinations_image(
+    client: &Client,
+    prompt: &str,
+    model_param: &str,
+    response_model_id: &str,
+    label: &str,
+) -> Result<ImageResponse, String> {
     let wait = flux_cooldown_remaining_secs();
     if wait > 0 {
         return Err(format!(
-            "Ücretsiz görsel servisi (Flux) dakikada 1 görsel üretir. Yeni görsel için {wait} saniye bekle."
+            "Ücretsiz görsel servisi ({label}) dakikada 1 görsel üretir. Yeni görsel için {wait} saniye bekle."
         ));
     }
 
     let encoded = percent_encode(prompt);
     let seed = (Uuid::new_v4().as_u128() % 999_999_999) as u64;
     let url = format!(
-        "https://image.pollinations.ai/prompt/{encoded}?model=flux&width=1024&height=1024&nologo=true&seed={seed}"
+        "https://image.pollinations.ai/prompt/{encoded}?model={model_param}&width=1024&height=1024&nologo=true&seed={seed}"
     );
-
-    mark_flux_request_now();
 
     let resp = client
         .get(&url)
@@ -372,14 +356,26 @@ async fn generate_free_flux_image(client: &Client, prompt: &str) -> Result<Image
         .header("User-Agent", "YKS-Studio/1.2")
         .send()
         .await
-        .map_err(|_| "Ücretsiz görsel servisine şu an ulaşılamıyor. İnternetini kontrol edip 1 dakika sonra tekrar dene.".to_string())?;
+        .map_err(|_| {
+            "Ücretsiz görsel servisine şu an ulaşılamıyor. İnternetini kontrol edip tekrar dene."
+                .to_string()
+        })?;
 
     let status = resp.status().as_u16();
+    // Yalnızca başarılı üretim veya 429 rate-limit yanıtında 60s bekleme başlat
+    // (ağ kopması veya 402/5xx geçici hatalarda kullanıcıyı gereksiz kilitleme)
+    if (200..300).contains(&status) || status == 429 {
+        mark_flux_request_now();
+    }
     if status == 401 || status == 402 || status == 429 || status >= 500 {
-        return Err("Ücretsiz görsel servisi (Flux) dakikada 1 görsel sınırı nedeniyle şu an bekletiyor. 60 saniye bekleyip tekrar dene.".to_string());
+        return Err(format!(
+            "Ücretsiz görsel servisi ({label}) şu an limit/yoğunluk nedeniyle bekletiyor (durum {status}). Biraz bekleyip tekrar dene veya AI Horde seçeneğini dene."
+        ));
     }
     if !resp.status().is_success() {
-        return Err(format!("Görsel oluşturulamadı (durum {status}). 1 dakika bekleyip tekrar dene."));
+        return Err(format!(
+            "Görsel oluşturulamadı (durum {status}). 1 dakika bekleyip tekrar dene."
+        ));
     }
 
     let mime = resp
@@ -390,10 +386,15 @@ async fn generate_free_flux_image(client: &Client, prompt: &str) -> Result<Image
         .unwrap_or_else(|| "image/jpeg".to_string());
 
     if !mime.starts_with("image/") {
-        return Err("Ücretsiz görsel servisi şu an yoğun. 60 saniye bekleyip tekrar dene.".to_string());
+        return Err(format!(
+            "Ücretsiz görsel servisi ({label}) şu an yoğun. 60 saniye bekleyip tekrar dene."
+        ));
     }
 
-    let bytes = resp.bytes().await.map_err(|e| format!("Görsel indirilemedi: {e}"))?;
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| format!("Görsel indirilemedi: {e}"))?;
     if bytes.len() <= 512 {
         return Err("Ücretsiz görsel servisi boş görüntü döndürdü. 60 saniye bekleyip tekrar dene.".to_string());
     }
@@ -401,9 +402,175 @@ async fn generate_free_flux_image(client: &Client, prompt: &str) -> Result<Image
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     Ok(ImageResponse {
         data_url: format!("data:{mime};base64,{b64}"),
-        text: Some(format!("Ücretsiz Flux ile oluşturuldu: \"{prompt}\"")),
-        model: "free-flux".to_string(),
+        text: Some(format!("Ücretsiz {label} ile oluşturuldu: \"{prompt}\"")),
+        model: response_model_id.to_string(),
         provider: "pollinations".to_string(),
+    })
+}
+
+async fn cancel_horde_job(client: &Client, id: &str) {
+    let url = format!("https://aihorde.net/api/v2/generate/status/{id}");
+    let _ = client
+        .delete(&url)
+        .timeout(Duration::from_secs(6))
+        .header("Client-Agent", "YKSStudio:1.2:https://github.com/rradaa/YKS-Studio")
+        .send()
+        .await;
+}
+
+async fn generate_free_horde_image(client: &Client, prompt: &str) -> Result<ImageResponse, String> {
+    let payload = json!({
+        "prompt": prompt,
+        "params": {
+            "width": 512,
+            "height": 512,
+            "steps": 20,
+            "n": 1,
+            "sampler_name": "k_euler",
+            "cfg_scale": 6.5
+        },
+        "nsfw": false,
+        "r2": true,
+        "models": ["Deliberate", "Dreamshaper", "stable_diffusion"]
+    });
+
+    let submit_resp = client
+        .post("https://aihorde.net/api/v2/generate/async")
+        .timeout(Duration::from_secs(20))
+        .header("Content-Type", "application/json")
+        .header("apikey", AI_HORDE_ANON_KEY)
+        .header("Client-Agent", "YKSStudio:1.2:https://github.com/rradaa/YKS-Studio")
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|_| "AI Horde ücretsiz görsel servisine ulaşılamadı. İnternetini kontrol et.".to_string())?;
+
+    let submit_status = submit_resp.status().as_u16();
+    let submit_data: Value = submit_resp.json().await.unwrap_or_else(|_| json!({}));
+    if !(200..300).contains(&submit_status) {
+        let msg = submit_data
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("İstek kabul edilmedi.");
+        return Err(format!("AI Horde hatası ({submit_status}): {msg}"));
+    }
+
+    let Some(job_id) = submit_data.get("id").and_then(Value::as_str) else {
+        return Err("AI Horde iş kimliği döndürmedi.".to_string());
+    };
+
+    let check_url = format!("https://aihorde.net/api/v2/generate/check/{job_id}");
+    let deadline = Instant::now() + Duration::from_secs(90);
+
+    loop {
+        if Instant::now() >= deadline {
+            cancel_horde_job(client, job_id).await;
+            return Err("AI Horde ücretsiz sırası şu an yoğun ve 90 saniyede tamamlanmadı. Sana veya Flux modelini deneyebilirsin.".to_string());
+        }
+
+        tokio::time::sleep(Duration::from_secs(4)).await;
+
+        let check_resp = match client.get(&check_url).timeout(Duration::from_secs(12)).send().await {
+            Ok(r) => r,
+            Err(_) => continue,
+        };
+        let check_status = check_resp.status().as_u16();
+        if check_status == 404 {
+            return Err("AI Horde görevi zaman aşımına uğradı veya sunucudan kaldırıldı. Tekrar dene.".to_string());
+        }
+        if !(200..300).contains(&check_status) {
+            continue;
+        }
+        let check_data: Value = check_resp.json().await.unwrap_or_else(|_| json!({}));
+
+        if check_data.get("faulted").and_then(Value::as_bool) == Some(true) {
+            return Err("AI Horde görsel oluşturma sırasında hata bildirdi. Tekrar dene.".to_string());
+        }
+        if check_data.get("is_possible").and_then(Value::as_bool) == Some(false) {
+            cancel_horde_job(client, job_id).await;
+            return Err("AI Horde üzerinde şu an uygun ücretsiz worker yok. Daha sonra tekrar dene.".to_string());
+        }
+        if check_data.get("done").and_then(Value::as_bool) == Some(true) {
+            break;
+        }
+    }
+
+    let status_url = format!("https://aihorde.net/api/v2/generate/status/{job_id}");
+    let status_resp = client
+        .get(&status_url)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| format!("AI Horde sonucu alınamadı: {e}"))?;
+    if !status_resp.status().is_success() {
+        return Err(format!(
+            "AI Horde sonucu alınamadı (durum {}). Tekrar dene.",
+            status_resp.status().as_u16()
+        ));
+    }
+    let status_data: Value = status_resp.json().await.unwrap_or_else(|_| json!({}));
+
+    let Some(gen) = status_data
+        .get("generations")
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.first())
+    else {
+        return Err("AI Horde boş görsel yanıtı döndürdü.".to_string());
+    };
+
+    let Some(img_val) = gen.get("img").and_then(Value::as_str).filter(|s| !s.is_empty()) else {
+        return Err("AI Horde görsel verisi bulunamadı.".to_string());
+    };
+    let used_model = gen
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or("AI Horde");
+
+    let data_url = if img_val.starts_with("http://") || img_val.starts_with("https://") {
+        let img_resp = client
+            .get(img_val)
+            .timeout(Duration::from_secs(30))
+            .send()
+            .await
+            .map_err(|e| format!("AI Horde görseli indirilemedi: {e}"))?;
+        if !img_resp.status().is_success() {
+            return Err(format!(
+                "AI Horde görseli indirilemedi (durum {}). Tekrar dene.",
+                img_resp.status().as_u16()
+            ));
+        }
+        let content_type = img_resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.split(';').next().unwrap_or("").trim().to_lowercase());
+        let mime = match content_type.as_deref() {
+            Some(ct) if ct.starts_with("image/") => ct.to_string(),
+            Some(ct) if !ct.is_empty() && ct != "application/octet-stream" => {
+                return Err("AI Horde geçersiz bir görsel yanıtı döndürdü. Tekrar dene.".to_string());
+            }
+            _ => "image/webp".to_string(),
+        };
+        let bytes = img_resp
+            .bytes()
+            .await
+            .map_err(|e| format!("AI Horde görsel verisi okunamadı: {e}"))?;
+        if bytes.len() <= 512 {
+            return Err("AI Horde boş görüntü döndürdü.".to_string());
+        }
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        format!("data:{mime};base64,{b64}")
+    } else if img_val.starts_with("data:image/") {
+        img_val.to_string()
+    } else {
+        format!("data:image/webp;base64,{img_val}")
+    };
+
+    Ok(ImageResponse {
+        data_url,
+        text: Some(format!("Ücretsiz AI Horde ({used_model}) ile oluşturuldu: \"{prompt}\"")),
+        model: "free-horde".to_string(),
+        provider: "aihorde".to_string(),
     })
 }
 
@@ -431,15 +598,20 @@ pub async fn generate_image(
         .build()
         .map_err(|e| format!("HTTP istemcisi başlatılamadı: {e}"))?;
 
-    if model == "free-flux" || model.starts_with("pollinations") {
-        return generate_free_flux_image(&client, prompt).await;
+    if model == "free-flux" || model == "free-sana" || model.starts_with("pollinations") {
+        return generate_pollinations_image(&client, prompt, "flux", "free-flux", "Pollinations")
+            .await;
+    }
+
+    if model == "free-horde" || model == "aihorde" {
+        return generate_free_horde_image(&client, prompt).await;
     }
 
     // Gemini Native Image Generation
     let key = api_key
         .filter(|k| !k.trim().is_empty())
         .ok_or_else(|| {
-            "Gemini görsel modeli için API anahtarı gerekli. Ücretsiz ve anahtarsız çizim için 'Ücretsiz Görsel (Flux)' modelini seçebilirsin."
+            "Gemini görsel modeli için API anahtarı gerekli. Ücretsiz ve anahtarsız çizim için 'Ücretsiz Görsel (Pollinations)' veya 'AI Horde' modelini seçebilirsin."
                 .to_string()
         })?;
 
@@ -479,7 +651,7 @@ pub async fn generate_image(
             });
         }
         return Err(
-            "Gemini yanıt döndürdü ancak görsel verisi bulunamadı. Model seçiciden 'Ücretsiz Görsel (Flux)' deneyebilirsin."
+            "Gemini yanıt döndürdü ancak görsel verisi bulunamadı. Model seçiciden 'Ücretsiz Görsel (Sana)' veya 'AI Horde' deneyebilirsin."
                 .to_string(),
         );
     }
@@ -491,7 +663,7 @@ pub async fn generate_image(
 
     if status == 429 || status == 403 || msg.to_lowercase().contains("billing") {
         return Err(format!(
-            "Gemini görsel kotası / faturalandırma kısıtı ({status}): {msg} — Model seçiciden 'Ücretsiz Görsel (Flux)' seçeneğini anahtarsız kullanabilirsin."
+            "Gemini görsel kotası / faturalandırma kısıtı ({status}): {msg} — Model seçiciden 'Ücretsiz Görsel (Sana)' veya 'AI Horde' seçeneğini anahtarsız kullanabilirsin."
         ));
     }
 
@@ -711,6 +883,35 @@ async fn try_interactions_api(
     extract_gemini_text(&data)
 }
 
+pub fn build_model_order(requested: Option<&str>) -> Vec<String> {
+    let cleaned = requested
+        .map(|m| m.trim().trim_start_matches("models/"))
+        .filter(|m| !m.is_empty());
+
+    let mut order: Vec<String> = Vec::new();
+    if let Some(m) = cleaned {
+        let lower = m.to_lowercase();
+        let is_legacy_or_alias = lower == "gemini"
+            || lower.contains("omni")
+            || lower.starts_with("gemini-1.")
+            || lower.starts_with("gemini-2.")
+            || lower.starts_with("gemini-3.")
+            || lower == DEFAULT_GEMINI_MODEL
+            || lower == FALLBACK_GEMINI_MODEL;
+        if !is_legacy_or_alias {
+            order.push(m.to_string());
+        }
+    }
+
+    for candidate in [DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL] {
+        if !order.iter().any(|x| x == candidate) {
+            order.push(candidate.to_string());
+        }
+    }
+
+    order
+}
+
 async fn call_gemini(
     api_key: &str,
     model: Option<&str>,
@@ -723,33 +924,10 @@ async fn call_gemini(
         .build()
         .map_err(|e| format!("HTTP istemcisi başlatılamadı: {e}"))?;
 
-    let initial_model = model
-        .map(|m| m.trim().trim_start_matches("models/").to_string())
-        .filter(|m| !m.is_empty())
-        .unwrap_or_else(|| "gemini-3.5-flash-lite".to_string());
-
-    let mut model_list: Vec<String> = Vec::new();
-    for candidate in [
-        initial_model.as_str(),
-        "gemini-3.5-flash-lite",
-        "gemini-3.8-flash",
-        "gemini-3.6-flash",
-        "gemini-3.5-flash",
-        "gemini-flash-latest",
-        "gemini-flash-lite-latest",
-    ] {
-        if !candidate.is_empty() && !model_list.iter().any(|m| m == candidate) {
-            model_list.push(candidate.to_string());
-        }
-    }
+    let mut model_list = build_model_order(model);
 
     let invalid_key_re = Regex::new(r"(?i)API_KEY_INVALID|key not valid").unwrap();
-    let fallback_400_re = Regex::new(
-        r"(?i)no longer available|not available|not found|unsupported|deprecated|update your code|interactions api",
-    )
-    .unwrap();
-    let fallback_any_re =
-        Regex::new(r"(?i)not found|unsupported|capacity|overloaded|no longer available").unwrap();
+    let mentions_interactions_re = Regex::new(r"(?i)interactions api").unwrap();
     let suggested_model_re = Regex::new(r"(?i)use\s+(?:models/)?(gemini-[0-9a-z.-]+)").unwrap();
 
     let mut last_error = String::new();
@@ -834,51 +1012,58 @@ async fn call_gemini(
             .unwrap_or_else(|| format!("Gemini API hatası ({status})"));
         last_error = msg.clone();
 
+        if (status == 400 && invalid_key_re.is_match(&msg)) || status == 401 || status == 403 {
+            return Err(
+                "Geçersiz veya yetkisiz Gemini API anahtarı. Google AI Studio anahtarınızı kontrol edin."
+                    .to_string(),
+            );
+        }
+
+        // Eğer API başka bir (omni olmayan) model önerdiyse sona ekle
+        if let Some(caps) = suggested_model_re.captures(&msg) {
+            if let Some(m) = caps.get(1) {
+                let suggested = m.as_str().to_string();
+                if !suggested.to_lowercase().contains("omni")
+                    && !model_list.iter().any(|x| x == &suggested)
+                {
+                    model_list.push(suggested);
+                }
+            }
+        }
+
+        // İlk model (gemini-flash-lite-latest) hata verirse sıradaki modele (gemini-flash-latest) geç
+        if i < model_list.len() {
+            continue;
+        }
+
+        if mentions_interactions_re.is_match(&msg) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let inter_ms = (left.as_millis() as u64).min(10_000);
+            if inter_ms >= 1_000 {
+                if let Some(text) = try_interactions_api(
+                    &client,
+                    api_key,
+                    &current_model,
+                    system_instruction,
+                    contents,
+                    gen_cfg,
+                    inter_ms,
+                )
+                .await
+                {
+                    return Ok(GeminiCallResult {
+                        text,
+                        model: format!("{current_model} (Interactions API)"),
+                    });
+                }
+            }
+        }
+
         if status == 429 {
             return Err(
                 "Gemini istek kotası doldu (429 Too Many Requests). Bir süre bekleyip tekrar deneyin."
                     .to_string(),
             );
-        }
-
-        if status == 400 && invalid_key_re.is_match(&msg) {
-            return Err(
-                "Geçersiz Gemini API anahtarı. Google AI Studio anahtarınızı kontrol edin."
-                    .to_string(),
-            );
-        }
-
-        if status == 404
-            || status == 503
-            || (status == 400 && fallback_400_re.is_match(&msg))
-            || fallback_any_re.is_match(&msg)
-        {
-            if let Some(caps) = suggested_model_re.captures(&msg) {
-                if let Some(m) = caps.get(1) {
-                    let suggested = m.as_str().to_string();
-                    if !model_list.iter().any(|x| x == &suggested) {
-                        model_list.push(suggested);
-                    }
-                }
-            }
-
-            if let Some(text) = try_interactions_api(
-                &client,
-                api_key,
-                &current_model,
-                system_instruction,
-                contents,
-                gen_cfg,
-                14_000,
-            )
-            .await
-            {
-                return Ok(GeminiCallResult {
-                    text,
-                    model: format!("{current_model} (Interactions API)"),
-                });
-            }
-            continue;
         }
 
         return Err(msg);
@@ -960,8 +1145,10 @@ pub async fn request_analysis(api_key: &str, payload: AnalyzePayload) -> Result<
     let chosen_model = payload
         .model
         .as_deref()
-        .or(env_model.as_deref())
-        .or(Some("gemini-3.5-flash-lite"));
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .or_else(|| env_model.as_deref().map(str::trim).filter(|m| !m.is_empty()))
+        .or(Some(DEFAULT_GEMINI_MODEL));
 
     let contents = vec![GeminiContent {
         role: "user".to_string(),
@@ -1046,8 +1233,10 @@ pub async fn request_chat(api_key: &str, payload: ChatPayload) -> Result<AiRespo
     let chosen_model = payload
         .model
         .as_deref()
-        .or(env_model.as_deref())
-        .or(Some("gemini-3.5-flash-lite"));
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .or_else(|| env_model.as_deref().map(str::trim).filter(|m| !m.is_empty()))
+        .or(Some(DEFAULT_GEMINI_MODEL));
 
     let result = call_gemini(
         api_key,
@@ -1148,12 +1337,17 @@ mod tests {
     }
 
     #[test]
-    fn filter_active_models_separates_chat_and_image() {
+    fn filter_active_models_collapses_gemini_and_excludes_omni() {
         let body = json!({
             "models": [
                 {
-                    "name": "models/gemini-3.8-flash",
-                    "displayName": "Gemini 3.8 Flash",
+                    "name": "models/gemini-flash-latest",
+                    "displayName": "Gemini Flash Latest",
+                    "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                    "name": "models/gemini-omni-flash",
+                    "displayName": "Gemini Omni Flash",
                     "supportedGenerationMethods": ["generateContent"]
                 },
                 {
@@ -1168,11 +1362,47 @@ mod tests {
                 }
             ]
         });
+        assert_eq!(count_active_chat_models(&body), 1);
+
         let list = filter_active_models(&body);
-        assert!(list.iter().any(|m| m.id == "gemini-3.8-flash" && m.kind == "chat"));
+        let chat: Vec<_> = list.iter().filter(|m| m.kind == "chat").collect();
+        assert_eq!(chat.len(), 1);
+        assert_eq!(chat[0].label, "Gemini");
+        assert_eq!(chat[0].id, "gemini-flash-lite-latest");
+        assert!(!list.iter().any(|m| m.id.to_lowercase().contains("omni")));
+        assert!(!list.iter().any(|m| m.id == "free-sana"));
         assert!(list.iter().any(|m| m.id == "free-flux" && m.kind == "image"));
+        assert!(list.iter().any(|m| m.id == "free-horde" && m.kind == "image"));
         assert!(!list.iter().any(|m| m.id == "gemini-3.1-flash-image"));
         assert!(!list.iter().any(|m| m.id.contains("embedding")));
+    }
+
+    #[test]
+    fn build_model_order_tries_flash_lite_then_flash() {
+        assert_eq!(
+            build_model_order(None),
+            vec!["gemini-flash-lite-latest", "gemini-flash-latest"]
+        );
+        assert_eq!(
+            build_model_order(Some("gemini-omni-flash")),
+            vec!["gemini-flash-lite-latest", "gemini-flash-latest"]
+        );
+        assert_eq!(
+            build_model_order(Some("gemini-3.5-flash-lite")),
+            vec!["gemini-flash-lite-latest", "gemini-flash-latest"]
+        );
+        assert_eq!(
+            build_model_order(Some("gemini-flash-lite-latest")),
+            vec!["gemini-flash-lite-latest", "gemini-flash-latest"]
+        );
+        assert_eq!(
+            build_model_order(Some("gemini-flash-latest")),
+            vec!["gemini-flash-lite-latest", "gemini-flash-latest"]
+        );
+        assert_eq!(
+            build_model_order(Some("gemini-2.5-flash")),
+            vec!["gemini-flash-lite-latest", "gemini-flash-latest"]
+        );
     }
 
     #[test]

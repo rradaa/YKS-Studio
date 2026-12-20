@@ -7,11 +7,14 @@ use std::path::{Path, PathBuf};
 const DATA_FILE_NAME: &str = "data.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct StudioData {
     #[serde(default)]
     pub exams: Vec<Value>,
     #[serde(default)]
     pub branches: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mistakes_meta: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -22,6 +25,8 @@ pub struct BackupFile {
     pub exported_at: String,
     pub exams: Vec<Value>,
     pub branches: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mistakes_meta: Option<Value>,
 }
 
 pub fn data_file_path(app_data_dir: &Path) -> PathBuf {
@@ -68,10 +73,11 @@ pub fn save_data(app_data_dir: &Path, data: &StudioData) -> Result<(), String> {
 pub fn export_backup_file(path: &Path, data: &StudioData) -> Result<(), String> {
     let backup = BackupFile {
         app: "TYT Studio".to_string(),
-        version: 3,
+        version: 4,
         exported_at: Utc::now().to_rfc3339(),
         exams: data.exams.clone(),
         branches: data.branches.clone(),
+        mistakes_meta: data.mistakes_meta.clone(),
     };
 
     let serialized = serde_json::to_string_pretty(&backup)
@@ -103,8 +109,8 @@ pub fn import_backup_file(path: &Path) -> Result<StudioData, String> {
     let parsed: Value = serde_json::from_str(&raw)
         .map_err(|_| "Bu dosya geçerli TYT Studio JSON yedeği değil.".to_string())?;
 
-    let (exams, branches) = if let Some(arr) = parsed.as_array() {
-        (arr.clone(), Vec::new())
+    let (exams, branches, mistakes_meta) = if let Some(arr) = parsed.as_array() {
+        (arr.clone(), Vec::new(), None)
     } else if let Some(obj) = parsed.as_object() {
         let exam_arr = obj
             .get("exams")
@@ -116,7 +122,8 @@ pub fn import_backup_file(path: &Path) -> Result<StudioData, String> {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        (exam_arr, branch_arr)
+        let meta = obj.get("mistakesMeta").cloned();
+        (exam_arr, branch_arr, meta)
     } else {
         return Err("Bu dosya geçerli TYT Studio JSON yedeği değil.".to_string());
     };
@@ -125,7 +132,11 @@ pub fn import_backup_file(path: &Path) -> Result<StudioData, String> {
         return Err("Bu dosya geçerli TYT Studio JSON yedeği değil.".to_string());
     }
 
-    Ok(StudioData { exams, branches })
+    Ok(StudioData {
+        exams,
+        branches,
+        mistakes_meta,
+    })
 }
 
 #[cfg(test)]
@@ -152,6 +163,10 @@ mod tests {
                 "subject": "matematik",
                 "net": 32.25
             })],
+            mistakes_meta: Some(json!({
+                "resolved": { "exam|matematik|türev": true },
+                "custom": [{ "id": "c1", "topic": "Limit", "reason": "Tekrar", "date": "2026-12-20" }]
+            })),
         };
 
         save_data(&dir, &sample).expect("save should succeed");
@@ -159,12 +174,14 @@ mod tests {
         assert_eq!(loaded.exams.len(), 1);
         assert_eq!(loaded.branches.len(), 1);
         assert_eq!(loaded.exams[0]["name"], "3D TYT Deneme 1");
+        assert_eq!(loaded.mistakes_meta.as_ref().unwrap()["custom"][0]["topic"], "Limit");
 
         let backup_path = dir.join("yedek.json");
         export_backup_file(&backup_path, &sample).expect("export should succeed");
         let imported = import_backup_file(&backup_path).expect("import should succeed");
         assert_eq!(imported.exams.len(), 1);
         assert_eq!(imported.branches.len(), 1);
+        assert_eq!(imported.mistakes_meta.as_ref().unwrap()["custom"][0]["topic"], "Limit");
 
         let _ = fs::remove_dir_all(&dir);
     }
