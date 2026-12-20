@@ -1,0 +1,19 @@
+# Rust build artifacts
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Local root binary copy (releases are distributed via GitHub Releases)
+TYT Studio.exe
+*.exe
+*.msi
+*.sig
+
+# Signing keys (NEVER commit private keys!)
+*.key
+*.pem
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
