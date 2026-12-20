@@ -1,5 +1,6 @@
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use std::fs;
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Debug, Clone, Serialize)]
@@ -23,6 +24,41 @@ struct DownloadProgressEvent {
     downloaded: usize,
     total: Option<u64>,
     percent: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stage: Option<String>,
+}
+
+/// Güncelleme kurulmadan önce mevcut veri dosyasının ve çalışan exe'nin güvenli yedeğini alır.
+fn backup_before_update(app: &AppHandle, target_version: &str) {
+    let Ok(data_dir) = app.path().app_data_dir() else {
+        return;
+    };
+    let backup_root = data_dir.join("update-backup");
+    if fs::create_dir_all(&backup_root).is_err() {
+        return;
+    }
+
+    // 1. Kullanıcı deneme verisini yedekle
+    let data_file = data_dir.join("data.json");
+    if data_file.exists() {
+        let safe_ver: String = target_version
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' })
+            .collect();
+        let _ = fs::copy(&data_file, backup_root.join(format!("data-before-v{safe_ver}.json")));
+        let _ = fs::copy(&data_file, backup_root.join("data-latest-backup.json"));
+    }
+
+    // 2. Çalışan mevcut yürütülebilir dosyanın yedeğini al (son önceki sürüm)
+    if let Ok(current_exe) = std::env::current_exe() {
+        if let Some(exe_name) = current_exe.file_name() {
+            let exe_backup_dir = backup_root.join("previous-exe");
+            let _ = fs::remove_dir_all(&exe_backup_dir);
+            if fs::create_dir_all(&exe_backup_dir).is_ok() {
+                let _ = fs::copy(&current_exe, exe_backup_dir.join(exe_name));
+            }
+        }
+    }
 }
 
 #[tauri::command]
@@ -78,8 +114,13 @@ pub async fn update_check(app: AppHandle) -> UpdateCheckResponse {
 
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
+    let cleanup_app = app.clone();
     let updater = app
-        .updater()
+        .updater_builder()
+        .on_before_exit(move || {
+            cleanup_app.cleanup_before_exit();
+        })
+        .build()
         .map_err(|e| format!("Güncelleyici başlatılamadı: {e}"))?;
 
     let Some(update) = updater
@@ -90,8 +131,12 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
         return Ok(());
     };
 
+    // Kurulumdan önce veri ve mevcut ikili yedeğini al
+    backup_before_update(&app, &update.version);
+
     let mut downloaded: usize = 0;
     let emit_app = app.clone();
+    let finish_app = app.clone();
 
     update
         .download_and_install(
@@ -109,10 +154,21 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
                         downloaded,
                         total: content_length,
                         percent,
+                        stage: Some("downloading".to_string()),
                     },
                 );
             },
-            || {},
+            move || {
+                let _ = finish_app.emit(
+                    "update-progress",
+                    DownloadProgressEvent {
+                        downloaded: 0,
+                        total: None,
+                        percent: Some(100),
+                        stage: Some("installing".to_string()),
+                    },
+                );
+            },
         )
         .await
         .map_err(|e| format!("Güncelleme yüklenemedi: {e}"))?;

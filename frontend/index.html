@@ -2565,7 +2565,10 @@
         try {
           if (typeof unlistenProgress === 'function') { unlistenProgress(); unlistenProgress = null; }
           unlistenProgress = await updater.onProgress(p => {
-            if (typeof p?.percent === 'number') {
+            if (p?.stage === 'installing') {
+              $('#updateProgressBar').style.width = '100%';
+              $('#updateProgressText').textContent = 'Yedekleniyor ve kuruluyor…';
+            } else if (typeof p?.percent === 'number') {
               $('#updateProgressBar').style.width = `${p.percent}%`;
               $('#updateProgressText').textContent = `İndiriliyor… %${p.percent}`;
             } else if (p?.downloaded) {
