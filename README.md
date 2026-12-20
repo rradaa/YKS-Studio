@@ -1,43 +1,35 @@
-# TYT Studio (Rust + Tauri v2)
+# YKS Studio
 
-TYT ve AYT deneme takip, branş analizi, hata defteri, puan simülasyonu ve Gemini tarzı AI koç masaüstü uygulaması.
+%100 Saf Rust (`eframe` / `egui`) ile yazılmış, sıfır WebView/HTML bağımlılıklı TYT & AYT deneme takip, branş analizi, hata defteri, puan simülasyonu ve ücretsiz Gemini AI koç masaüstü uygulaması.
 
-## Arkadaşlar İçin İndirme
+## İndirme ve Kullanım
 
-1. Bu deponun sağ tarafındaki **Releases** sayfasına gidin.
-2. En son sürümdeki `TYT Studio_x.x.x_x64-setup.exe` dosyasını indirip kurun.
-3. Yeni bir güncelleme yayınlandığında uygulama açılışta **otomatik bildirim** gösterir ve tek tıkla günceller (verileriniz ve API anahtarınız korunur).
+1. [Releases](https://github.com/rradaa/YKS-Studio/releases) sayfasından son sürümdeki **`YKS-Studio.exe`** dosyasını indirip doğrudan çalıştırın (kurulum gerektirmez).
+2. Yeni sürüm yayınlandığında uygulama açılışta otomatik kontrol eder ve üst barda **"Güncelle ve Yeniden Başlat"** bildirimi gösterir; verileriniz ve API anahtarınız korunur.
 
-## İlk Kurulum (Geliştirici — Bir Kez Yapılır)
+## Özellikler
 
-1. GitHub'da **Public** yeni bir depo oluşturun: `https://github.com/rradaa/YKS-Studio`.
-2. `src-tauri/tauri.conf.json` dosyasındaki güncelleyici adresi hazırdır:
-   ```json
-   "endpoints": [
-     "https://github.com/rradaa/YKS-Studio/releases/latest/download/latest.json"
-   ]
-   ```
-3. GitHub deponuzda **Settings → Secrets and variables → Actions → New repository secret** bölümüne girin ve şu secret'ı ekleyin:
-   - **Name:** `TAURI_SIGNING_PRIVATE_KEY`
-   - **Value:** Bilgisayarınızdaki `%USERPROFILE%\.tauri\tyt-studio.key` dosyasının içeriği
-4. İlk kez GitHub'a yükleyin:
-   ```powershell
-   git init
-   git add .
-   git commit -m "TYT Studio v1.0.0"
-   git branch -M main
-   git remote add origin https://github.com/rradaa/YKS-Studio.git
-   git push -u origin main
-   ```
+- **%100 Native Rust + GPU Arayüzü:** Anında açılış, düşük RAM, tek çalıştırılabilir dosya.
+- **Hızlı Net Girişi (`30 2 20 2`):** Genel deneme eklerken `30 2 20 2` yazdığınızda sırasıyla Türkçe `30D 2Y`, Sosyal `20D 2Y` olarak otomatik dolar; branşta `32 4` veya `32 4 45` (D Y Süre) desteklenir.
+- **Deneme, Branş & Hata Defteri:** Etkileşimli grafikler (`egui_plot`), tekrar eden zayıf konu haritası, YKS 2027 geri sayımı ve JSON yedekleme/yükleme.
+- **Ücretsiz AI Stüdyosu:** Yalnızca ücretsiz Google AI Studio (Gemini Flash / Flash-Lite) modelleri, Windows DPAPI ile şifreli anahtar saklama ve aynı sohbet penceresinde dakikada 1 ücretsiz görsel oluşturma (Flux).
+- **Klavye Kısayolları:** `Ctrl+N` yeni deneme, `Esc` modal kapat, `Alt+1..4` sekmeler arası geçiş.
 
-## Yeni Güncelleme Yayınlama
+## Kaynaktan Derleme
 
-1. `src-tauri/tauri.conf.json` ve `src-tauri/Cargo.toml` içindeki sürümü artırın (ör. `1.0.0` → `1.0.1`).
-2. Değişiklikleri commit edip tag atarak pushlayın:
+```powershell
+cargo test
+cargo build --release
+```
+
+## Yeni Sürüm Yayınlama
+
+1. `Cargo.toml` içindeki `version` değerini artırın (ör. `1.1.0` → `1.1.1`).
+2. Commit + tag pushlayın:
    ```powershell
    git add .
-   git commit -m "v1.0.1 güncellemesi"
-   git tag v1.0.1
+   git commit -m "v1.1.1"
+   git tag v1.1.1
    git push origin main --tags
    ```
-3. GitHub Actions otomatik olarak Windows kurulum dosyasını + `latest.json` güncelleme manifestini derleyip **Releases** sayfasına yükler. Arkadaşınız uygulamayı açtığında güncelleme bildirimi otomatik görünür!
+GitHub Actions otomatik olarak `YKS-Studio.exe` ve `latest.json` dosyalarını Releases sayfasına yükler.

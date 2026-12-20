@@ -1,14 +1,13 @@
 # Rust build artifacts
-src-tauri/target/
-src-tauri/gen/schemas/
+/target/
+/dist/
 
-# Local root binary copy (releases are distributed via GitHub Releases)
-TYT Studio.exe
+# Local compiled binaries
 *.exe
+*.exe.old
+*.exe.new
 *.msi
 *.sig
-
-# Signing keys (NEVER commit private keys!)
 *.key
 *.pem
 

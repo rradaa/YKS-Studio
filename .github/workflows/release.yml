@@ -1,4 +1,4 @@
-name: Release TYT Studio
+name: Release YKS Studio
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  publish-tauri:
+  build-and-release:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -21,19 +21,39 @@ jobs:
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
-        with:
-          workspaces: './src-tauri -> target'
 
-      - name: Build and publish Tauri release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Run unit tests
+        run: cargo test
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Prepare release artifacts
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag -or $tag -eq "main") {
+            $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+            $tag = "v$ver"
+          }
+          $version = $tag.TrimStart('v')
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target/release/YKS-Studio.exe" "dist/YKS-Studio.exe"
+          $manifest = @{
+            version = $version
+            url     = "https://github.com/${{ github.repository }}/releases/download/$tag/YKS-Studio.exe"
+            notes   = "YKS Studio $tag sürümü yayınlandı."
+          } | ConvertTo-Json
+          Set-Content -Path "dist/latest.json" -Value $manifest -Encoding UTF8
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          projectPath: .
-          tagName: v__VERSION__
-          releaseName: 'TYT Studio v__VERSION__'
-          releaseBody: 'Yeni sürüm hazır! Uygulama içinden tek tıkla otomatik güncelleyebilirsiniz.'
-          releaseDraft: false
-          prerelease: false
+          name: YKS Studio ${{ github.ref_name }}
+          body: |
+            **YKS Studio** (Saf Native Rust) yeni sürümü hazır!
+            - `YKS-Studio.exe` dosyasını indirip kurulumsuz çalıştırabilirsin.
+            - Mevcut kullanıcılar uygulama içinden tek tıkla otomatik güncelleyebilir.
+          files: |
+            dist/YKS-Studio.exe
+            dist/latest.json
