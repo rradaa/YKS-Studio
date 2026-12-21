@@ -130,6 +130,32 @@ pub struct ImageResponse {
     pub provider: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub translated_prompt: Option<String>,
+    #[serde(default)]
+    pub cooldown_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageCooldownResponse {
+    pub remaining_secs: u64,
+    pub total_secs: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnhancePromptPayload {
+    pub prompt: Option<String>,
+    #[serde(default)]
+    pub translate_to_en: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnhancePromptResponse {
+    pub text: String,
+    pub original: String,
+    pub enhanced: bool,
+    pub used_ai: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -360,6 +386,13 @@ pub fn flux_cooldown_remaining_secs() -> u64 {
     0
 }
 
+pub fn image_cooldown_info() -> ImageCooldownResponse {
+    ImageCooldownResponse {
+        remaining_secs: flux_cooldown_remaining_secs(),
+        total_secs: FLUX_COOLDOWN_SECS,
+    }
+}
+
 fn mark_flux_request_now() {
     let mut guard = LAST_FLUX_REQUEST.lock().unwrap_or_else(|e| e.into_inner());
     *guard = Some(Instant::now());
@@ -391,24 +424,35 @@ async fn generate_pollinations_image(
         .header("User-Agent", USER_AGENT)
         .send()
         .await
-        .map_err(|_| {
-            "Ücretsiz görsel servisine şu an ulaşılamıyor. İnternetini kontrol edip tekrar dene."
-                .to_string()
+        .map_err(|err| {
+            if err.is_timeout() {
+                "Ücretsiz görsel servisi 50 saniyede yanıt vermedi (zaman aşımı). Daha kısa bir prompt deneyip tekrar gönderebilirsin.".to_string()
+            } else {
+                "Ücretsiz görsel servisine şu an ulaşılamıyor. İnternet bağlantını kontrol edip tekrar dene.".to_string()
+            }
         })?;
 
     let status = resp.status().as_u16();
     // Yalnızca 429 rate-limit veya geçerli görsel döndüğünde 60s bekleme başlat
     if status == 429 {
         mark_flux_request_now();
-    }
-    if status == 401 || status == 402 || status == 429 || status >= 500 {
         return Err(format!(
-            "Ücretsiz görsel servisi ({label}) şu an limit/yoğunluk nedeniyle bekletiyor (durum {status}). Biraz bekleyip tekrar dene."
+            "Ücretsiz görsel servisi ({label}) hız sınırına ulaştı (429). Yeni görsel için {FLUX_COOLDOWN_SECS} saniye bekle."
+        ));
+    }
+    if status == 401 || status == 402 {
+        return Err(format!(
+            "Ücretsiz görsel servisi ({label}) şu an erişim/kota sınırı uyguluyor (HTTP {status}). Bir süre sonra tekrar dene."
+        ));
+    }
+    if status >= 500 {
+        return Err(format!(
+            "Ücretsiz görsel servisi ({label}) geçici olarak yoğun veya bakımda (HTTP {status}). Biraz bekleyip tekrar dene."
         ));
     }
     if !resp.status().is_success() {
         return Err(format!(
-            "Görsel oluşturulamadı (durum {status}). 1 dakika bekleyip tekrar dene."
+            "Görsel oluşturulamadı (HTTP {status}). Promptu sadeleştirip tekrar deneyebilirsin."
         ));
     }
 
@@ -421,7 +465,7 @@ async fn generate_pollinations_image(
 
     if !mime.starts_with("image/") {
         return Err(format!(
-            "Ücretsiz görsel servisi ({label}) şu an yoğun. 60 saniye bekleyip tekrar dene."
+            "Ücretsiz görsel servisi ({label}) görsel yerine beklenmeyen bir yanıt döndürdü ({mime}). Biraz bekleyip tekrar dene."
         ));
     }
 
@@ -430,7 +474,7 @@ async fn generate_pollinations_image(
         .await
         .map_err(|e| format!("Görsel indirilemedi: {e}"))?;
     if bytes.len() <= 512 {
-        return Err("Ücretsiz görsel servisi boş görüntü döndürdü. Biraz bekleyip tekrar dene.".to_string());
+        return Err("Ücretsiz görsel servisi boş veya eksik görüntü döndürdü. Biraz bekleyip tekrar dene.".to_string());
     }
 
     mark_flux_request_now();
@@ -442,6 +486,7 @@ async fn generate_pollinations_image(
         model: response_model_id.to_string(),
         provider: "pollinations".to_string(),
         translated_prompt: None,
+        cooldown_secs: FLUX_COOLDOWN_SECS,
     })
 }
 
@@ -575,6 +620,121 @@ async fn translate_prompt_to_english(client: &Client, text: &str) -> Option<Stri
     None
 }
 
+fn fallback_enhance_prompt(raw: &str, in_english: bool) -> String {
+    let base = raw.trim().trim_end_matches(&['.', ','][..]).trim();
+    if base.is_empty() {
+        return String::new();
+    }
+    let lower = base.to_lowercase();
+    let suffix = if in_english {
+        let has_lighting = ["light", "lighting", "sunset", "neon", "glow", "shadow"]
+            .iter()
+            .any(|k| lower.contains(k));
+        let has_comp = ["composition", "framing", "depth of field", "close-up", "wide shot"]
+            .iter()
+            .any(|k| lower.contains(k));
+        let mut extras = Vec::new();
+        if !has_lighting {
+            extras.push("soft natural cinematic lighting");
+        }
+        if !has_comp {
+            extras.push("balanced composition, shallow depth of field");
+        }
+        extras.push("rich textures, ultra detailed, crisp focus, high resolution");
+        extras.join(", ")
+    } else {
+        let has_lighting = ["ışık", "isik", "aydınlatma", "gün batımı", "lamba", "neon"]
+            .iter()
+            .any(|k| lower.contains(k));
+        let has_comp = ["kompozisyon", "kadraj", "alan derinliği", "yakın çekim"]
+            .iter()
+            .any(|k| lower.contains(k));
+        let mut extras = Vec::new();
+        if !has_lighting {
+            extras.push("yumuşak sinematik doğal aydınlatma");
+        }
+        if !has_comp {
+            extras.push("dengeli kompozisyon, hafif alan derinliği");
+        }
+        extras.push("zengin doku, yüksek detay, net odak");
+        extras.join(", ")
+    };
+    format!("{base}, {suffix}")
+}
+
+fn clean_enhanced_prompt(text: &str) -> String {
+    let trimmed = text.trim();
+    let unquoted = trimmed
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .or_else(|| trimmed.strip_prefix('“').and_then(|s| s.strip_suffix('”')))
+        .unwrap_or(trimmed);
+    unquoted
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub async fn enhance_prompt(
+    api_key: Option<&str>,
+    text: &str,
+    translate_to_en: bool,
+) -> Result<EnhancePromptResponse, String> {
+    let original = text.trim();
+    if original.is_empty() {
+        return Err("Zenginleştirmek için önce kısa bir görsel açıklaması yaz.".to_string());
+    }
+
+    if let Some(key) = api_key.map(str::trim).filter(|k| !k.is_empty()) {
+        let system = if translate_to_en {
+            "You are an expert AI image generation prompt engineer. Transform the user's short Turkish or English idea into ONE concise, vivid, high-detail English image prompt (35-70 words). Preserve the user's exact subject and intent. Add specific lighting, composition, color palette, mood, material/texture details, and camera or artistic style. Output ONLY the final prompt text with no quotes, labels, bullet points, or explanations."
+        } else {
+            "Sen uzman bir görsel üretim prompt mühendisisin. Kullanıcının kısa isteğini koruyarak onu TEK PARAGRAF halinde canlı, detaylı ve estetik bir Türkçe görsel üretim promptuna dönüştür (35-65 kelime). Işık, kompozisyon, renk paleti, atmosfer, doku ve stil detayları ekle. YALNIZCA son prompt metnini yaz; tırnak işareti, başlık, madde işareti veya açıklama ekleme."
+        };
+        let contents = vec![GeminiContent {
+            role: "user".to_string(),
+            parts: vec![GeminiPart {
+                text: original.to_string(),
+            }],
+        }];
+        let cfg = GenerationConfig {
+            max_output_tokens: 220,
+            temperature: 0.7,
+        };
+        if let Ok(res) = call_gemini(key, Some(DEFAULT_GEMINI_MODEL), Some(system), &contents, cfg, 15_000).await {
+            let cleaned = clean_enhanced_prompt(&res.text);
+            if !cleaned.is_empty() && !cleaned.eq_ignore_ascii_case(original) {
+                return Ok(EnhancePromptResponse {
+                    text: cleaned,
+                    original: original.to_string(),
+                    enhanced: true,
+                    used_ai: true,
+                });
+            }
+        }
+    }
+
+    let mut base = original.to_string();
+    if translate_to_en {
+        if let Ok(client) = http_client() {
+            if let Some(tr) = translate_prompt_to_english(client, original).await {
+                if !tr.trim().is_empty() {
+                    base = tr;
+                }
+            }
+        }
+    }
+    let enhanced = fallback_enhance_prompt(&base, translate_to_en);
+    Ok(EnhancePromptResponse {
+        text: enhanced,
+        original: original.to_string(),
+        enhanced: true,
+        used_ai: false,
+    })
+}
+
 pub async fn translate_to_english(text: &str) -> Result<TranslateResponse, String> {
     let original = text.trim();
     if original.is_empty() {
@@ -691,6 +851,7 @@ pub async fn generate_image(
                 model: model.to_string(),
                 provider: "gemini".to_string(),
                 translated_prompt: translated_out,
+                cooldown_secs: 0,
             });
         }
         return Err(
@@ -1342,6 +1503,33 @@ mod tests {
         assert_eq!(sanitized[1].parts[0].text, "Cevap 1");
         assert_eq!(sanitized[2].role, "user");
         assert_eq!(sanitized[2].parts[0].text, "Son soru");
+    }
+
+    #[test]
+    fn fallback_enhance_prompt_adds_visual_details() {
+        let en = fallback_enhance_prompt("cozy study desk at night", true);
+        assert!(en.contains("cozy study desk at night"));
+        assert!(en.contains("detailed"));
+        assert!(en.contains("lighting"));
+
+        let tr = fallback_enhance_prompt("gece çalışma masası", false);
+        assert!(tr.contains("gece çalışma masası"));
+        assert!(tr.contains("detay"));
+    }
+
+    #[test]
+    fn clean_enhanced_prompt_strips_quotes_and_newlines() {
+        assert_eq!(
+            clean_enhanced_prompt("\"Soft morning light\nover a minimalist desk\""),
+            "Soft morning light over a minimalist desk"
+        );
+    }
+
+    #[test]
+    fn image_cooldown_info_reports_total() {
+        let info = image_cooldown_info();
+        assert_eq!(info.total_secs, FLUX_COOLDOWN_SECS);
+        assert!(info.remaining_secs <= FLUX_COOLDOWN_SECS);
     }
 
     #[test]

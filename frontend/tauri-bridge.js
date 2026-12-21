@@ -24,6 +24,18 @@
       invoke('ai_chat', { payload }).catch((e) => wrapError(e, 'AI sohbet isteği başarısız oldu.')),
     generateImage: (payload) =>
       invoke('ai_generate_image', { payload }).catch((e) => wrapError(e, 'Görsel oluşturulamadı.')),
+    imageCooldown: () =>
+      invoke('ai_image_cooldown').catch(() => ({ remainingSecs: 0, totalSecs: 60 })),
+    enhancePrompt: (payload) =>
+      invoke('ai_enhance_prompt', { payload }).catch((e) => wrapError(e, 'Prompt zenginleştirilemedi.')),
+    galleryList: () =>
+      invoke('gallery_list').catch(() => []),
+    gallerySave: ({ dataUrl, prompt, originalPrompt, model }) =>
+      invoke('gallery_save', { dataUrl, prompt, originalPrompt: originalPrompt || null, model: model || 'Görsel' }),
+    galleryDelete: (id) =>
+      invoke('gallery_delete', { id: String(id ?? '') }),
+    galleryClear: () =>
+      invoke('gallery_clear'),
     translatePrompt: (text) =>
       invoke('ai_translate_prompt', { text: String(text ?? '') }),
     saveImage: (dataUrl, defaultName) =>

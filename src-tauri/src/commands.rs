@@ -1,7 +1,10 @@
 use crate::dpapi;
-use crate::gemini::{self, AiResponse, AnalyzePayload, ChatPayload, ImagePayload, ImageResponse, ModelInfo, TranslateResponse};
+use crate::gemini::{
+    self, AiResponse, AnalyzePayload, ChatPayload, EnhancePromptPayload, EnhancePromptResponse,
+    ImageCooldownResponse, ImagePayload, ImageResponse, ModelInfo, TranslateResponse,
+};
 use crate::state::AppState;
-use crate::storage::{self, StudioData, StudioDataLoad};
+use crate::storage::{self, GalleryItem, GalleryItemMeta, StudioData, StudioDataLoad};
 use base64::Engine;
 use chrono::Local;
 use serde::Serialize;
@@ -215,6 +218,80 @@ pub async fn ai_chat(
 #[tauri::command]
 pub async fn ai_translate_prompt(text: String) -> Result<TranslateResponse, String> {
     gemini::translate_to_english(&text).await
+}
+
+#[tauri::command]
+pub fn ai_image_cooldown() -> ImageCooldownResponse {
+    gemini::image_cooldown_info()
+}
+
+#[tauri::command]
+pub async fn ai_enhance_prompt(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: EnhancePromptPayload,
+) -> Result<EnhancePromptResponse, String> {
+    let api_key = app_data_dir(&app)
+        .ok()
+        .and_then(|dir| state.get_api_key(&dir));
+    let text = payload.prompt.unwrap_or_default();
+    let translate_to_en = payload.translate_to_en.unwrap_or(false);
+    gemini::enhance_prompt(api_key.as_deref(), &text, translate_to_en).await
+}
+
+#[tauri::command]
+pub async fn gallery_list(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<GalleryItem>, String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.storage_lock().lock().await;
+    tokio::task::spawn_blocking(move || storage::gallery_list(&dir))
+        .await
+        .map_err(|e| format!("Galeri okuma görevi başarısız: {e}"))?
+}
+
+#[tauri::command]
+pub async fn gallery_save(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    data_url: String,
+    prompt: String,
+    original_prompt: Option<String>,
+    model: String,
+) -> Result<GalleryItemMeta, String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.storage_lock().lock().await;
+    tokio::task::spawn_blocking(move || {
+        storage::gallery_save(&dir, &data_url, &prompt, original_prompt.as_deref(), &model)
+    })
+    .await
+    .map_err(|e| format!("Galeri kayıt görevi başarısız: {e}"))?
+}
+
+#[tauri::command]
+pub async fn gallery_delete(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<bool, String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.storage_lock().lock().await;
+    tokio::task::spawn_blocking(move || storage::gallery_delete(&dir, &id))
+        .await
+        .map_err(|e| format!("Galeri silme görevi başarısız: {e}"))?
+}
+
+#[tauri::command]
+pub async fn gallery_clear(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<usize, String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.storage_lock().lock().await;
+    tokio::task::spawn_blocking(move || storage::gallery_clear(&dir))
+        .await
+        .map_err(|e| format!("Galeri temizleme görevi başarısız: {e}"))?
 }
 
 #[tauri::command]
