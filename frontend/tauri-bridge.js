@@ -25,11 +25,15 @@
     generateImage: (payload) =>
       invoke('ai_generate_image', { payload }).catch((e) => wrapError(e, 'Görsel oluşturulamadı.')),
     imageCooldown: () =>
-      invoke('ai_image_cooldown').catch(() => ({ remainingSecs: 0, totalSecs: 60 })),
+      invoke('ai_image_cooldown').catch(() => ({ remainingSecs: 0, totalSecs: 0 })),
     enhancePrompt: (payload) =>
       invoke('ai_enhance_prompt', { payload }).catch((e) => wrapError(e, 'Prompt zenginleştirilemedi.')),
     galleryList: () =>
       invoke('gallery_list').catch(() => []),
+    galleryListMeta: () =>
+      invoke('gallery_list_meta').catch(() => null),
+    galleryRead: (id) =>
+      invoke('gallery_read', { id: String(id ?? '') }),
     gallerySave: ({ dataUrl, prompt, originalPrompt, model }) =>
       invoke('gallery_save', { dataUrl, prompt, originalPrompt: originalPrompt || null, model: model || 'Görsel' }),
     galleryDelete: (id) =>

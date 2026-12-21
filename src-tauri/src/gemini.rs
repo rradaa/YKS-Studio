@@ -10,13 +10,24 @@ use uuid::Uuid;
 
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-flash-lite-latest";
 pub const FALLBACK_GEMINI_MODEL: &str = "gemini-flash-latest";
-const FLUX_COOLDOWN_SECS: u64 = 60;
+pub const DEFAULT_POLLINATIONS_MODEL_NAME: &str = "sana";
+pub const DEFAULT_POLLINATIONS_IMAGE_MODEL: &str = "pollinations:sana";
+const DEFAULT_POLLINATIONS_WAIT_SECS: u64 = 45;
+const MAX_POLLINATIONS_WAIT_SECS: u64 = 300;
 const USER_AGENT: &str = concat!("YKS-Studio/", env!("CARGO_PKG_VERSION"));
-static LAST_FLUX_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
+
+#[derive(Debug, Clone, Copy)]
+struct CooldownState {
+    until: Instant,
+    total_secs: u64,
+}
+
+static POLLINATIONS_COOLDOWN: Mutex<Option<CooldownState>> = Mutex::new(None);
 static HTTP_CLIENT: OnceLock<Client> = OnceLock::new();
 static INVALID_KEY_RE: OnceLock<Regex> = OnceLock::new();
 static MENTIONS_INTERACTIONS_RE: OnceLock<Regex> = OnceLock::new();
 static SUGGESTED_MODEL_RE: OnceLock<Regex> = OnceLock::new();
+static RETRY_AFTER_TEXT_RE: OnceLock<Regex> = OnceLock::new();
 
 fn http_client() -> Result<&'static Client, String> {
     if let Some(client) = HTTP_CLIENT.get() {
@@ -44,6 +55,11 @@ fn mentions_interactions_re() -> &'static Regex {
 fn suggested_model_re() -> &'static Regex {
     SUGGESTED_MODEL_RE
         .get_or_init(|| Regex::new(r"(?i)use\s+(?:models/)?(gemini-[0-9a-z.-]+)").unwrap())
+}
+
+fn retry_after_text_re() -> &'static Regex {
+    RETRY_AFTER_TEXT_RE
+        .get_or_init(|| Regex::new(r"(?i)retry\s+after\s+(\d+)\s*s?").unwrap())
 }
 
 static GEMINI_REQUEST_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -199,6 +215,118 @@ struct GeminiCallResult {
     model: String,
 }
 
+pub fn pretty_pollinations_model_name(raw: &str) -> String {
+    let trimmed = raw.trim();
+    match trimmed.to_ascii_lowercase().as_str() {
+        "sana" => "Sana".to_string(),
+        "flux" => "FLUX".to_string(),
+        "turbo" => "Turbo".to_string(),
+        "zimage" | "z-image" | "z-image-turbo" => "Z-Image Turbo".to_string(),
+        "klein" | "flux-klein" => "FLUX Klein".to_string(),
+        "kontext" => "FLUX Kontext".to_string(),
+        _ => {
+            let base = trimmed.rsplit('/').next().unwrap_or(trimmed);
+            let words: Vec<String> = base
+                .split(['-', '_'])
+                .filter(|w| !w.is_empty())
+                .map(|w| {
+                    let mut chars = w.chars();
+                    match chars.next() {
+                        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                        None => String::new(),
+                    }
+                })
+                .collect();
+            if words.is_empty() {
+                "Pollinations".to_string()
+            } else {
+                words.join(" ")
+            }
+        }
+    }
+}
+
+pub fn pollinations_model_to_info(raw: &str) -> ModelInfo {
+    let clean = raw.trim();
+    ModelInfo {
+        id: format!("pollinations:{clean}"),
+        label: format!("{} (Pollinations · Ücretsiz)", pretty_pollinations_model_name(clean)),
+        kind: "image".to_string(),
+        free: true,
+        badge: "Ücretsiz · Anahtarsız".to_string(),
+    }
+}
+
+pub fn parse_pollinations_models_json(body: &Value) -> Vec<String> {
+    let Some(arr) = body.as_array() else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for item in arr {
+        if item.is_object() {
+            if item.get("paid_only").and_then(Value::as_bool) == Some(true)
+                || item.get("paidOnly").and_then(Value::as_bool) == Some(true)
+            {
+                continue;
+            }
+            if let Some(tier) = item.get("tier").and_then(Value::as_str).map(str::trim) {
+                if !tier.is_empty()
+                    && !tier.eq_ignore_ascii_case("anonymous")
+                    && !tier.eq_ignore_ascii_case("free")
+                {
+                    continue;
+                }
+            }
+        }
+        let name_opt = item
+            .as_str()
+            .or_else(|| item.get("name").and_then(Value::as_str))
+            .or_else(|| item.get("id").and_then(Value::as_str));
+        let Some(raw) = name_opt else { continue };
+        let clean = raw.trim();
+        if clean.is_empty()
+            || !clean
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+        {
+            continue;
+        }
+        if !out.iter().any(|existing| existing.eq_ignore_ascii_case(clean)) {
+            out.push(clean.to_string());
+        }
+    }
+    out
+}
+
+pub fn resolve_pollinations_model(model: &str) -> Option<(String, String)> {
+    let trimmed = model.trim();
+    if trimmed == "free-flux"
+        || trimmed == "free-sana"
+        || trimmed == "pollinations"
+        || trimmed == "pollinations:"
+    {
+        return Some((
+            DEFAULT_POLLINATIONS_MODEL_NAME.to_string(),
+            DEFAULT_POLLINATIONS_IMAGE_MODEL.to_string(),
+        ));
+    }
+    if let Some(rest) = trimmed.strip_prefix("pollinations:") {
+        let clean = rest.trim();
+        if !clean.is_empty()
+            && clean
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+        {
+            return Some((clean.to_string(), format!("pollinations:{clean}")));
+        }
+        return Some((
+            DEFAULT_POLLINATIONS_MODEL_NAME.to_string(),
+            DEFAULT_POLLINATIONS_IMAGE_MODEL.to_string(),
+        ));
+    }
+    None
+}
+
 pub fn default_models() -> Vec<ModelInfo> {
     vec![
         ModelInfo {
@@ -208,21 +336,40 @@ pub fn default_models() -> Vec<ModelInfo> {
             free: true,
             badge: "Ücretsiz".to_string(),
         },
-        ModelInfo {
-            id: "free-flux".to_string(),
-            label: "Ücretsiz Görsel (Pollinations · 1/dk)".to_string(),
-            kind: "image".to_string(),
-            free: true,
-            badge: "Ücretsiz".to_string(),
-        },
+        pollinations_model_to_info(DEFAULT_POLLINATIONS_MODEL_NAME),
     ]
 }
 
 fn free_image_models() -> Vec<ModelInfo> {
-    default_models()
+    vec![pollinations_model_to_info(DEFAULT_POLLINATIONS_MODEL_NAME)]
+}
+
+pub async fn fetch_free_pollinations_models() -> (Vec<ModelInfo>, bool) {
+    let Ok(client) = http_client() else {
+        return (free_image_models(), false);
+    };
+    let resp = match client
+        .get("https://image.pollinations.ai/models")
+        .timeout(Duration::from_secs(6))
+        .header("User-Agent", USER_AGENT)
+        .send()
+        .await
+    {
+        Ok(r) if r.status().is_success() => r,
+        _ => return (free_image_models(), false),
+    };
+    let Ok(body) = resp.json::<Value>().await else {
+        return (free_image_models(), false);
+    };
+    let names = parse_pollinations_models_json(&body);
+    if names.is_empty() {
+        return (free_image_models(), false);
+    }
+    let models = names
         .into_iter()
-        .filter(|m| m.kind == "image")
-        .collect()
+        .map(|name| pollinations_model_to_info(&name))
+        .collect();
+    (models, true)
 }
 
 pub fn count_active_chat_models(body: &Value) -> usize {
@@ -265,6 +412,7 @@ pub fn count_active_chat_models(body: &Value) -> usize {
     seen.len()
 }
 
+#[allow(dead_code)]
 pub fn filter_active_models(body: &Value) -> Vec<ModelInfo> {
     // Kullanıcıya her zaman tek bir "Gemini" sohbet seçeneği gösterilir;
     // arka planda önce flash-lite-latest, hata verirse flash-latest denenir.
@@ -305,9 +453,29 @@ async fn fetch_active_models_body(api_key: &str) -> Result<Value, String> {
     Ok(data)
 }
 
-pub async fn list_active_models(api_key: &str) -> Result<Vec<ModelInfo>, String> {
-    let data = fetch_active_models_body(api_key).await?;
-    Ok(filter_active_models(&data))
+pub async fn list_active_models(api_key: Option<&str>) -> Result<(Vec<ModelInfo>, bool), String> {
+    // Pollinations ve Gemini model keşfini paralel çalıştır
+    let pol_task = tokio::spawn(fetch_free_pollinations_models());
+    let mut gemini_live = false;
+    if let Some(key) = api_key.map(str::trim).filter(|k| !k.is_empty()) {
+        if let Ok(data) = fetch_active_models_body(key).await {
+            let _ = count_active_chat_models(&data);
+            gemini_live = true;
+        }
+    }
+    let (pollinations_models, pol_live) = pol_task
+        .await
+        .unwrap_or_else(|_| (free_image_models(), false));
+
+    let mut models = vec![ModelInfo {
+        id: DEFAULT_GEMINI_MODEL.to_string(),
+        label: "Gemini".to_string(),
+        kind: "chat".to_string(),
+        free: true,
+        badge: "Ücretsiz".to_string(),
+    }];
+    models.extend(pollinations_models);
+    Ok((models, gemini_live || pol_live))
 }
 
 pub async fn test_api_key(api_key: &str) -> Result<usize, String> {
@@ -376,26 +544,123 @@ pub fn parse_inline_image_data(body: &Value) -> Option<(String, String, Option<S
 }
 
 pub fn flux_cooldown_remaining_secs() -> u64 {
-    let guard = LAST_FLUX_REQUEST.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(last) = *guard {
-        let elapsed = last.elapsed().as_secs();
-        if elapsed < FLUX_COOLDOWN_SECS {
-            return FLUX_COOLDOWN_SECS - elapsed;
+    let mut guard = POLLINATIONS_COOLDOWN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(state) = *guard {
+        let now = Instant::now();
+        if state.until > now {
+            let rem = state.until.duration_since(now);
+            let secs = rem.as_secs() + u64::from(rem.subsec_nanos() > 0);
+            return secs.max(1);
         }
+        *guard = None;
     }
     0
 }
 
 pub fn image_cooldown_info() -> ImageCooldownResponse {
+    let mut guard = POLLINATIONS_COOLDOWN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(state) = *guard {
+        let now = Instant::now();
+        if state.until > now {
+            let rem = state.until.duration_since(now);
+            let secs = (rem.as_secs() + u64::from(rem.subsec_nanos() > 0)).max(1);
+            return ImageCooldownResponse {
+                remaining_secs: secs,
+                total_secs: state.total_secs,
+            };
+        }
+        *guard = None;
+    }
     ImageCooldownResponse {
-        remaining_secs: flux_cooldown_remaining_secs(),
-        total_secs: FLUX_COOLDOWN_SECS,
+        remaining_secs: 0,
+        total_secs: 0,
     }
 }
 
-fn mark_flux_request_now() {
-    let mut guard = LAST_FLUX_REQUEST.lock().unwrap_or_else(|e| e.into_inner());
-    *guard = Some(Instant::now());
+fn set_pollinations_cooldown(secs: u64) -> u64 {
+    let clamped = secs.clamp(1, MAX_POLLINATIONS_WAIT_SECS);
+    let mut guard = POLLINATIONS_COOLDOWN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    *guard = Some(CooldownState {
+        until: Instant::now() + Duration::from_secs(clamped),
+        total_secs: clamped,
+    });
+    clamped
+}
+
+fn clear_pollinations_cooldown() {
+    let mut guard = POLLINATIONS_COOLDOWN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    *guard = None;
+}
+
+pub fn parse_retry_after_secs(retry_after_header: Option<&str>, body: &str) -> Option<u64> {
+    if let Some(raw) = retry_after_header.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Ok(secs) = raw.parse::<u64>() {
+            return Some(secs.clamp(1, MAX_POLLINATIONS_WAIT_SECS));
+        }
+        if let Ok(secs_f) = raw.parse::<f64>() {
+            if secs_f.is_finite() && secs_f >= 0.0 {
+                return Some((secs_f.ceil() as u64).clamp(1, MAX_POLLINATIONS_WAIT_SECS));
+            }
+        }
+    }
+
+    if let Ok(v) = serde_json::from_str::<Value>(body) {
+        for ptr in ["/error/retry_after", "/error/retryAfter", "/retry_after", "/retryAfter"] {
+            if let Some(n) = v.pointer(ptr).and_then(Value::as_u64) {
+                return Some(n.clamp(1, MAX_POLLINATIONS_WAIT_SECS));
+            }
+            if let Some(f) = v.pointer(ptr).and_then(Value::as_f64) {
+                if f.is_finite() && f >= 0.0 {
+                    return Some((f.ceil() as u64).clamp(1, MAX_POLLINATIONS_WAIT_SECS));
+                }
+            }
+        }
+    }
+
+    if let Some(caps) = retry_after_text_re().captures(body) {
+        if let Some(m) = caps.get(1) {
+            if let Ok(secs) = m.as_str().parse::<u64>() {
+                return Some(secs.clamp(1, MAX_POLLINATIONS_WAIT_SECS));
+            }
+        }
+    }
+
+    None
+}
+
+pub fn is_pollinations_rate_limit(
+    status: u16,
+    retry_after_header: Option<&str>,
+    body: &str,
+) -> bool {
+    if status == 429 {
+        return true;
+    }
+    if status == 402 || status == 503 {
+        if retry_after_header
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .is_some()
+        {
+            return true;
+        }
+        let lower = body.to_ascii_lowercase();
+        if lower.contains("free_limit")
+            || lower.contains("retry after")
+            || lower.contains("rate limit")
+        {
+            return true;
+        }
+    }
+    false
 }
 
 async fn generate_pollinations_image(
@@ -408,86 +673,145 @@ async fn generate_pollinations_image(
     let wait = flux_cooldown_remaining_secs();
     if wait > 0 {
         return Err(format!(
-            "Ücretsiz görsel servisi ({label}) dakikada 1 görsel üretir. Yeni görsel için {wait} saniye bekle."
+            "Ücretsiz görsel servisi ({label}) bekleme süresi aktif. Yeni görsel için {wait} saniye bekle."
         ));
     }
 
     let encoded = percent_encode(prompt);
     let seed = (Uuid::new_v4().as_u128() % 999_999_999) as u64;
+    let model_q = percent_encode(model_param);
     let url = format!(
-        "https://image.pollinations.ai/prompt/{encoded}?model={model_param}&width=1024&height=1024&nologo=true&seed={seed}"
+        "https://image.pollinations.ai/prompt/{encoded}?model={model_q}&nologo=true&seed={seed}"
     );
 
-    let resp = client
-        .get(&url)
-        .timeout(Duration::from_secs(50))
-        .header("User-Agent", USER_AGENT)
-        .send()
-        .await
-        .map_err(|err| {
-            if err.is_timeout() {
-                "Ücretsiz görsel servisi 50 saniyede yanıt vermedi (zaman aşımı). Daha kısa bir prompt deneyip tekrar gönderebilirsin.".to_string()
-            } else {
-                "Ücretsiz görsel servisine şu an ulaşılamıyor. İnternet bağlantını kontrol edip tekrar dene.".to_string()
+    const MAX_ATTEMPTS: usize = 2;
+    for attempt in 0..MAX_ATTEMPTS {
+        let resp = client
+            .get(&url)
+            .timeout(Duration::from_secs(50))
+            .header("User-Agent", USER_AGENT)
+            .send()
+            .await
+            .map_err(|err| {
+                if err.is_timeout() {
+                    "Ücretsiz görsel servisi 50 saniyede yanıt vermedi (zaman aşımı). Daha kısa bir prompt deneyip tekrar gönderebilirsin.".to_string()
+                } else {
+                    "Ücretsiz görsel servisine şu an ulaşılamıyor. İnternet bağlantını kontrol edip tekrar dene.".to_string()
+                }
+            })?;
+
+        let status = resp.status().as_u16();
+        let retry_after_hdr = resp
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let model_used_hdr = resp
+            .headers()
+            .get("x-model-used")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        if status == 429 || status == 402 || status == 503 {
+            let body_text = resp.text().await.unwrap_or_default();
+            if is_pollinations_rate_limit(status, retry_after_hdr.as_deref(), &body_text) {
+                let raw_wait = parse_retry_after_secs(retry_after_hdr.as_deref(), &body_text)
+                    .unwrap_or(if status == 503 {
+                        10
+                    } else {
+                        DEFAULT_POLLINATIONS_WAIT_SECS
+                    });
+                let applied_wait = set_pollinations_cooldown(raw_wait);
+                let reason = if status == 503 {
+                    "geçici olarak yoğun (HTTP 503)"
+                } else {
+                    "bekleme süresi bildirdi"
+                };
+                return Err(format!(
+                    "Ücretsiz görsel servisi ({label}) {reason}. Yeni görsel için {applied_wait} saniye bekle."
+                ));
             }
-        })?;
+            if status == 503 {
+                if attempt + 1 < MAX_ATTEMPTS {
+                    tokio::time::sleep(Duration::from_millis(2000)).await;
+                    continue;
+                }
+                return Err(format!(
+                    "Ücretsiz görsel servisi ({label}) geçici olarak yoğun veya bakımda (HTTP 503). Biraz bekleyip tekrar dene."
+                ));
+            }
+            return Err(format!(
+                "Ücretsiz görsel servisi ({label}) şu an erişim/kota sınırı uyguluyor (HTTP {status}). Bir süre sonra tekrar dene."
+            ));
+        }
 
-    let status = resp.status().as_u16();
-    // Yalnızca 429 rate-limit veya geçerli görsel döndüğünde 60s bekleme başlat
-    if status == 429 {
-        mark_flux_request_now();
-        return Err(format!(
-            "Ücretsiz görsel servisi ({label}) hız sınırına ulaştı (429). Yeni görsel için {FLUX_COOLDOWN_SECS} saniye bekle."
-        ));
-    }
-    if status == 401 || status == 402 {
-        return Err(format!(
-            "Ücretsiz görsel servisi ({label}) şu an erişim/kota sınırı uyguluyor (HTTP {status}). Bir süre sonra tekrar dene."
-        ));
-    }
-    if status >= 500 {
-        return Err(format!(
-            "Ücretsiz görsel servisi ({label}) geçici olarak yoğun veya bakımda (HTTP {status}). Biraz bekleyip tekrar dene."
-        ));
-    }
-    if !resp.status().is_success() {
-        return Err(format!(
-            "Görsel oluşturulamadı (HTTP {status}). Promptu sadeleştirip tekrar deneyebilirsin."
-        ));
+        if status == 401 {
+            return Err(format!(
+                "Ücretsiz görsel servisi ({label}) bu model için API anahtarı istiyor (HTTP 401). Ücretsiz anahtarsız bir model seçebilirsin."
+            ));
+        }
+
+        if matches!(status, 502 | 504) && attempt + 1 < MAX_ATTEMPTS {
+            tokio::time::sleep(Duration::from_millis(2000)).await;
+            continue;
+        }
+
+        if status >= 500 {
+            return Err(format!(
+                "Ücretsiz görsel servisi ({label}) geçici olarak yoğun veya bakımda (HTTP {status}). Biraz bekleyip tekrar dene."
+            ));
+        }
+
+        if !resp.status().is_success() {
+            return Err(format!(
+                "Görsel oluşturulamadı (HTTP {status}). Promptu sadeleştirip tekrar deneyebilirsin."
+            ));
+        }
+
+        let mime = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.split(';').next().unwrap_or("image/jpeg").trim().to_string())
+            .unwrap_or_else(|| "image/jpeg".to_string());
+
+        if !mime.starts_with("image/") {
+            return Err(format!(
+                "Ücretsiz görsel servisi ({label}) görsel yerine beklenmeyen bir yanıt döndürdü ({mime}). Biraz bekleyip tekrar dene."
+            ));
+        }
+
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("Görsel indirilemedi: {e}"))?;
+        if bytes.len() <= 512 {
+            return Err("Ücretsiz görsel servisi boş veya eksik görüntü döndürdü. Biraz bekleyip tekrar dene.".to_string());
+        }
+
+        // Başarılı yanıtta bekleme süresi başlatma; yalnızca sunucu bekleme döndürürse başlar.
+        clear_pollinations_cooldown();
+
+        let used_label = model_used_hdr
+            .as_deref()
+            .map(|m| format!("Pollinations · {}", pretty_pollinations_model_name(m)))
+            .unwrap_or_else(|| label.to_string());
+
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        return Ok(ImageResponse {
+            data_url: format!("data:{mime};base64,{b64}"),
+            text: Some(format!("Ücretsiz {used_label} ile oluşturuldu: \"{prompt}\"")),
+            model: response_model_id.to_string(),
+            provider: "pollinations".to_string(),
+            translated_prompt: None,
+            cooldown_secs: 0,
+        });
     }
 
-    let mime = resp
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(';').next().unwrap_or("image/jpeg").trim().to_string())
-        .unwrap_or_else(|| "image/jpeg".to_string());
-
-    if !mime.starts_with("image/") {
-        return Err(format!(
-            "Ücretsiz görsel servisi ({label}) görsel yerine beklenmeyen bir yanıt döndürdü ({mime}). Biraz bekleyip tekrar dene."
-        ));
-    }
-
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Görsel indirilemedi: {e}"))?;
-    if bytes.len() <= 512 {
-        return Err("Ücretsiz görsel servisi boş veya eksik görüntü döndürdü. Biraz bekleyip tekrar dene.".to_string());
-    }
-
-    mark_flux_request_now();
-
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-    Ok(ImageResponse {
-        data_url: format!("data:{mime};base64,{b64}"),
-        text: Some(format!("Ücretsiz {label} ile oluşturuldu: \"{prompt}\"")),
-        model: response_model_id.to_string(),
-        provider: "pollinations".to_string(),
-        translated_prompt: None,
-        cooldown_secs: FLUX_COOLDOWN_SECS,
-    })
+    Err(format!(
+        "Ücretsiz görsel servisi ({label}) geçici olarak yanıt veremedi. Biraz bekleyip tekrar dene."
+    ))
 }
 
 const TRANSLATE_BROWSER_UA: &str =
@@ -778,7 +1102,7 @@ pub async fn generate_image(
         .as_deref()
         .map(|m| m.trim().trim_start_matches("models/"))
         .filter(|m| !m.is_empty())
-        .unwrap_or("free-flux");
+        .unwrap_or(DEFAULT_POLLINATIONS_IMAGE_MODEL);
 
     let client = http_client()?;
 
@@ -796,13 +1120,14 @@ pub async fn generate_image(
         prompt.to_string()
     };
 
-    if model == "free-flux" || model == "free-sana" || model.starts_with("pollinations") {
+    if let Some((model_param, response_model_id)) = resolve_pollinations_model(model) {
+        let label = format!("Pollinations · {}", pretty_pollinations_model_name(&model_param));
         let mut res = generate_pollinations_image(
             client,
             &effective_prompt,
-            "flux",
-            "free-flux",
-            "Pollinations",
+            &model_param,
+            &response_model_id,
+            &label,
         )
         .await?;
         res.translated_prompt = translated_out;
@@ -1526,10 +1851,94 @@ mod tests {
     }
 
     #[test]
-    fn image_cooldown_info_reports_total() {
-        let info = image_cooldown_info();
-        assert_eq!(info.total_secs, FLUX_COOLDOWN_SECS);
-        assert!(info.remaining_secs <= FLUX_COOLDOWN_SECS);
+    fn image_cooldown_starts_only_when_server_requests_wait() {
+        clear_pollinations_cooldown();
+        let initial = image_cooldown_info();
+        assert_eq!(initial.remaining_secs, 0);
+        assert_eq!(initial.total_secs, 0);
+
+        let applied = set_pollinations_cooldown(25);
+        assert_eq!(applied, 25);
+        let active = image_cooldown_info();
+        assert_eq!(active.total_secs, 25);
+        assert!(active.remaining_secs >= 1 && active.remaining_secs <= 25);
+
+        // Clamp upper bound
+        let clamped = set_pollinations_cooldown(9999);
+        assert_eq!(clamped, MAX_POLLINATIONS_WAIT_SECS);
+
+        clear_pollinations_cooldown();
+        let cleared = image_cooldown_info();
+        assert_eq!(cleared.remaining_secs, 0);
+        assert_eq!(cleared.total_secs, 0);
+    }
+
+    #[test]
+    fn parse_retry_after_and_rate_limit_detection() {
+        let free_limit_body = r#"{"status":402,"success":false,"error":{"code":"FREE_LIMIT","message":"Free limit reached: 1 image every 45 seconds per network. Retry after 16s, or get unlimited images with a Pollinations API key"}}"#;
+        let busy_503_body = r#"{"status":503,"success":false,"error":{"code":"SERVICE_UNAVAILABLE","message":"The Classic API is at its limit right now. Retry after 10s, or get full access to every model with a Pollinations API key"}}"#;
+
+        assert!(is_pollinations_rate_limit(429, None, ""));
+        assert!(is_pollinations_rate_limit(402, Some("16"), free_limit_body));
+        assert!(is_pollinations_rate_limit(402, None, free_limit_body));
+        assert!(is_pollinations_rate_limit(503, Some("10"), busy_503_body));
+        assert!(is_pollinations_rate_limit(503, None, busy_503_body));
+        assert!(!is_pollinations_rate_limit(402, None, r#"{"error":"payment required"}"#));
+        assert!(!is_pollinations_rate_limit(503, None, "service unavailable"));
+        assert_eq!(parse_retry_after_secs(Some("10"), busy_503_body), Some(10));
+        assert_eq!(parse_retry_after_secs(None, busy_503_body), Some(10));
+
+        assert_eq!(parse_retry_after_secs(Some("16"), free_limit_body), Some(16));
+        assert_eq!(parse_retry_after_secs(Some("15.2"), ""), Some(16));
+        assert_eq!(parse_retry_after_secs(None, free_limit_body), Some(16));
+        assert_eq!(
+            parse_retry_after_secs(None, r#"{"error":{"retry_after":30}}"#),
+            Some(30)
+        );
+        assert_eq!(parse_retry_after_secs(Some("0"), ""), Some(1));
+        assert_eq!(parse_retry_after_secs(Some("0.4"), ""), Some(1));
+        assert_eq!(
+            parse_retry_after_secs(None, r#"{"retryAfter":12.4}"#),
+            Some(13)
+        );
+        assert_eq!(parse_retry_after_secs(Some("999"), ""), Some(MAX_POLLINATIONS_WAIT_SECS));
+        assert_eq!(parse_retry_after_secs(None, "no timing info"), None);
+    }
+
+    #[test]
+    fn parse_and_resolve_pollinations_models() {
+        assert_eq!(
+            parse_pollinations_models_json(&json!(["sana", "flux", "SANA", "", "bad model!"])),
+            vec!["sana".to_string(), "flux".to_string()]
+        );
+        assert_eq!(
+            parse_pollinations_models_json(&json!([
+                {"name": "sana", "tier": "anonymous", "paid_only": false},
+                {"id": "turbo"},
+                {"name": "paid-flux", "paid_only": true},
+                {"name": "seed-only", "tier": "seed"}
+            ])),
+            vec!["sana".to_string(), "turbo".to_string()]
+        );
+        assert_eq!(parse_pollinations_models_json(&json!({})), Vec::<String>::new());
+
+        assert_eq!(
+            resolve_pollinations_model("free-flux"),
+            Some(("sana".to_string(), "pollinations:sana".to_string()))
+        );
+        assert_eq!(
+            resolve_pollinations_model("free-sana"),
+            Some(("sana".to_string(), "pollinations:sana".to_string()))
+        );
+        assert_eq!(
+            resolve_pollinations_model("pollinations:sana"),
+            Some(("sana".to_string(), "pollinations:sana".to_string()))
+        );
+        assert_eq!(
+            resolve_pollinations_model("pollinations:turbo"),
+            Some(("turbo".to_string(), "pollinations:turbo".to_string()))
+        );
+        assert_eq!(resolve_pollinations_model("gemini-2.5-flash-image"), None);
     }
 
     #[test]
@@ -1585,7 +1994,7 @@ mod tests {
         assert_eq!(chat[0].id, "gemini-flash-lite-latest");
         assert!(!list.iter().any(|m| m.id.to_lowercase().contains("omni")));
         assert!(!list.iter().any(|m| m.id == "free-sana"));
-        assert!(list.iter().any(|m| m.id == "free-flux" && m.kind == "image"));
+        assert!(list.iter().any(|m| m.id == DEFAULT_POLLINATIONS_IMAGE_MODEL && m.kind == "image"));
         assert!(!list.iter().any(|m| m.id == "free-horde"));
         assert!(!list.iter().any(|m| m.id == "gemini-3.1-flash-image"));
         assert!(!list.iter().any(|m| m.id.contains("embedding")));

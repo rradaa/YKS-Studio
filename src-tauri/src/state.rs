@@ -1,5 +1,6 @@
 use crate::dpapi;
 use crate::gemini::ModelInfo;
+use crate::storage::GalleryItemMeta;
 use std::path::Path;
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
@@ -9,7 +10,8 @@ const MODELS_CACHE_TTL: Duration = Duration::from_secs(600);
 pub struct AppState {
     api_key_cache: RwLock<Option<Option<String>>>,
     models_cache: RwLock<Option<(Instant, Vec<ModelInfo>)>>,
-    storage_lock: tokio::sync::Mutex<()>,
+    gallery_meta_cache: RwLock<Option<Vec<GalleryItemMeta>>>,
+    storage_lock: tokio::sync::RwLock<()>,
 }
 
 impl AppState {
@@ -17,7 +19,8 @@ impl AppState {
         Self {
             api_key_cache: RwLock::new(None),
             models_cache: RwLock::new(None),
-            storage_lock: tokio::sync::Mutex::new(()),
+            gallery_meta_cache: RwLock::new(None),
+            storage_lock: tokio::sync::RwLock::new(()),
         }
     }
 
@@ -63,7 +66,33 @@ impl AppState {
         *guard = None;
     }
 
-    pub fn storage_lock(&self) -> &tokio::sync::Mutex<()> {
+    pub fn get_gallery_meta_item(&self, id: &str) -> Option<GalleryItemMeta> {
+        let guard = self
+            .gallery_meta_cache
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+        guard
+            .as_ref()
+            .and_then(|items| items.iter().find(|item| item.id == id).cloned())
+    }
+
+    pub fn set_gallery_meta_cache(&self, items: Vec<GalleryItemMeta>) {
+        let mut guard = self
+            .gallery_meta_cache
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        *guard = Some(items);
+    }
+
+    pub fn clear_gallery_meta_cache(&self) {
+        let mut guard = self
+            .gallery_meta_cache
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        *guard = None;
+    }
+
+    pub fn storage_lock(&self) -> &tokio::sync::RwLock<()> {
         &self.storage_lock
     }
 }

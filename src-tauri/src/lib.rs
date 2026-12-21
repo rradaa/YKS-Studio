@@ -26,6 +26,8 @@ pub fn run() {
             commands::ai_enhance_prompt,
             commands::ai_generate_image,
             commands::gallery_list,
+            commands::gallery_list_meta,
+            commands::gallery_read,
             commands::gallery_save,
             commands::gallery_delete,
             commands::gallery_clear,

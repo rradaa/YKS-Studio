@@ -176,11 +176,11 @@ pub async fn ai_list_models(
         .ok()
         .and_then(|dir| state.get_api_key(&dir));
 
-    if let Some(api_key) = key {
-        if let Ok(models) = gemini::list_active_models(&api_key).await {
+    if let Ok((models, live)) = gemini::list_active_models(key.as_deref()).await {
+        if live {
             state.set_cached_models(models.clone());
-            return Ok(ModelsListResponse { models, live: true });
         }
+        return Ok(ModelsListResponse { models, live });
     }
 
     Ok(ModelsListResponse {
@@ -245,8 +245,40 @@ pub async fn gallery_list(
     state: State<'_, AppState>,
 ) -> Result<Vec<GalleryItem>, String> {
     let dir = app_data_dir(&app)?;
-    let _guard = state.storage_lock().lock().await;
+    let _guard = state.storage_lock().read().await;
     tokio::task::spawn_blocking(move || storage::gallery_list(&dir))
+        .await
+        .map_err(|e| format!("Galeri okuma görevi başarısız: {e}"))?
+}
+
+#[tauri::command]
+pub async fn gallery_list_meta(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<GalleryItemMeta>, String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.storage_lock().read().await;
+    let items = tokio::task::spawn_blocking(move || storage::gallery_list_meta(&dir))
+        .await
+        .map_err(|e| format!("Galeri okuma görevi başarısız: {e}"))??;
+    state.set_gallery_meta_cache(items.clone());
+    Ok(items)
+}
+
+#[tauri::command]
+pub async fn gallery_read(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<String, String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.storage_lock().read().await;
+    if let Some(meta) = state.get_gallery_meta_item(&id) {
+        return tokio::task::spawn_blocking(move || storage::gallery_read_item(&dir, &meta))
+            .await
+            .map_err(|e| format!("Galeri okuma görevi başarısız: {e}"))?;
+    }
+    tokio::task::spawn_blocking(move || storage::gallery_read(&dir, &id))
         .await
         .map_err(|e| format!("Galeri okuma görevi başarısız: {e}"))?
 }
@@ -261,12 +293,14 @@ pub async fn gallery_save(
     model: String,
 ) -> Result<GalleryItemMeta, String> {
     let dir = app_data_dir(&app)?;
-    let _guard = state.storage_lock().lock().await;
-    tokio::task::spawn_blocking(move || {
+    let _guard = state.storage_lock().write().await;
+    let saved = tokio::task::spawn_blocking(move || {
         storage::gallery_save(&dir, &data_url, &prompt, original_prompt.as_deref(), &model)
     })
     .await
-    .map_err(|e| format!("Galeri kayıt görevi başarısız: {e}"))?
+    .map_err(|e| format!("Galeri kayıt görevi başarısız: {e}"))??;
+    state.clear_gallery_meta_cache();
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -276,10 +310,12 @@ pub async fn gallery_delete(
     id: String,
 ) -> Result<bool, String> {
     let dir = app_data_dir(&app)?;
-    let _guard = state.storage_lock().lock().await;
-    tokio::task::spawn_blocking(move || storage::gallery_delete(&dir, &id))
+    let _guard = state.storage_lock().write().await;
+    let removed = tokio::task::spawn_blocking(move || storage::gallery_delete(&dir, &id))
         .await
-        .map_err(|e| format!("Galeri silme görevi başarısız: {e}"))?
+        .map_err(|e| format!("Galeri silme görevi başarısız: {e}"))??;
+    state.clear_gallery_meta_cache();
+    Ok(removed)
 }
 
 #[tauri::command]
@@ -288,10 +324,12 @@ pub async fn gallery_clear(
     state: State<'_, AppState>,
 ) -> Result<usize, String> {
     let dir = app_data_dir(&app)?;
-    let _guard = state.storage_lock().lock().await;
-    tokio::task::spawn_blocking(move || storage::gallery_clear(&dir))
+    let _guard = state.storage_lock().write().await;
+    let count = tokio::task::spawn_blocking(move || storage::gallery_clear(&dir))
         .await
-        .map_err(|e| format!("Galeri temizleme görevi başarısız: {e}"))?
+        .map_err(|e| format!("Galeri temizleme görevi başarısız: {e}"))??;
+    state.clear_gallery_meta_cache();
+    Ok(count)
 }
 
 #[tauri::command]
@@ -379,7 +417,7 @@ pub async fn storage_load(
     state: State<'_, AppState>,
 ) -> Result<StudioDataLoad, String> {
     let dir = app_data_dir(&app)?;
-    let _guard = state.storage_lock().lock().await;
+    let _guard = state.storage_lock().read().await;
     tokio::task::spawn_blocking(move || storage::load_data_with_meta(&dir))
         .await
         .map_err(|e| format!("Veri okuma görevi başarısız: {e}"))?
@@ -392,7 +430,7 @@ pub async fn storage_save(
     data: StudioData,
 ) -> Result<(), String> {
     let dir = app_data_dir(&app)?;
-    let _guard = state.storage_lock().lock().await;
+    let _guard = state.storage_lock().write().await;
     tokio::task::spawn_blocking(move || storage::save_data(&dir, &data))
         .await
         .map_err(|e| format!("Veri kaydetme görevi başarısız: {e}"))?

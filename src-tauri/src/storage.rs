@@ -249,6 +249,209 @@ pub fn import_backup_file(path: &Path) -> Result<StudioData, String> {
     })
 }
 
+pub fn gallery_dir_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join(GALLERY_DIR_NAME)
+}
+
+fn gallery_index_path(app_data_dir: &Path) -> PathBuf {
+    gallery_dir_path(app_data_dir).join(GALLERY_INDEX_NAME)
+}
+
+fn read_gallery_index(app_data_dir: &Path) -> Vec<GalleryItemMeta> {
+    let path = gallery_index_path(app_data_dir);
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return Vec::new();
+    };
+    serde_json::from_str::<Vec<GalleryItemMeta>>(&raw).unwrap_or_default()
+}
+
+fn write_gallery_index(app_data_dir: &Path, items: &[GalleryItemMeta]) -> Result<(), String> {
+    let dir = gallery_dir_path(app_data_dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("Galeri klasörü oluşturulamadı: {e}"))?;
+    let target = gallery_index_path(app_data_dir);
+    let tmp = dir.join(format!("{GALLERY_INDEX_NAME}.{}.tmp", Uuid::new_v4()));
+    let json = serde_json::to_string_pretty(items)
+        .map_err(|e| format!("Galeri dizini serileştirilemedi: {e}"))?;
+    fs::write(&tmp, json).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("Galeri dizini yazılamadı: {e}")
+    })?;
+    atomic_replace(&tmp, &target).map_err(|e| format!("Galeri dizini güncellenemedi: {e}"))
+}
+
+fn parse_data_url(data_url: &str) -> Result<(String, &'static str, Vec<u8>), String> {
+    use base64::Engine;
+    let (header, b64) = data_url
+        .split_once(',')
+        .ok_or_else(|| "Geçersiz görsel verisi.".to_string())?;
+    let mime = header
+        .strip_prefix("data:")
+        .and_then(|s| s.split(';').next())
+        .map(str::trim)
+        .filter(|s| s.starts_with("image/"))
+        .unwrap_or("image/png")
+        .to_string();
+    let ext = if mime.contains("jpeg") || mime.contains("jpg") {
+        "jpg"
+    } else if mime.contains("webp") {
+        "webp"
+    } else {
+        "png"
+    };
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(b64.trim())
+        .map_err(|_| "Görsel base64 verisi çözümlenemedi.".to_string())?;
+    if bytes.is_empty() {
+        return Err("Görsel verisi boş.".to_string());
+    }
+    Ok((mime, ext, bytes))
+}
+
+pub fn gallery_save(
+    app_data_dir: &Path,
+    data_url: &str,
+    prompt: &str,
+    original_prompt: Option<&str>,
+    model: &str,
+) -> Result<GalleryItemMeta, String> {
+    let (mime, ext, bytes) = parse_data_url(data_url)?;
+    let dir = gallery_dir_path(app_data_dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("Galeri klasörü oluşturulamadı: {e}"))?;
+
+    let id = Uuid::new_v4().to_string();
+    let filename = format!("{id}.{ext}");
+    let target = dir.join(&filename);
+    let tmp = dir.join(format!("{filename}.tmp"));
+    fs::write(&tmp, &bytes).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("Görsel diske yazılamadı: {e}")
+    })?;
+    atomic_replace(&tmp, &target).map_err(|e| format!("Görsel kaydedilemedi: {e}"))?;
+
+    let meta = GalleryItemMeta {
+        id,
+        filename,
+        prompt: prompt.trim().to_string(),
+        original_prompt: original_prompt
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+        model: if model.trim().is_empty() {
+            "Görsel".to_string()
+        } else {
+            model.trim().to_string()
+        },
+        created_at: Utc::now().to_rfc3339(),
+        mime,
+        size_bytes: bytes.len(),
+    };
+
+    let mut items = read_gallery_index(app_data_dir);
+    items.insert(0, meta.clone());
+    if items.len() > GALLERY_MAX_ITEMS {
+        for old in items.drain(GALLERY_MAX_ITEMS..) {
+            let _ = fs::remove_file(dir.join(&old.filename));
+        }
+    }
+    write_gallery_index(app_data_dir, &items)?;
+    Ok(meta)
+}
+
+pub fn gallery_list(app_data_dir: &Path) -> Result<Vec<GalleryItem>, String> {
+    use base64::Engine;
+    let dir = gallery_dir_path(app_data_dir);
+    let items = read_gallery_index(app_data_dir);
+    let mut out = Vec::with_capacity(items.len());
+    for meta in items {
+        let path = dir.join(&meta.filename);
+        if let Ok(bytes) = fs::read(&path) {
+            if !bytes.is_empty() {
+                let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+                let data_url = format!("data:{};base64,{b64}", meta.mime);
+                out.push(GalleryItem { meta, data_url });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Yalnızca meta verileri döndürür (base64 kodlama ve dosya okuma yok) — açılışta hızlı.
+pub fn gallery_list_meta(app_data_dir: &Path) -> Result<Vec<GalleryItemMeta>, String> {
+    let dir = gallery_dir_path(app_data_dir);
+    let items = read_gallery_index(app_data_dir);
+    Ok(items
+        .into_iter()
+        .filter(|meta| {
+            fs::metadata(dir.join(&meta.filename))
+                .map(|m| m.is_file() && m.len() > 0)
+                .unwrap_or(false)
+        })
+        .collect())
+}
+
+/// Bilinen meta verisiyle tek bir galeri görselini (index.json'ı yeniden okumadan) yükler.
+pub fn gallery_read_item(app_data_dir: &Path, meta: &GalleryItemMeta) -> Result<String, String> {
+    use base64::Engine;
+    let dir = gallery_dir_path(app_data_dir);
+    let path = dir.join(&meta.filename);
+    // Dizin dışına çıkmayı engelle
+    if path.parent() != Some(dir.as_path()) {
+        return Err("Geçersiz galeri dosya yolu.".to_string());
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("Galeri görseli okunamadı: {e}"))?;
+    if bytes.is_empty() {
+        return Err("Galeri görseli boş.".to_string());
+    }
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(format!("data:{};base64,{b64}", meta.mime))
+}
+
+/// Tek bir galeri görselini ihtiyaç anında data URL olarak okur.
+pub fn gallery_read(app_data_dir: &Path, id: &str) -> Result<String, String> {
+    let items = read_gallery_index(app_data_dir);
+    let meta = items
+        .into_iter()
+        .find(|item| item.id == id)
+        .ok_or_else(|| "Galeri görseli bulunamadı.".to_string())?;
+    gallery_read_item(app_data_dir, &meta)
+}
+
+pub fn gallery_delete(app_data_dir: &Path, id: &str) -> Result<bool, String> {
+    let dir = gallery_dir_path(app_data_dir);
+    let mut items = read_gallery_index(app_data_dir);
+    let before = items.len();
+    let mut removed_file: Option<String> = None;
+    items.retain(|item| {
+        if item.id == id {
+            removed_file = Some(item.filename.clone());
+            false
+        } else {
+            true
+        }
+    });
+    if items.len() == before {
+        return Ok(false);
+    }
+    if let Some(filename) = removed_file {
+        let _ = fs::remove_file(dir.join(filename));
+    }
+    write_gallery_index(app_data_dir, &items)?;
+    Ok(true)
+}
+
+pub fn gallery_clear(app_data_dir: &Path) -> Result<usize, String> {
+    let dir = gallery_dir_path(app_data_dir);
+    let items = read_gallery_index(app_data_dir);
+    let count = items.len();
+    for item in &items {
+        let _ = fs::remove_file(dir.join(&item.filename));
+    }
+    if dir.exists() {
+        write_gallery_index(app_data_dir, &[])?;
+    }
+    Ok(count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -389,6 +592,13 @@ mod tests {
         assert_eq!(list[0].meta.original_prompt.as_deref(), Some("Minimalist masa"));
         assert_eq!(list[0].data_url, sample);
 
+        let meta_list = gallery_list_meta(&dir).expect("gallery_list_meta should succeed");
+        assert_eq!(meta_list.len(), 1);
+        assert_eq!(meta_list[0].id, saved.id);
+        assert_eq!(gallery_read(&dir, &saved.id).unwrap(), sample);
+        assert_eq!(gallery_read_item(&dir, &meta_list[0]).unwrap(), sample);
+        assert!(gallery_read(&dir, "missing-id").is_err());
+
         assert!(gallery_delete(&dir, &saved.id).unwrap());
         assert!(gallery_list(&dir).unwrap().is_empty());
 
@@ -400,166 +610,4 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
-}
-
-pub fn gallery_dir_path(app_data_dir: &Path) -> PathBuf {
-    app_data_dir.join(GALLERY_DIR_NAME)
-}
-
-fn gallery_index_path(app_data_dir: &Path) -> PathBuf {
-    gallery_dir_path(app_data_dir).join(GALLERY_INDEX_NAME)
-}
-
-fn read_gallery_index(app_data_dir: &Path) -> Vec<GalleryItemMeta> {
-    let path = gallery_index_path(app_data_dir);
-    let Ok(raw) = fs::read_to_string(&path) else {
-        return Vec::new();
-    };
-    serde_json::from_str::<Vec<GalleryItemMeta>>(&raw).unwrap_or_default()
-}
-
-fn write_gallery_index(app_data_dir: &Path, items: &[GalleryItemMeta]) -> Result<(), String> {
-    let dir = gallery_dir_path(app_data_dir);
-    fs::create_dir_all(&dir).map_err(|e| format!("Galeri klasörü oluşturulamadı: {e}"))?;
-    let target = gallery_index_path(app_data_dir);
-    let tmp = dir.join(format!("{GALLERY_INDEX_NAME}.{}.tmp", Uuid::new_v4()));
-    let json = serde_json::to_string_pretty(items)
-        .map_err(|e| format!("Galeri dizini serileştirilemedi: {e}"))?;
-    fs::write(&tmp, json).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("Galeri dizini yazılamadı: {e}")
-    })?;
-    atomic_replace(&tmp, &target).map_err(|e| format!("Galeri dizini güncellenemedi: {e}"))
-}
-
-fn parse_data_url(data_url: &str) -> Result<(String, &'static str, Vec<u8>), String> {
-    use base64::Engine;
-    let (header, b64) = data_url
-        .split_once(',')
-        .ok_or_else(|| "Geçersiz görsel verisi.".to_string())?;
-    let mime = header
-        .strip_prefix("data:")
-        .and_then(|s| s.split(';').next())
-        .map(str::trim)
-        .filter(|s| s.starts_with("image/"))
-        .unwrap_or("image/png")
-        .to_string();
-    let ext = if mime.contains("jpeg") || mime.contains("jpg") {
-        "jpg"
-    } else if mime.contains("webp") {
-        "webp"
-    } else {
-        "png"
-    };
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(b64.trim())
-        .map_err(|_| "Görsel base64 verisi çözümlenemedi.".to_string())?;
-    if bytes.is_empty() {
-        return Err("Görsel verisi boş.".to_string());
-    }
-    Ok((mime, ext, bytes))
-}
-
-pub fn gallery_save(
-    app_data_dir: &Path,
-    data_url: &str,
-    prompt: &str,
-    original_prompt: Option<&str>,
-    model: &str,
-) -> Result<GalleryItemMeta, String> {
-    let (mime, ext, bytes) = parse_data_url(data_url)?;
-    let dir = gallery_dir_path(app_data_dir);
-    fs::create_dir_all(&dir).map_err(|e| format!("Galeri klasörü oluşturulamadı: {e}"))?;
-
-    let id = Uuid::new_v4().to_string();
-    let filename = format!("{id}.{ext}");
-    let target = dir.join(&filename);
-    let tmp = dir.join(format!("{filename}.tmp"));
-    fs::write(&tmp, &bytes).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("Görsel diske yazılamadı: {e}")
-    })?;
-    atomic_replace(&tmp, &target).map_err(|e| format!("Görsel kaydedilemedi: {e}"))?;
-
-    let meta = GalleryItemMeta {
-        id,
-        filename,
-        prompt: prompt.trim().to_string(),
-        original_prompt: original_prompt
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string),
-        model: if model.trim().is_empty() {
-            "Görsel".to_string()
-        } else {
-            model.trim().to_string()
-        },
-        created_at: Utc::now().to_rfc3339(),
-        mime,
-        size_bytes: bytes.len(),
-    };
-
-    let mut items = read_gallery_index(app_data_dir);
-    items.insert(0, meta.clone());
-    if items.len() > GALLERY_MAX_ITEMS {
-        for old in items.drain(GALLERY_MAX_ITEMS..) {
-            let _ = fs::remove_file(dir.join(&old.filename));
-        }
-    }
-    write_gallery_index(app_data_dir, &items)?;
-    Ok(meta)
-}
-
-pub fn gallery_list(app_data_dir: &Path) -> Result<Vec<GalleryItem>, String> {
-    use base64::Engine;
-    let dir = gallery_dir_path(app_data_dir);
-    let items = read_gallery_index(app_data_dir);
-    let mut out = Vec::with_capacity(items.len());
-    for meta in items {
-        let path = dir.join(&meta.filename);
-        if let Ok(bytes) = fs::read(&path) {
-            if !bytes.is_empty() {
-                let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-                let data_url = format!("data:{};base64,{b64}", meta.mime);
-                out.push(GalleryItem { meta, data_url });
-            }
-        }
-    }
-    Ok(out)
-}
-
-pub fn gallery_delete(app_data_dir: &Path, id: &str) -> Result<bool, String> {
-    let dir = gallery_dir_path(app_data_dir);
-    let mut items = read_gallery_index(app_data_dir);
-    let before = items.len();
-    let mut removed_file: Option<String> = None;
-    items.retain(|item| {
-        if item.id == id {
-            removed_file = Some(item.filename.clone());
-            false
-        } else {
-            true
-        }
-    });
-    if items.len() == before {
-        return Ok(false);
-    }
-    if let Some(filename) = removed_file {
-        let _ = fs::remove_file(dir.join(filename));
-    }
-    write_gallery_index(app_data_dir, &items)?;
-    Ok(true)
-}
-
-pub fn gallery_clear(app_data_dir: &Path) -> Result<usize, String> {
-    let dir = gallery_dir_path(app_data_dir);
-    let items = read_gallery_index(app_data_dir);
-    let count = items.len();
-    for item in &items {
-        let _ = fs::remove_file(dir.join(&item.filename));
-    }
-    if dir.exists() {
-        write_gallery_index(app_data_dir, &[])?;
-    }
-    Ok(count)
 }

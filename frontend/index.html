@@ -7,8 +7,10 @@
   <title>YKS Studio — Deneme Takip</title>
   <script>document.documentElement.classList.add('st-booting');</script>
   <link rel="stylesheet" href="vendor/stitch-theme.css"/>
+  <link rel="stylesheet" href="vendor/photo-studio.css"/>
   <script src="tauri-bridge.js"></script>
   <script defer src="vendor/chart.umd.min.js"></script>
+  <script defer src="photo-studio.js"></script>
 </head>
 <body>
   <div id="toast" class="st-toast" role="status" aria-live="polite"></div>
@@ -285,7 +287,7 @@
                 </div>
 
                 <div class="st-toolbar-group" style="gap:8px">
-                  <span id="heroCooldownBadge" class="st-img-cooldown" hidden aria-live="polite" title="Ücretsiz görsel servisi dakikada 1 görsel üretir"><span class="st-img-cooldown-dot" aria-hidden="true"></span><span id="heroCooldownText">60 sn</span></span>
+                  <span id="heroCooldownBadge" class="st-img-cooldown" hidden aria-live="polite" title="Sunucu bekleme süresi bildirdiğinde geri sayım başlar"><span class="st-img-cooldown-dot" aria-hidden="true"></span><span id="heroCooldownText">45 sn</span></span>
                   <button id="heroEnhanceBtn" type="button" class="st-img-enhance-btn" hidden title="Kısa isteğini detaylı görsel promptuna dönüştür">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.2 6.2L20.5 10.5l-6.3 2.3L12 19l-2.2-6.2L3.5 10.5l6.3-2.3L12 2z"/></svg>
                     <span>Zenginleştir</span>
@@ -296,8 +298,8 @@
                       <optgroup label="Sohbet">
                         <option value="gemini-flash-lite-latest">Gemini</option>
                       </optgroup>
-                      <optgroup label="Görsel">
-                        <option value="free-flux">Ücretsiz Görsel (Pollinations · 1/dk)</option>
+                      <optgroup label="Ücretsiz Görsel (Anahtarsız)">
+                        <option value="pollinations:sana">Sana (Pollinations · Ücretsiz)</option>
                       </optgroup>
                     </select>
                     <span class="st-model-chevron" aria-hidden="true">
@@ -411,7 +413,9 @@
                 <h2 class="st-card-title">Görsel Galerisi</h2>
                 <p id="gallerySummaryText" class="st-card-desc">Ürettiğin görseller bilgisayarında kalıcı olarak saklanır ve oturum kapanınca kaybolmaz.</p>
               </div>
-              <div style="display:flex;align-items:center;gap:8px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <button id="galleryOpenStudioBtn" type="button" class="st-btn st-btn-secondary st-btn-sm">Bilgisayardan Aç</button>
+                <input id="galleryOpenStudioInput" type="file" accept="image/*" hidden/>
                 <button id="galleryNewImageBtn" type="button" class="st-btn st-btn-primary st-btn-sm">Yeni görsel</button>
                 <button id="galleryClearBtn" type="button" class="st-btn st-btn-secondary st-btn-sm" hidden>Tümünü temizle</button>
               </div>
@@ -661,7 +665,7 @@
           <label for="aiGlassInput" hidden>Bir şey sor</label>
           <input id="aiGlassInput" type="text" class="st-glass-input" autocomplete="off" spellcheck="false" placeholder="Bir şey sor…" maxlength="1500"/>
 
-          <span id="glassCooldownBadge" class="st-img-cooldown is-compact" hidden aria-live="polite" title="Ücretsiz görsel servisi dakikada 1 görsel üretir"><span class="st-img-cooldown-dot" aria-hidden="true"></span><span id="glassCooldownText">60s</span></span>
+          <span id="glassCooldownBadge" class="st-img-cooldown is-compact" hidden aria-live="polite" title="Sunucu bekleme süresi bildirdiğinde geri sayım başlar"><span class="st-img-cooldown-dot" aria-hidden="true"></span><span id="glassCooldownText">45s</span></span>
           <button id="glassEnhanceBtn" type="button" class="st-img-enhance-btn is-compact" hidden title="Kısa isteğini detaylı görsel promptuna dönüştür" aria-label="Promptu zenginleştir">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.2 6.2L20.5 10.5l-6.3 2.3L12 19l-2.2-6.2L3.5 10.5l6.3-2.3L12 2z"/></svg>
           </button>
@@ -672,8 +676,8 @@
               <optgroup label="Sohbet">
                 <option value="gemini-flash-lite-latest">Gemini</option>
               </optgroup>
-              <optgroup label="Görsel">
-                <option value="free-flux">Ücretsiz Görsel (Pollinations · 1/dk)</option>
+              <optgroup label="Ücretsiz Görsel (Anahtarsız)">
+                <option value="pollinations:sana">Sana (Pollinations · Ücretsiz)</option>
               </optgroup>
             </select>
           </div>
@@ -779,6 +783,7 @@
   <!-- MODAL 4: GÖRSEL LIGHTBOX & FOTOĞRAF STÜDYOSU (Stitch Tasarımı) -->
   <div id="imgLightbox" class="st-modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Fotoğraf Stüdyosu">
     <div id="lbShell" class="lb-shell">
+      <input id="lbLocalFileInput" type="file" accept="image/*" hidden/>
 
       <!-- Üst Cam Kontrol Barı -->
       <header class="lb-studio-header">
@@ -788,28 +793,53 @@
             <span class="lb-brand-title">Fotoğraf Stüdyosu</span>
           </div>
 
+          <!-- Geçmiş: Geri Al / İleri Al -->
+          <div class="lb-glass lb-history-bar">
+            <button id="lbUndoBtn" type="button" class="lb-zoom-btn" title="Geri Al (Ctrl+Z)" aria-label="Geri Al" disabled>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+            </button>
+            <span id="lbHistoryCount" class="lb-history-count">1/1</span>
+            <button id="lbRedoBtn" type="button" class="lb-zoom-btn" title="İleri Al (Ctrl+Y)" aria-label="İleri Al" disabled>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+            </button>
+          </div>
+
+          <!-- Yakınlaştırma & Sığdır -->
           <div class="lb-glass lb-zoom-bar">
-            <button id="lbZoomOut" type="button" class="lb-zoom-btn" title="Uzaklaştır" aria-label="Uzaklaştır">
+            <button id="lbZoomOut" type="button" class="lb-zoom-btn" title="Uzaklaştır (-)" aria-label="Uzaklaştır">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
             </button>
             <span id="lbZoomPill" class="lb-zoom-pill">100%</span>
-            <button id="lbZoomIn" type="button" class="lb-zoom-btn" title="Yakınlaştır" aria-label="Yakınlaştır">
+            <button id="lbZoomIn" type="button" class="lb-zoom-btn" title="Yakınlaştır (+)" aria-label="Yakınlaştır">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
             </button>
             <span class="lb-zoom-sep" aria-hidden="true"></span>
-            <button id="lbReset" type="button" class="lb-zoom-btn" title="Ekrana sığdır" aria-label="Ekrana sığdır">
+            <button id="lbReset" type="button" class="lb-zoom-btn" title="Ekrana sığdır (0)" aria-label="Ekrana sığdır">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
             </button>
-            <button id="lbRotate" type="button" class="lb-zoom-btn" title="90° döndür" aria-label="90 derece döndür">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+          </div>
+
+          <!-- Önce / Sonra Karşılaştırma -->
+          <div class="lb-glass lb-compare-bar">
+            <button id="lbCompareBtn" type="button" class="lb-tool-chip" title="Bölünmüş Önce / Sonra karşılaştırma">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+              <span>Karşılaştır</span>
+            </button>
+            <button id="lbHoldOrigBtn" type="button" class="lb-tool-chip" title="Orijinali görmek için basılı tut">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>Orijinal</span>
             </button>
           </div>
         </div>
 
         <div class="lb-header-right">
+          <button id="lbOpenFileBtn" type="button" class="lb-glass lb-panel-toggle" title="Bilgisayardan fotoğraf aç">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Aç</span>
+          </button>
           <button id="lbEditToggle" type="button" class="lb-glass lb-panel-toggle is-active" title="Düzenleme panelini aç/kapat" aria-pressed="true">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-            <span>Düzenle</span>
+            <span>Stüdyo</span>
           </button>
           <button id="imgLightboxClose" type="button" class="lb-glass lb-close-btn" title="Kapat (Esc)" aria-label="Kapat">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -817,7 +847,7 @@
         </div>
       </header>
 
-      <!-- Orta Alan: Sol Önizleme Sahnesi + Sağ Cam Düzenleme Paneli -->
+      <!-- Orta Alan: Sol Canlı Canvas Sahnesi + Sağ 6 Sekmeli Pro Stüdyo Paneli -->
       <div class="lb-studio-main">
         <div id="lbStage" class="lb-stage">
           <button id="lbPrevBtn" type="button" class="lb-glass lb-nav-btn is-prev" hidden title="Önceki görsel (←)" aria-label="Önceki görsel">
@@ -825,15 +855,53 @@
           </button>
 
           <div id="lbImgWrap" class="lb-img-wrap">
-            <img id="imgLightboxImg" class="lb-img" src="" alt="Önizleme" draggable="false"/>
+            <div class="lb-canvas-frame">
+              <canvas id="lbMainCanvas" class="lb-main-canvas"></canvas>
+              <canvas id="lbDrawCanvas" class="lb-draw-canvas"></canvas>
+              <div id="lbStraightenGrid" class="lb-straighten-grid"></div>
+              <div id="lbCompareOverlay" class="lb-compare-overlay" hidden>
+                <div id="lbCompareBeforeClip" class="lb-compare-before-clip">
+                  <canvas id="lbBeforeCanvas" class="lb-before-canvas"></canvas>
+                  <span class="lb-compare-tag is-before">Orijinal</span>
+                </div>
+                <span class="lb-compare-tag is-after">Düzenlenen</span>
+                <div id="lbCompareDivider" class="lb-compare-divider">
+                  <div class="lb-compare-handle">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 3 12 9 6"/><polyline points="15 6 21 12 15 18"/></svg>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div id="lbTextPreviewLayer" class="lb-text-preview-layer" hidden>
+          <!-- Sürüklenebilir Canlı Metin & Çıkartma Katmanları -->
+          <div id="lbTextDragOverlay" class="lb-drag-overlay" hidden title="Konumlandırmak için sürükle">
             <span id="lbTextPreviewSpan" class="lb-text-preview-pill"></span>
           </div>
+          <div id="lbStickerDragOverlay" class="lb-drag-overlay" hidden title="Konumlandırmak için sürükle">
+            <span id="lbStickerPreviewSpan" class="lb-sticker-preview"></span>
+          </div>
 
+          <!-- Gelişmiş Kırpma Katmanı (Üçler Kuralı + 8 Tutamaç + Canlı Piksel) -->
           <div id="lbCropOverlay" class="lb-crop-overlay" hidden>
-            <div id="lbCropRect" class="lb-crop-rect" hidden></div>
+            <div id="lbCropRect" class="lb-crop-rect" hidden>
+              <div class="lb-crop-grid"></div>
+              <span class="lb-crop-handle" data-handle="nw"></span>
+              <span class="lb-crop-handle" data-handle="ne"></span>
+              <span class="lb-crop-handle" data-handle="sw"></span>
+              <span class="lb-crop-handle" data-handle="se"></span>
+              <span class="lb-crop-handle" data-handle="n"></span>
+              <span class="lb-crop-handle" data-handle="s"></span>
+              <span class="lb-crop-handle" data-handle="w"></span>
+              <span class="lb-crop-handle" data-handle="e"></span>
+              <span id="lbCropDims" class="lb-crop-dims">0 × 0 px</span>
+            </div>
+          </div>
+
+          <!-- Damlalık (Eyedropper) Renk Rozeti -->
+          <div id="lbEyedropperBadge" class="lb-glass lb-eyedropper-badge" hidden>
+            <span id="lbEyedropperSwatch" class="lb-eyedropper-swatch"></span>
+            <span id="lbEyedropperHex">#818CF8</span>
           </div>
 
           <button id="lbNextBtn" type="button" class="lb-glass lb-nav-btn is-next" hidden title="Sonraki görsel (→)" aria-label="Sonraki görsel">
@@ -841,130 +909,442 @@
           </button>
         </div>
 
-        <!-- Sağ Cam Düzenleme Paneli -->
+        <!-- Sağ 6-Sekmeli Cam Düzenleme Paneli -->
         <aside id="lbEditPopover" class="lb-glass lb-edit-panel" aria-label="Fotoğraf düzenleme araçları">
           <div class="lb-edit-top">
             <div class="lb-edit-head">
               <h2 class="lb-edit-title">Düzenle</h2>
-              <button id="lbEditReset" type="button" class="lb-reset-pill">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-                <span>Sıfırla</span>
+              <div class="lb-edit-head-actions">
+                <button id="lbAutoEnhance" type="button" class="lb-magic-pill" title="Işık, kontrast ve canlılığı otomatik dengele">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8L19 13"/><path d="M15 9h0"/><path d="M17.8 6.2L19 5"/><path d="M3 21l9-9"/><path d="M12.2 6.2L11 5"/></svg>
+                  <span>Oto</span>
+                </button>
+                <button id="lbEditReset" type="button" class="lb-reset-pill" title="Tüm düzenlemeleri sıfırla">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                  <span>Sıfırla</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 6 Sekmeli Pro Araç Seçici -->
+            <div role="tablist" aria-label="Düzenleme kategorileri" class="lb-ed-tabs is-pro">
+              <button type="button" role="tab" class="lb-ed-tab is-active" data-lb-tab="adjust" aria-selected="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                <span>Ayarlar</span>
+              </button>
+              <button type="button" role="tab" class="lb-ed-tab" data-lb-tab="presets" aria-selected="false">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+                <span>Filtreler</span>
+              </button>
+              <button type="button" role="tab" class="lb-ed-tab" data-lb-tab="transform" aria-selected="false">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg>
+                <span>Dönüştür</span>
+              </button>
+              <button type="button" role="tab" class="lb-ed-tab" data-lb-tab="draw" aria-selected="false">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+                <span>Çizim</span>
+              </button>
+              <button type="button" role="tab" class="lb-ed-tab" data-lb-tab="text" aria-selected="false">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+                <span>Yazı</span>
+              </button>
+              <button type="button" role="tab" class="lb-ed-tab" data-lb-tab="decorate" aria-selected="false">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <span>Süsle</span>
               </button>
             </div>
 
-            <!-- 3 Sekmeli Araç Seçici -->
-            <div role="tablist" aria-label="Düzenleme kategorileri" class="lb-ed-tabs">
-              <button type="button" role="tab" class="lb-ed-tab" data-lb-tab="transform" aria-selected="false">Dönüştür</button>
-              <button type="button" role="tab" class="lb-ed-tab" data-lb-tab="adjust" aria-selected="false">Ayarlar</button>
-              <button type="button" role="tab" class="lb-ed-tab is-active" data-lb-tab="text" aria-selected="true">Yazı Ekle</button>
-            </div>
+            <div class="lb-edit-scroll">
+              <!-- SEKME 1: AYARLAR (Işık, Renk, Detay, Histogram) -->
+              <div id="lbTab-adjust" role="tabpanel" class="lb-ed-section">
+                <div class="lb-histogram-card">
+                  <div class="lb-histogram-head">
+                    <span>Canlı RGB Histogram</span>
+                    <span class="lb-group-hint">Çift tık: sıfırla</span>
+                  </div>
+                  <canvas id="lbHistogram" class="lb-histogram-canvas" width="280" height="62"></canvas>
+                </div>
 
-            <!-- SEKME 1: DÖNÜŞTÜR -->
-            <div id="lbTabTransform" role="tabpanel" class="lb-ed-section" hidden>
-              <div class="lb-action-grid">
-                <button id="lbFlipH" type="button" class="lb-action-tile">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3"/><path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/><line x1="12" y1="20" x2="12" y2="4"/></svg>
-                  <span>Yatay Çevir</span>
-                </button>
-                <button id="lbFlipV" type="button" class="lb-action-tile">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"/><path d="M21 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3"/><line x1="4" y1="12" x2="20" y2="12"/></svg>
-                  <span>Dikey Çevir</span>
-                </button>
-                <button id="lbRotateTile" type="button" class="lb-action-tile">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
-                  <span>90° Döndür</span>
-                </button>
-                <button id="lbCropStart" type="button" class="lb-action-tile">
+                <div class="lb-group-title"><span>Işık &amp; Pozlama</span></div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Pozlama / Parlaklık</span><span id="lbBrightVal">%100</span></div>
+                  <input id="lbBright" type="range" min="30" max="200" value="100" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Kontrast</span><span id="lbContrastVal">%100</span></div>
+                  <input id="lbContrast" type="range" min="30" max="200" value="100" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Parlak Alanlar</span><span id="lbHighlightsVal">0</span></div>
+                  <input id="lbHighlights" type="range" min="-100" max="100" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Gölgeler</span><span id="lbShadowsVal">0</span></div>
+                  <input id="lbShadows" type="range" min="-100" max="100" value="0" class="lb-slider"/>
+                </div>
+
+                <div class="lb-group-title"><span>Renk &amp; Beyaz Dengesi</span></div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Doygunluk</span><span id="lbSaturateVal">%100</span></div>
+                  <input id="lbSaturate" type="range" min="0" max="200" value="100" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Canlılık (Vibrance)</span><span id="lbVibranceVal">0</span></div>
+                  <input id="lbVibrance" type="range" min="-100" max="100" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Sıcaklık</span><span id="lbTempVal">0</span></div>
+                  <input id="lbTemp" type="range" min="-100" max="100" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Renk Tonu (Tint)</span><span id="lbTintVal">0</span></div>
+                  <input id="lbTint" type="range" min="-100" max="100" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Renk Kayması (Hue)</span><span id="lbHueVal">0°</span></div>
+                  <input id="lbHue" type="range" min="-180" max="180" value="0" class="lb-slider"/>
+                </div>
+
+                <div class="lb-group-title"><span>Detay &amp; Optik Efektler</span></div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Keskinlik</span><span id="lbSharpenVal">%0</span></div>
+                  <input id="lbSharpen" type="range" min="0" max="100" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Bulanıklık</span><span id="lbBlurVal">0 px</span></div>
+                  <input id="lbBlur" type="range" min="0" max="20" step="0.5" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Vinyet</span><span id="lbVignetteVal">%0</span></div>
+                  <input id="lbVignette" type="range" min="0" max="100" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Film Greni</span><span id="lbGrainVal">%0</span></div>
+                  <input id="lbGrain" type="range" min="0" max="100" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Sepya</span><span id="lbSepiaVal">%0</span></div>
+                  <input id="lbSepia" type="range" min="0" max="100" value="0" class="lb-slider"/>
+                </div>
+
+                <div class="lb-switch-card">
+                  <span class="lb-switch-label">Siyah-Beyaz</span>
+                  <button id="lbGrayscale" type="button" role="switch" aria-checked="false" aria-label="Siyah-Beyaz" class="lb-switch"><span class="lb-switch-knob"></span></button>
+                </div>
+                <div class="lb-switch-card">
+                  <span class="lb-switch-label">Renkleri Ters Çevir</span>
+                  <button id="lbInvert" type="button" role="switch" aria-checked="false" aria-label="Renkleri Ters Çevir" class="lb-switch"><span class="lb-switch-knob"></span></button>
+                </div>
+              </div>
+
+              <!-- SEKME 2: FİLTRELER (16 Hazır Profil + Yoğunluk) -->
+              <div id="lbTab-presets" role="tabpanel" class="lb-ed-section" hidden>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Filtre Yoğunluğu</span><span id="lbPresetIntensityVal">%100</span></div>
+                  <input id="lbPresetIntensity" type="range" min="0" max="100" value="100" class="lb-slider"/>
+                </div>
+                <div id="lbPresetGrid" class="lb-preset-grid"></div>
+              </div>
+
+              <!-- SEKME 3: DÖNÜŞTÜR, KIRP, BOYUTLANDIR & ÇERÇEVE -->
+              <div id="lbTab-transform" role="tabpanel" class="lb-ed-section" hidden>
+                <div class="lb-group-title"><span>Yön &amp; Çevirme</span></div>
+                <div class="lb-action-grid">
+                  <button id="lbRotateLeft" type="button" class="lb-action-tile">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+                    <span>-90° Sol</span>
+                  </button>
+                  <button id="lbRotateRight" type="button" class="lb-action-tile">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+                    <span>+90° Sağ</span>
+                  </button>
+                  <button id="lbFlipH" type="button" class="lb-action-tile">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3"/><path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/><line x1="12" y1="20" x2="12" y2="4"/></svg>
+                    <span>Yatay Çevir</span>
+                  </button>
+                  <button id="lbFlipV" type="button" class="lb-action-tile">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"/><path d="M21 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3"/><line x1="4" y1="12" x2="20" y2="12"/></svg>
+                    <span>Dikey Çevir</span>
+                  </button>
+                </div>
+
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Serbest Açı / Düzelt</span><span id="lbFineRotateVal">0°</span></div>
+                  <input id="lbFineRotate" type="range" min="-45" max="45" step="0.5" value="0" class="lb-slider"/>
+                </div>
+
+                <div class="lb-group-title"><span>Gelişmiş Kırpma</span></div>
+                <div id="lbCropRatios" class="lb-pill-wrap"></div>
+                <button id="lbCropStart" type="button" class="lb-action-tile" style="width:100%">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg>
-                  <span>Kırp</span>
+                  <span>Kırpma Alanını Aç / Kapat</span>
                 </button>
-              </div>
-
-              <div id="lbCropActions" class="lb-crop-banner" hidden>
-                <span class="lb-crop-banner-label">Serbest kırpma alanı</span>
-                <div class="lb-crop-banner-btns">
-                  <button id="lbCropCancel" type="button" class="st-btn st-btn-ghost st-btn-sm" style="padding:4px 9px;font-size:11px">İptal</button>
-                  <button id="lbCropApply" type="button" class="st-btn st-btn-primary st-btn-sm" style="padding:4px 10px;font-size:11px">Uygula</button>
+                <div id="lbCropActions" class="lb-crop-banner" hidden>
+                  <span class="lb-crop-banner-label">Köşelerden ayarla</span>
+                  <div class="lb-crop-banner-btns">
+                    <button id="lbCropCancel" type="button" class="st-btn st-btn-ghost st-btn-sm" style="padding:4px 9px;font-size:11px">İptal</button>
+                    <button id="lbCropApply" type="button" class="st-btn st-btn-primary st-btn-sm" style="padding:4px 10px;font-size:11px">Kırp</button>
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            <!-- SEKME 2: AYARLAR -->
-            <div id="lbTabAdjust" role="tabpanel" class="lb-ed-section" hidden>
-              <div class="lb-switch-card">
-                <span class="lb-switch-label">Siyah-Beyaz</span>
-                <button id="lbGrayscale" type="button" role="switch" aria-checked="false" aria-label="Siyah-Beyaz" class="lb-switch">
-                  <span class="lb-switch-knob"></span>
-                </button>
-              </div>
-
-              <div class="lb-field-group">
-                <div class="lb-slider-label"><span>Parlaklık</span><span id="lbBrightVal">%100</span></div>
-                <input id="lbBright" type="range" min="40" max="180" value="100" class="lb-slider"/>
-              </div>
-
-              <div class="lb-field-group">
-                <div class="lb-slider-label"><span>Kontrast</span><span id="lbContrastVal">%100</span></div>
-                <input id="lbContrast" type="range" min="40" max="180" value="100" class="lb-slider"/>
-              </div>
-            </div>
-
-            <!-- SEKME 3: YAZI EKLE -->
-            <div id="lbTabText" role="tabpanel" class="lb-ed-section">
-              <label class="lb-field-group">
-                <span class="lb-field-label">Metin</span>
-                <input id="lbTextInput" type="text" class="lb-text-input" maxlength="120" placeholder="Görsele eklenecek yazı…"/>
-              </label>
-
-              <div class="lb-field-group">
-                <span class="lb-field-label">Konum</span>
-                <div class="lb-pos-group" role="radiogroup" aria-label="Yazı konumu">
-                  <button type="button" class="lb-pos-btn" data-lb-pos="top">Üst</button>
-                  <button type="button" class="lb-pos-btn is-active" data-lb-pos="center">Orta</button>
-                  <button type="button" class="lb-pos-btn" data-lb-pos="bottom">Alt</button>
+                <div class="lb-group-title"><span>Yeniden Boyutlandır</span></div>
+                <div class="lb-resize-row">
+                  <input id="lbResizeW" type="number" min="32" max="4096" class="lb-num-input" aria-label="Genişlik" title="Genişlik (px)"/>
+                  <button id="lbResizeLock" type="button" class="lb-lock-btn is-active" title="En-boy oranını kilitle" aria-label="En-boy oranını kilitle">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  </button>
+                  <input id="lbResizeH" type="number" min="32" max="4096" class="lb-num-input" aria-label="Yükseklik" title="Yükseklik (px)"/>
                 </div>
-              </div>
+                <div class="lb-pill-wrap">
+                  <button type="button" class="lb-mini-pill" data-resize-scale="0.5">%50</button>
+                  <button type="button" class="lb-mini-pill" data-resize-scale="0.75">%75</button>
+                  <button type="button" class="lb-mini-pill" data-resize-scale="1">%100</button>
+                  <button type="button" class="lb-mini-pill" data-resize-scale="1.5">%150</button>
+                  <button type="button" class="lb-mini-pill" data-resize-scale="2">%200</button>
+                </div>
+                <button id="lbResizeApply" type="button" class="lb-sub-btn" style="width:100%">Boyutu Uygula</button>
 
-              <div class="lb-field-group">
-                <div class="lb-slider-label"><span>Boyut</span><span id="lbTextSizeVal">48 px</span></div>
-                <input id="lbTextSize" type="range" min="18" max="120" value="48" class="lb-slider"/>
-              </div>
-
-              <div class="lb-field-group">
-                <span class="lb-field-label">Renk</span>
+                <div class="lb-group-title"><span>Çerçeve &amp; Köşeler</span></div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Kenarlık Kalınlığı</span><span id="lbFrameWidthVal">0 px</span></div>
+                  <input id="lbFrameWidth" type="range" min="0" max="80" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Köşe Yuvarlama</span><span id="lbCornerRadiusVal">0 px</span></div>
+                  <input id="lbCornerRadius" type="range" min="0" max="120" value="0" class="lb-slider"/>
+                </div>
                 <div class="lb-color-row">
                   <div class="lb-swatches">
-                    <button type="button" class="lb-swatch is-active" data-lb-color="#fafafa" style="background:#fafafa" title="Beyaz" aria-label="Beyaz"></button>
-                    <button type="button" class="lb-swatch" data-lb-color="#818cf8" style="background:#818cf8" title="İndigo" aria-label="İndigo"></button>
-                    <button type="button" class="lb-swatch" data-lb-color="#10b981" style="background:#10b981" title="Yeşil" aria-label="Yeşil"></button>
-                    <button type="button" class="lb-swatch" data-lb-color="#f59e0b" style="background:#f59e0b" title="Kehribar" aria-label="Kehribar"></button>
-                    <button type="button" class="lb-swatch" data-lb-color="#f43f5e" style="background:#f43f5e" title="Kırmızı" aria-label="Kırmızı"></button>
-                    <button type="button" class="lb-swatch" data-lb-color="#09090b" style="background:#09090b" title="Siyah" aria-label="Siyah"></button>
+                    <button type="button" class="lb-swatch is-active" data-frame-color="#fafafa" style="background:#fafafa" title="Beyaz"></button>
+                    <button type="button" class="lb-swatch" data-frame-color="#09090b" style="background:#09090b" title="Siyah"></button>
+                    <button type="button" class="lb-swatch" data-frame-color="#27272a" style="background:#27272a" title="Koyu Gri"></button>
+                    <button type="button" class="lb-swatch" data-frame-color="#6366f1" style="background:#6366f1" title="İndigo"></button>
+                    <button type="button" class="lb-swatch" data-frame-color="#f59e0b" style="background:#f59e0b" title="Kehribar"></button>
                   </div>
-                  <label class="lb-custom-color-pill" title="Özel renk seç">
-                    <input id="lbTextColor" type="color" value="#fafafa" class="lb-color-picker" aria-label="Özel renk"/>
+                  <label class="lb-custom-color-pill" title="Özel çerçeve rengi">
+                    <input id="lbFrameColor" type="color" value="#fafafa" class="lb-color-picker" aria-label="Çerçeve rengi"/>
                     <span>Özel</span>
                   </label>
                 </div>
+                <div class="lb-switch-card">
+                  <span class="lb-switch-label">Polaroid Çerçeve</span>
+                  <button id="lbPolaroid" type="button" role="switch" aria-checked="false" aria-label="Polaroid Çerçeve" class="lb-switch"><span class="lb-switch-knob"></span></button>
+                </div>
               </div>
 
-              <div class="lb-toggle-grid">
-                <button id="lbTextBgToggle" type="button" class="lb-toggle-card is-active" aria-pressed="true">
-                  <span>Arka Plan</span>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              <!-- SEKME 4: ÇİZİM, ŞEKİL, MOZAİK & DAMLALIK -->
+              <div id="lbTab-draw" role="tabpanel" class="lb-ed-section" hidden>
+                <div class="lb-group-title"><span>Çizim Araçları</span></div>
+                <div class="lb-draw-tools">
+                  <button type="button" class="lb-draw-tool-btn is-active" data-draw-tool="brush">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+                    <span>Fırça</span>
+                  </button>
+                  <button type="button" class="lb-draw-tool-btn" data-draw-tool="highlighter">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+                    <span>Fosforlu</span>
+                  </button>
+                  <button type="button" class="lb-draw-tool-btn" data-draw-tool="mosaic">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="6" height="6"/><rect x="15" y="3" width="6" height="6"/><rect x="9" y="9" width="6" height="6"/><rect x="3" y="15" width="6" height="6"/><rect x="15" y="15" width="6" height="6"/></svg>
+                    <span>Mozaik</span>
+                  </button>
+                  <button type="button" class="lb-draw-tool-btn" data-draw-tool="line">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="19" x2="19" y2="5"/></svg>
+                    <span>Çizgi</span>
+                  </button>
+                  <button type="button" class="lb-draw-tool-btn" data-draw-tool="arrow">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="10 5 19 5 19 14"/></svg>
+                    <span>Ok</span>
+                  </button>
+                  <button type="button" class="lb-draw-tool-btn" data-draw-tool="rect">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
+                    <span>Kutu</span>
+                  </button>
+                  <button type="button" class="lb-draw-tool-btn" data-draw-tool="ellipse">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>
+                    <span>Daire</span>
+                  </button>
+                  <button type="button" class="lb-draw-tool-btn" data-draw-tool="eyedropper">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 22l1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="M15 6l3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4z"/></svg>
+                    <span>Damlalık</span>
+                  </button>
+                  <button type="button" class="lb-draw-tool-btn" data-draw-tool="eraser">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20H7L3 16c-1-1-1-2.5 0-3.4L13.6 2c1-1 2.5-1 3.4 0l5 5c1 1 1 2.5 0 3.4L12 20"/></svg>
+                    <span>Silgi</span>
+                  </button>
+                </div>
+
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Fırça Kalınlığı</span><span id="lbDrawSizeVal">12 px</span></div>
+                  <input id="lbDrawSize" type="range" min="2" max="80" value="12" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Opaklık</span><span id="lbDrawOpacityVal">%100</span></div>
+                  <input id="lbDrawOpacity" type="range" min="10" max="100" value="100" class="lb-slider"/>
+                </div>
+
+                <div class="lb-field-group">
+                  <span class="lb-field-label">Renk</span>
+                  <div class="lb-color-row">
+                    <div class="lb-swatches">
+                      <button type="button" class="lb-swatch is-active" data-draw-color="#818cf8" style="background:#818cf8" title="İndigo"></button>
+                      <button type="button" class="lb-swatch" data-draw-color="#fafafa" style="background:#fafafa" title="Beyaz"></button>
+                      <button type="button" class="lb-swatch" data-draw-color="#f43f5e" style="background:#f43f5e" title="Kırmızı"></button>
+                      <button type="button" class="lb-swatch" data-draw-color="#f59e0b" style="background:#f59e0b" title="Kehribar"></button>
+                      <button type="button" class="lb-swatch" data-draw-color="#10b981" style="background:#10b981" title="Yeşil"></button>
+                      <button type="button" class="lb-swatch" data-draw-color="#09090b" style="background:#09090b" title="Siyah"></button>
+                    </div>
+                    <label class="lb-custom-color-pill" title="Özel çizim rengi">
+                      <input id="lbDrawColor" type="color" value="#818cf8" class="lb-color-picker" aria-label="Çizim rengi"/>
+                      <span>Özel</span>
+                    </label>
+                  </div>
+                </div>
+
+                <button id="lbDrawFillToggle" type="button" class="lb-toggle-card" aria-pressed="false">
+                  <span>Şekillerin İçini Doldur</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor" fill-opacity="0.3"/></svg>
                 </button>
-                <button id="lbTextBoldToggle" type="button" class="lb-toggle-card is-active" aria-pressed="true">
-                  <span>Kalın</span>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/><path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/></svg>
+
+                <div class="lb-inline-actions">
+                  <button id="lbDrawUndo" type="button" class="lb-sub-btn">Son Çizgiyi Al</button>
+                  <button id="lbDrawClear" type="button" class="lb-sub-btn">Taslağı Sil</button>
+                </div>
+                <button id="lbDrawApply" type="button" class="lb-apply-text-btn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Çizimi Görsele Uygula</span>
+                </button>
+              </div>
+
+              <!-- SEKME 5: YAZI (Pro Tipografi) -->
+              <div id="lbTab-text" role="tabpanel" class="lb-ed-section" hidden>
+                <label class="lb-field-group">
+                  <span class="lb-field-label">Metin (Görsel üzerinde sürükleyebilirsin)</span>
+                  <textarea id="lbTextInput" class="lb-textarea" maxlength="240" placeholder="Görsele eklenecek yazı…"></textarea>
+                </label>
+
+                <label class="lb-field-group">
+                  <span class="lb-field-label">Yazı Tipi</span>
+                  <select id="lbTextFont" class="lb-select">
+                    <option value='"Red Hat Display", "Segoe UI", system-ui, sans-serif'>Red Hat Display (Modern)</option>
+                    <option value='"Commissioner", "Segoe UI", sans-serif'>Commissioner (Sade)</option>
+                    <option value='"Source Code Pro", Consolas, monospace'>Source Code Pro (Mono)</option>
+                    <option value='Georgia, "Times New Roman", serif'>Georgia (Klasik Serif)</option>
+                    <option value='Impact, "Arial Black", sans-serif'>Impact (Poster)</option>
+                  </select>
+                </label>
+
+                <div class="lb-field-group">
+                  <span class="lb-field-label">Hızlı Konum &amp; Hizalama</span>
+                  <div class="lb-pos-group" role="radiogroup" aria-label="Yazı konumu">
+                    <button type="button" class="lb-pos-btn" data-lb-pos="top">Üst</button>
+                    <button type="button" class="lb-pos-btn is-active" data-lb-pos="center">Orta</button>
+                    <button type="button" class="lb-pos-btn" data-lb-pos="bottom">Alt</button>
+                  </div>
+                  <div class="lb-pos-group" role="radiogroup" aria-label="Metin hizalama">
+                    <button type="button" class="lb-pos-btn" data-lb-align="left">Sol</button>
+                    <button type="button" class="lb-pos-btn is-active" data-lb-align="center">Ortala</button>
+                    <button type="button" class="lb-pos-btn" data-lb-align="right">Sağ</button>
+                  </div>
+                </div>
+
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Boyut</span><span id="lbTextSizeVal">52 px</span></div>
+                  <input id="lbTextSize" type="range" min="14" max="160" value="52" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Döndürme Açısı</span><span id="lbTextRotVal">0°</span></div>
+                  <input id="lbTextRot" type="range" min="-45" max="45" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Harf Aralığı</span><span id="lbTextSpacingVal">0 px</span></div>
+                  <input id="lbTextSpacing" type="range" min="-2" max="20" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Opaklık</span><span id="lbTextOpacityVal">%100</span></div>
+                  <input id="lbTextOpacity" type="range" min="15" max="100" value="100" class="lb-slider"/>
+                </div>
+
+                <div class="lb-field-group">
+                  <span class="lb-field-label">Renk</span>
+                  <div class="lb-color-row">
+                    <div class="lb-swatches">
+                      <button type="button" class="lb-swatch is-active" data-lb-color="#fafafa" style="background:#fafafa" title="Beyaz"></button>
+                      <button type="button" class="lb-swatch" data-lb-color="#818cf8" style="background:#818cf8" title="İndigo"></button>
+                      <button type="button" class="lb-swatch" data-lb-color="#10b981" style="background:#10b981" title="Yeşil"></button>
+                      <button type="button" class="lb-swatch" data-lb-color="#f59e0b" style="background:#f59e0b" title="Kehribar"></button>
+                      <button type="button" class="lb-swatch" data-lb-color="#f43f5e" style="background:#f43f5e" title="Kırmızı"></button>
+                      <button type="button" class="lb-swatch" data-lb-color="#09090b" style="background:#09090b" title="Siyah"></button>
+                    </div>
+                    <label class="lb-custom-color-pill" title="Özel renk seç">
+                      <input id="lbTextColor" type="color" value="#fafafa" class="lb-color-picker" aria-label="Özel renk"/>
+                      <span>Özel</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="lb-toggle-grid">
+                  <button id="lbTextBgToggle" type="button" class="lb-toggle-card is-active" aria-pressed="true"><span>Arka Plan</span><span>✓</span></button>
+                  <button id="lbTextBoldToggle" type="button" class="lb-toggle-card is-active" aria-pressed="true"><span>Kalın</span><span>B</span></button>
+                  <button id="lbTextItalicToggle" type="button" class="lb-toggle-card" aria-pressed="false"><span>İtalik</span><span style="font-style:italic">I</span></button>
+                  <button id="lbTextStrokeToggle" type="button" class="lb-toggle-card" aria-pressed="false"><span>Kontur</span><span>Aa</span></button>
+                </div>
+                <button id="lbTextShadowToggle" type="button" class="lb-toggle-card is-active" aria-pressed="true"><span>Yumuşak Gölge</span><span>✓</span></button>
+
+                <button id="lbTextApply" type="button" class="lb-apply-text-btn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Yazıyı Görsele Uygula</span>
+                </button>
+              </div>
+
+              <!-- SEKME 6: SÜSLE (Çıkartma & Filigran) -->
+              <div id="lbTab-decorate" role="tabpanel" class="lb-ed-section" hidden>
+                <div class="lb-group-title"><span>Çıkartmalar</span><span class="lb-group-hint">Seç ve sürükle</span></div>
+                <div id="lbStickerGrid" class="lb-sticker-grid"></div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Çıkartma Boyutu</span><span id="lbStickerSizeVal">96 px</span></div>
+                  <input id="lbStickerSize" type="range" min="32" max="240" value="96" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Döndürme</span><span id="lbStickerRotVal">0°</span></div>
+                  <input id="lbStickerRot" type="range" min="-180" max="180" value="0" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Opaklık</span><span id="lbStickerOpacityVal">%100</span></div>
+                  <input id="lbStickerOpacity" type="range" min="20" max="100" value="100" class="lb-slider"/>
+                </div>
+                <button id="lbStickerApply" type="button" class="lb-sub-btn" style="width:100%">Çıkartmayı Uygula</button>
+
+                <div class="lb-group-title"><span>Filigran (Watermark)</span></div>
+                <input id="lbWatermarkInput" type="text" class="lb-text-input" maxlength="60" placeholder="Örn. YKS Studio · @kullanici"/>
+                <div class="lb-pill-wrap">
+                  <button type="button" class="lb-mini-pill is-active" data-wm-mode="corner-br">Alt-Sağ</button>
+                  <button type="button" class="lb-mini-pill" data-wm-mode="corner-bl">Alt-Sol</button>
+                  <button type="button" class="lb-mini-pill" data-wm-mode="center">Orta</button>
+                  <button type="button" class="lb-mini-pill" data-wm-mode="tiled">Çapraz Döşe</button>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Filigran Boyutu</span><span id="lbWmSizeVal">28 px</span></div>
+                  <input id="lbWmSize" type="range" min="14" max="72" value="28" class="lb-slider"/>
+                </div>
+                <div class="lb-slider-row">
+                  <div class="lb-slider-label"><span>Filigran Opaklığı</span><span id="lbWmOpacityVal">%35</span></div>
+                  <input id="lbWmOpacity" type="range" min="8" max="90" value="35" class="lb-slider"/>
+                </div>
+                <div class="lb-color-row">
+                  <span class="lb-field-label">Filigran Rengi</span>
+                  <label class="lb-custom-color-pill">
+                    <input id="lbWmColor" type="color" value="#fafafa" class="lb-color-picker" aria-label="Filigran rengi"/>
+                    <span>Renk</span>
+                  </label>
+                </div>
+                <button id="lbWatermarkApply" type="button" class="lb-apply-text-btn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Filigranı Uygula</span>
                 </button>
               </div>
             </div>
           </div>
-
-          <button id="lbTextApply" type="button" class="lb-apply-text-btn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-            <span>Yazıyı Uygula</span>
-          </button>
         </aside>
       </div>
 
@@ -972,6 +1352,7 @@
       <footer class="lb-glass lb-footer">
         <div class="lb-footer-left">
           <span id="lbCounter" class="lb-counter" hidden>1 / 1</span>
+          <span id="lbResPill" class="lb-res-pill">—</span>
           <p id="lbPromptText" class="lb-prompt" title=""></p>
         </div>
 
@@ -981,6 +1362,14 @@
             <button type="button" class="lb-fmt-btn" data-lb-fmt="jpeg">JPG</button>
             <button type="button" class="lb-fmt-btn" data-lb-fmt="webp">WEBP</button>
           </div>
+          <div id="lbQualityWrap" class="lb-quality-wrap" hidden title="Sıkıştırma kalitesi">
+            <input id="lbQualitySlider" type="range" min="50" max="100" value="92" class="lb-slider"/>
+            <span id="lbQualityVal">%92</span>
+          </div>
+          <button id="lbSaveGalleryBtn" type="button" class="lb-copy-pill" title="Düzenlenmiş görseli kalıcı galeriye ekle">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span>Galeriye Ekle</span>
+          </button>
           <button id="lbCopyImg" type="button" class="lb-copy-pill" title="Görseli panoya kopyala" aria-label="Kopyala">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
             <span>Kopyala</span>
@@ -1025,7 +1414,7 @@
     const TRANSLATE_STORE = 'tyt-studio-img-translate';
     const VIEW_STORE = 'tyt-studio-view';
     const DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest';
-    const DEFAULT_IMAGE_MODEL = 'free-flux';
+    const DEFAULT_IMAGE_MODEL = 'pollinations:sana';
 
     const TYT = [
       ['turkce', 'Türkçe', 40],
@@ -1189,6 +1578,7 @@
     let imgTranslateEnabled = localStorage.getItem(TRANSLATE_STORE) !== '0';
     let imgCooldownRemaining = 0;
     let imgCooldownTimer = null;
+    let imgQueuedRequest = null;
     let imgEnhanceBusy = false;
     let persistentGallery = [];
     let galleryLoaded = false;
@@ -1209,25 +1599,7 @@
     let chatHistory = [];
     let chatBusy = false;
     let availableModels = [];
-    let lightboxUrl = '';
     const chatGallery = [];
-    const lbState = {
-      index: -1,
-      srcUrl: '',
-      zoom: 1,
-      panX: 0,
-      panY: 0,
-      rotate: 0,
-      flipH: 1,
-      flipV: 1,
-      brightness: 100,
-      contrast: 100,
-      grayscale: false,
-      format: 'png',
-      cropping: false,
-      cropStart: null,
-      cropRect: null
-    };
     let modelsSyncedOnce = false;
     let lastMistakesItems = [];
     const dirty = { general: true, branches: true, mistakes: true, forecast: true, charts: true };
@@ -1313,15 +1685,32 @@
     }
 
     // --- Görünüm & Dock Yönetimi (Tembel / Dirty-Flag Render) ---
+    const enterTimers = new WeakMap();
+    function playPageEnter(el, durationMs = 420) {
+      if (!el || document.documentElement.classList.contains('st-booting')) return;
+      const prev = enterTimers.get(el);
+      if (prev) clearTimeout(prev);
+      el.classList.remove('is-entering');
+      void el.offsetWidth;
+      el.classList.add('is-entering');
+      enterTimers.set(el, setTimeout(() => {
+        el.classList.remove('is-entering');
+        enterTimers.delete(el);
+      }, durationMs));
+    }
+
     function showView(view) {
       if (document.body.classList.contains('is-task-flow')) {
         closeNewExamPage(false);
       }
-      currentView = ['general', 'branches', 'mistakes', 'ai'].includes(view) ? view : 'general';
+      const nextView = ['general', 'branches', 'mistakes', 'ai'].includes(view) ? view : 'general';
+      const changed = nextView !== currentView || $(`#view-${nextView}`)?.hidden;
+      currentView = nextView;
       ['general', 'branches', 'mistakes', 'ai'].forEach(v => {
         const el = $(`#view-${v}`);
         if (el) el.hidden = v !== currentView;
       });
+      if (changed) playPageEnter($(`#view-${currentView}`));
       const neView = $('#view-new-exam');
       if (neView) neView.hidden = true;
       $$('.st-dock-item').forEach(btn => {
@@ -1353,6 +1742,7 @@
     window.showView = showView;
 
     function switchAiSubTab(tab) {
+      const prevTab = activeAiTab;
       activeAiTab = ['chat', 'report', 'forecast', 'gallery'].includes(tab) ? tab : 'chat';
       $$('.ai-subtab').forEach(b => {
         const active = b.dataset.aiTab === activeAiTab;
@@ -1363,10 +1753,12 @@
       const subReport = $('#aiSubReport');
       const subForecast = $('#aiSubForecast');
       const subGallery = $('#aiSubGallery');
+      const map = { chat: subChat, report: subReport, forecast: subForecast, gallery: subGallery };
       if (subChat) subChat.hidden = activeAiTab !== 'chat';
       if (subReport) subReport.hidden = activeAiTab !== 'report';
       if (subForecast) subForecast.hidden = activeAiTab !== 'forecast';
       if (subGallery) subGallery.hidden = activeAiTab !== 'gallery';
+      if (prevTab !== activeAiTab) playPageEnter(map[activeAiTab], 280);
       if (activeAiTab === 'forecast' && dirty.forecast) renderForecast();
       if (activeAiTab === 'gallery') {
         if (!galleryLoaded) loadPersistentGallery();
@@ -2001,17 +2393,37 @@
       const modelId = $('#geminiModelSelect')?.value || $('#aiGlassModelSelect')?.value || DEFAULT_GEMINI_MODEL;
       const imgMode = isImageModel(modelId);
       const wait = imgCooldownRemaining;
-      const blocked = imgMode && isFreePollinationsModel(modelId) && wait > 0;
+      const activeCooldown = imgMode && isFreePollinationsModel(modelId) && wait > 0;
+      const hasQueued = Boolean(imgQueuedRequest && imgQueuedRequest.sessionId === chatSessionId);
+      const showBadge = activeCooldown || hasQueued;
 
       const heroBadge = $('#heroCooldownBadge');
       const heroText = $('#heroCooldownText');
-      if (heroBadge) heroBadge.hidden = !blocked;
-      if (heroText && blocked) heroText.textContent = `${wait} sn`;
+      if (heroBadge) {
+        heroBadge.hidden = !showBadge;
+        heroBadge.classList.toggle('is-queued', hasQueued);
+        heroBadge.title = hasQueued
+          ? 'Prompt sırada — iptal etmek için tıkla'
+          : 'Sunucu bekleme süresi bildirdiğinde geri sayım başlar';
+        heroBadge.style.cursor = hasQueued ? 'pointer' : '';
+      }
+      if (heroText && showBadge) {
+        heroText.textContent = hasQueued ? `Sırada · ${wait} sn` : `${wait} sn`;
+      }
 
       const glassBadge = $('#glassCooldownBadge');
       const glassText = $('#glassCooldownText');
-      if (glassBadge) glassBadge.hidden = !blocked;
-      if (glassText && blocked) glassText.textContent = `${wait}s`;
+      if (glassBadge) {
+        glassBadge.hidden = !showBadge;
+        glassBadge.classList.toggle('is-queued', hasQueued);
+        glassBadge.title = hasQueued
+          ? 'Prompt sırada — iptal etmek için tıkla'
+          : 'Sunucu bekleme süresi bildirdiğinde geri sayım başlar';
+        glassBadge.style.cursor = hasQueued ? 'pointer' : '';
+      }
+      if (glassText && showBadge) {
+        glassText.textContent = hasQueued ? `Sırada ${wait}s` : `${wait}s`;
+      }
 
       [$('#aiChatSend'), $('#aiGlassSend')].forEach(btn => {
         if (!btn) return;
@@ -2019,15 +2431,36 @@
           btn.disabled = true;
           return;
         }
-        btn.disabled = blocked;
-        if (blocked) {
-          btn.title = `Yeni görsel için ${wait} saniye bekle`;
-          btn.setAttribute('aria-label', `Yeni görsel için ${wait} saniye bekle`);
+        btn.disabled = false;
+        if (activeCooldown) {
+          btn.title = `Sıraya al (${wait} sn sonra otomatik gönderilecek)`;
+          btn.setAttribute('aria-label', `Sıraya al (${wait} sn sonra otomatik gönderilecek)`);
         } else {
           btn.title = imgMode ? 'Görsel oluştur' : 'Gönder';
           btn.setAttribute('aria-label', imgMode ? 'Görsel oluştur' : 'Gönder');
         }
       });
+    }
+
+    function cancelQueuedImagePrompt() {
+      if (!imgQueuedRequest) return;
+      imgQueuedRequest = null;
+      updateImageCooldownUI();
+      notify('Sıradaki prompt iptal edildi.');
+    }
+
+    function flushQueuedImagePrompt() {
+      if (!imgQueuedRequest || chatBusy || imgCooldownRemaining > 0) return;
+      if (imgQueuedRequest.sessionId !== chatSessionId) {
+        imgQueuedRequest = null;
+        updateImageCooldownUI();
+        return;
+      }
+      const queued = imgQueuedRequest;
+      imgQueuedRequest = null;
+      updateImageCooldownUI();
+      notify('Bekleme süresi bitti, sıradaki prompt gönderiliyor…');
+      sendMessage(queued.text, { model: queued.model, translate: queued.translate });
     }
 
     function startImageCooldown(secs) {
@@ -2038,14 +2471,19 @@
         imgCooldownTimer = null;
       }
       updateImageCooldownUI();
-      if (total <= 0) return;
+      if (total <= 0) {
+        flushQueuedImagePrompt();
+        return;
+      }
       imgCooldownTimer = setInterval(() => {
         imgCooldownRemaining = Math.max(0, imgCooldownRemaining - 1);
         updateImageCooldownUI();
         if (imgCooldownRemaining <= 0 && imgCooldownTimer) {
           clearInterval(imgCooldownTimer);
           imgCooldownTimer = null;
-          if (isImageModel($('#geminiModelSelect')?.value)) {
+          if (imgQueuedRequest) {
+            flushQueuedImagePrompt();
+          } else if (isImageModel($('#geminiModelSelect')?.value)) {
             notify('Yeni görsel oluşturmaya hazır.');
           }
         }
@@ -2057,7 +2495,7 @@
       try {
         const info = await window.desktopAI.imageCooldown();
         if (info && info.remainingSecs > 0) startImageCooldown(info.remainingSecs);
-        else updateImageCooldownUI();
+        else startImageCooldown(0);
       } catch {}
     }
 
@@ -2141,7 +2579,9 @@
         return;
       }
       try {
-        const list = await window.desktopAI.galleryList();
+        // Önce yalnızca meta veri (hızlı); görseller ekranda görününce tek tek yüklenir
+        let list = window.desktopAI.galleryListMeta ? await window.desktopAI.galleryListMeta() : null;
+        if (!Array.isArray(list)) list = await window.desktopAI.galleryList();
         persistentGallery = Array.isArray(list) ? list : [];
       } catch {
         persistentGallery = [];
@@ -2172,9 +2612,55 @@
       }
     }
 
-    function openGalleryLightbox(index) {
+    // Galeri görselini ihtiyaç anında diskten okur ve önbelleğe alır
+    const galleryReadInflight = new Map();
+    async function ensureGalleryDataUrl(item) {
+      if (!item) return '';
+      if (item.dataUrl) return item.dataUrl;
+      if (!window.desktopAI?.galleryRead || !item.id) return '';
+      if (!galleryReadInflight.has(item.id)) {
+        galleryReadInflight.set(item.id, window.desktopAI.galleryRead(item.id)
+          .then(url => { item.dataUrl = url || ''; return item.dataUrl; })
+          .catch(() => '')
+          .finally(() => galleryReadInflight.delete(item.id)));
+      }
+      return galleryReadInflight.get(item.id);
+    }
+
+    let galleryObserver = null;
+    function observeGalleryThumb(img, item) {
+      if (!('IntersectionObserver' in window)) {
+        ensureGalleryDataUrl(item).then(url => { if (url) img.src = url; });
+        return;
+      }
+      if (!galleryObserver) {
+        galleryObserver = new IntersectionObserver(entries => {
+          entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            const el = entry.target;
+            galleryObserver.unobserve(el);
+            const target = persistentGallery.find(g => g.id === el.dataset.galleryId);
+            ensureGalleryDataUrl(target).then(url => {
+              if (url && el.isConnected) {
+                el.src = url;
+                el.closest('.st-gallery-thumb')?.classList.remove('is-loading');
+              }
+            });
+          });
+        }, { rootMargin: '300px 0px' });
+      }
+      img.dataset.galleryId = item.id;
+      img.closest('.st-gallery-thumb')?.classList.add('is-loading');
+      galleryObserver.observe(img);
+    }
+
+    async function openGalleryLightbox(index) {
       const item = persistentGallery[index];
       if (!item) return;
+      if (!item.dataUrl) {
+        const url = await ensureGalleryDataUrl(item);
+        if (!url) { notify('Görsel yüklenemedi.'); return; }
+      }
       const existingIdx = chatGallery.findIndex(g => g.id && g.id === item.id);
       if (existingIdx >= 0) {
         openLightbox(existingIdx);
@@ -2223,8 +2709,10 @@
         return;
       }
 
+      if (galleryObserver) galleryObserver.disconnect();
       const grid = document.createElement('div');
       grid.className = 'st-gallery-grid';
+      const lazyThumbs = [];
       persistentGallery.forEach((item, idx) => {
         const card = document.createElement('div');
         card.className = 'st-gallery-card';
@@ -2232,10 +2720,12 @@
         const thumb = document.createElement('div');
         thumb.className = 'st-gallery-thumb';
         const img = document.createElement('img');
-        img.src = item.dataUrl;
         img.alt = item.prompt || 'Oluşturulan görsel';
         img.loading = 'lazy';
+        img.decoding = 'async';
         thumb.appendChild(img);
+        if (item.dataUrl) img.src = item.dataUrl;
+        else lazyThumbs.push([img, item]);
         thumb.onclick = () => openGalleryLightbox(idx);
 
         const body = document.createElement('div');
@@ -2282,7 +2772,9 @@
         saveBtn.textContent = 'Kaydet';
         saveBtn.onclick = async () => {
           try {
-            const r = await window.desktopAI.saveImage(item.dataUrl);
+            const url = await ensureGalleryDataUrl(item);
+            if (!url) { notify('Görsel yüklenemedi.'); return; }
+            const r = await window.desktopAI.saveImage(url);
             if (r?.ok) notify('Görsel kaydedildi.');
           } catch { notify('Görsel kaydedilemedi.'); }
         };
@@ -2312,6 +2804,7 @@
 
       box.innerHTML = '';
       box.appendChild(grid);
+      lazyThumbs.forEach(([img, item]) => observeGalleryThumb(img, item));
     }
 
     function setModelValue(id, { persist = true } = {}) {
@@ -2355,17 +2848,20 @@
       const glassSel = $('#aiGlassModelSelect');
       if ((!heroSel && !glassSel) || !Array.isArray(models) || !models.length) return;
       availableModels = models;
-      const prev = localStorage.getItem(MODEL_STORE) || heroSel?.value || DEFAULT_GEMINI_MODEL;
+      const rawPrev = localStorage.getItem(MODEL_STORE) || heroSel?.value || DEFAULT_GEMINI_MODEL;
       const chatModels = models.filter(m => m.kind !== 'image');
       const imgModels = models.filter(m => m.kind === 'image');
+      const prev = (rawPrev === 'free-flux' || rawPrev === 'free-sana')
+        ? (imgModels[0]?.id || DEFAULT_IMAGE_MODEL)
+        : rawPrev;
       let opts = '';
       if (chatModels.length) {
-        opts += `<optgroup label="Sohbet${live ? ' (Canlı)' : ''}">` +
+        opts += '<optgroup label="Sohbet">' +
           chatModels.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('') +
           '</optgroup>';
       }
       if (imgModels.length) {
-        opts += '<optgroup label="Görsel">' +
+        opts += `<optgroup label="Ücretsiz Görsel (Anahtarsız${live ? ' · Canlı' : ''})">` +
           imgModels.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('') +
           '</optgroup>';
       }
@@ -2409,7 +2905,7 @@
         const st = await window.desktopAI.status();
         if (statusEl) statusEl.textContent = st.configured ? 'Gemini bağlı' : 'API anahtarı gerekli';
         if (dot) dot.classList.toggle('is-connected', !!st.configured);
-        if (st.configured && (!modelsSyncedOnce || forceSync)) {
+        if (!modelsSyncedOnce || forceSync) {
           syncActiveModels(true, forceSync);
         }
       } catch {
@@ -2442,6 +2938,8 @@
     function startNewChat() {
       chatSessionId++;
       chatBusy = false;
+      imgQueuedRequest = null;
+      updateImageCooldownUI();
       if ($('#aiChatSend')) $('#aiChatSend').disabled = false;
       if ($('#aiGlassSend')) $('#aiGlassSend').disabled = false;
       chatHistory = [];
@@ -2550,7 +3048,7 @@
       scrollAiChatBottom();
     }
 
-    async function sendMessage(rawText) {
+    async function sendMessage(rawText, opts = {}) {
       if (chatBusy) return;
       const text = String(rawText || '').trim();
       if (!text) return;
@@ -2565,10 +3063,20 @@
       const glassInput = $('#aiGlassInput');
       const chatSend = $('#aiChatSend');
       const glassSend = $('#aiGlassSend');
-      const selectedModel = modelSelect?.value || DEFAULT_GEMINI_MODEL;
+      const selectedModel = opts.model || modelSelect?.value || DEFAULT_GEMINI_MODEL;
+      const useTranslate = typeof opts.translate === 'boolean' ? opts.translate : imgTranslateEnabled;
       const imgMode = isImageModel(selectedModel);
       if (imgMode && isFreePollinationsModel(selectedModel) && imgCooldownRemaining > 0) {
-        notify(`Yeni görsel için ${imgCooldownRemaining} saniye bekle.`);
+        imgQueuedRequest = {
+          text,
+          model: selectedModel,
+          translate: useTranslate,
+          sessionId: chatSessionId
+        };
+        if (chatInput) { chatInput.value = ''; chatInput.style.height = 'auto'; }
+        if (glassInput) glassInput.value = '';
+        updateImageCooldownUI();
+        notify(`Prompt sıraya alındı (${imgCooldownRemaining} sn sonra otomatik gönderilecek). İptal için geri sayım rozetine tıkla.`);
         return;
       }
       const wasEmpty = chatIsEmpty;
@@ -2580,12 +3088,15 @@
       if (chatSend) chatSend.disabled = true;
       if (glassSend) glassSend.disabled = true;
 
+      let sentPromptForQueue = text;
+      let sentAlreadyTranslated = false;
+
       try {
         if (imgMode) {
           let finalPrompt = text;
           let wasTranslated = false;
 
-          if (imgTranslateEnabled && typeof ai.translatePrompt === 'function') {
+          if (useTranslate && typeof ai.translatePrompt === 'function') {
             showLoadingRow(true, '1/2 İngilizceye çevriliyor…');
             const tr = await ai.translatePrompt(text).catch(() => null);
             if (sessionId !== chatSessionId) return;
@@ -2599,6 +3110,9 @@
             showLoadingRow(true, 'Görsel oluşturuluyor (10–30 sn)…');
           }
 
+          sentPromptForQueue = finalPrompt;
+          sentAlreadyTranslated = wasTranslated;
+
           const res = await ai.generateImage({
             prompt: finalPrompt,
             model: selectedModel,
@@ -2611,7 +3125,7 @@
           }
           appendImageResultRow(res, finalPrompt);
           if (res.cooldownSecs > 0) startImageCooldown(res.cooldownSecs);
-          else if (isFreePollinationsModel(selectedModel)) syncImageCooldown();
+          else startImageCooldown(0);
           persistGeneratedImage(res, finalPrompt, wasTranslated ? text : null);
         } else {
           appendUserRow(text);
@@ -2639,15 +3153,29 @@
           safeSetStorage(CHAT_STORE, JSON.stringify(chatHistory.slice(-30)));
         }
       } catch (err) {
+        if (imgMode) await syncImageCooldown();
         if (sessionId !== chatSessionId) return;
         $('#stLoadingRow')?.remove();
-        if (imgMode) syncImageCooldown();
-        appendAiRow(esc(err?.message || 'Bir hata oluştu.'));
+        const errMsg = err?.message || 'Bir hata oluştu.';
+        if (imgMode && isFreePollinationsModel(selectedModel) && imgCooldownRemaining > 0) {
+          imgQueuedRequest = {
+            text: sentPromptForQueue,
+            model: selectedModel,
+            translate: sentAlreadyTranslated ? false : useTranslate,
+            sessionId
+          };
+          updateImageCooldownUI();
+          appendAiRow(`${esc(errMsg)}<br><small style="color:var(--text-muted)">Prompt otomatik olarak sıraya alındı; süre bitince tekrar gönderilecek (iptal için geri sayım rozetine tıkla).</small>`);
+        } else {
+          appendAiRow(esc(errMsg));
+        }
       } finally {
         if (sessionId === chatSessionId) {
           chatBusy = false;
           updateImageCooldownUI();
-          if (isAiChatVisible()) {
+          if (imgQueuedRequest && imgCooldownRemaining <= 0) {
+            setTimeout(flushQueuedImagePrompt, 0);
+          } else if (isAiChatVisible()) {
             const focusTarget = (document.body.classList.contains('is-ai-glass-chat') || wasEmpty)
               ? glassInput
               : chatInput;
@@ -3411,7 +3939,10 @@
         if (el) el.hidden = true;
       });
       const neView = $('#view-new-exam');
-      if (neView) neView.hidden = false;
+      if (neView) {
+        neView.hidden = false;
+        playPageEnter(neView, 340);
+      }
       document.body.classList.add('is-task-flow');
       syncAiGlassMode();
       window.scrollTo(0, 0);
@@ -3531,147 +4062,13 @@
       notify(idx < 0 ? 'Deneme kaydedildi.' : 'Deneme güncellendi.');
     }
 
-    // Lightbox (Tam donanımlı, sade yüzer cam arayüz)
-    function applyLbTransform() {
-      const wrap = $('#lbImgWrap');
-      const img = $('#imgLightboxImg');
-      if (!wrap || !img) return;
-      wrap.style.transform = `translate3d(${lbState.panX}px, ${lbState.panY}px, 0) scale(${lbState.zoom}) rotate(${lbState.rotate}deg) scaleX(${lbState.flipH}) scaleY(${lbState.flipV})`;
-      img.style.filter = `brightness(${lbState.brightness}%) contrast(${lbState.contrast}%)${lbState.grayscale ? ' grayscale(100%)' : ''}`;
-      const pill = $('#lbZoomPill');
-      if (pill) {
-        pill.textContent = `${Math.round(lbState.zoom * 100)}%`;
-      }
-      $('#lbFlipH')?.classList.toggle('is-active', lbState.flipH === -1);
-      $('#lbFlipV')?.classList.toggle('is-active', lbState.flipV === -1);
-      const bwEl = $('#lbGrayscale');
-      if (bwEl) {
-        bwEl.classList.toggle('is-active', lbState.grayscale);
-        bwEl.setAttribute('aria-checked', String(lbState.grayscale));
-      }
-      const bv = $('#lbBrightVal'); if (bv) bv.textContent = `%${lbState.brightness}`;
-      const cv = $('#lbContrastVal'); if (cv) cv.textContent = `%${lbState.contrast}`;
-    }
-
-    function resetLbTransforms(resetFilters = false) {
-      lbState.zoom = 1;
-      lbState.panX = 0;
-      lbState.panY = 0;
-      lbState.rotate = 0;
-      lbState.flipH = 1;
-      lbState.flipV = 1;
-      if (resetFilters) {
-        lbState.brightness = 100;
-        lbState.contrast = 100;
-        lbState.grayscale = false;
-        const bEl = $('#lbBright'); if (bEl) bEl.value = '100';
-        const cEl = $('#lbContrast'); if (cEl) cEl.value = '100';
-        if (lbState.srcUrl) {
-          lightboxUrl = lbState.srcUrl;
-          $('#imgLightboxImg').src = lbState.srcUrl;
-        }
-      }
-      exitLbCrop();
-      applyLbTransform();
-    }
-
-    function exitLbCrop() {
-      lbState.cropping = false;
-      lbState.cropStart = null;
-      lbState.cropRect = null;
-      const ov = $('#lbCropOverlay'); if (ov) ov.hidden = true;
-      const rc = $('#lbCropRect'); if (rc) rc.hidden = true;
-      const ac = $('#lbCropActions'); if (ac) ac.hidden = true;
-      $('#lbImgWrap')?.classList.remove('is-crop');
-    }
-
-    function updateLbInfo() {
-      const entry = chatGallery[lbState.index];
-      const img = $('#imgLightboxImg');
-      const mEl = $('#lbInfoModel'); if (mEl) mEl.textContent = entry?.model || 'Görsel';
-      const rEl = $('#lbInfoRes'); if (rEl) rEl.textContent = img?.naturalWidth ? `${img.naturalWidth} × ${img.naturalHeight} px` : '—';
-      const tEl = $('#lbInfoTime'); if (tEl) tEl.textContent = entry?.createdAt || '—';
-      const fEl = $('#lbInfoFmt'); if (fEl) fEl.textContent = lbState.format.toUpperCase();
-    }
-
-    function renderLbAt(index) {
-      const entry = chatGallery[index];
-      if (!entry) return;
-      lbState.index = index;
-      lbState.srcUrl = entry.dataUrl;
-      lightboxUrl = entry.dataUrl;
-      const img = $('#imgLightboxImg');
-      img.onload = updateLbInfo;
-      img.src = entry.dataUrl;
-      const pEl = $('#lbPromptText');
-      if (pEl) {
-        pEl.textContent = entry.prompt || '—';
-        pEl.title = entry.prompt || '';
-      }
-      const multi = chatGallery.length > 1;
-      const prev = $('#lbPrevBtn'), next = $('#lbNextBtn'), ctr = $('#lbCounter');
-      if (prev) { prev.hidden = !multi; prev.disabled = index <= 0; }
-      if (next) { next.hidden = !multi; next.disabled = index >= chatGallery.length - 1; }
-      if (ctr) { ctr.hidden = !multi; ctr.textContent = `${index + 1} / ${chatGallery.length}`; }
-      resetLbTransforms(true);
-      updateLbInfo();
-    }
-
+    // Fotoğraf Stüdyosu (photo-studio.js modülüne devredildi)
     function openLightbox(indexOrUrl) {
-      if (typeof indexOrUrl === 'number') {
-        renderLbAt(indexOrUrl);
-      } else {
-        const idx = chatGallery.findIndex(g => g.dataUrl === indexOrUrl);
-        if (idx >= 0) renderLbAt(idx);
-        else {
-          const newIdx = chatGallery.push({ dataUrl: indexOrUrl, prompt: '', model: 'Görsel', createdAt: '—' }) - 1;
-          renderLbAt(newIdx);
-        }
-      }
-      $('#lbEditPopover').hidden = false;
-      $('#lbInfoPopover').hidden = true;
-      $('#lbEditToggle')?.classList.add('is-active');
-      $('#lbEditToggle')?.setAttribute('aria-pressed', 'true');
-      $('#lbInfoBtn')?.classList.remove('is-active');
-      openBackdrop($('#imgLightbox'));
+      window.PhotoStudio?.open(indexOrUrl);
     }
 
     function closeLightbox() {
-      exitLbCrop();
-      const textLayer = $('#lbTextPreviewLayer');
-      if (textLayer) textLayer.hidden = true;
-      if (document.fullscreenElement === $('#lbShell')) {
-        document.exitFullscreen?.().catch(() => {});
-      }
-      $('#lbInfoPopover').hidden = true;
-      closeBackdrop($('#imgLightbox'));
-    }
-
-    async function exportLbCanvasDataUrl(format) {
-      const img = $('#imgLightboxImg');
-      const src = lightboxUrl || lbState.srcUrl;
-      if (!src) return null;
-      const loader = new Image();
-      await new Promise((resolve, reject) => {
-        loader.onload = resolve;
-        loader.onerror = reject;
-        loader.src = src;
-      });
-      const w = loader.naturalWidth || img.naturalWidth || 1024;
-      const h = loader.naturalHeight || img.naturalHeight || 1024;
-      const rad = ((lbState.rotate % 360) + 360) % 360;
-      const swap = rad === 90 || rad === 270;
-      const canvas = document.createElement('canvas');
-      canvas.width = swap ? h : w;
-      canvas.height = swap ? w : h;
-      const ctx = canvas.getContext('2d');
-      ctx.filter = `brightness(${lbState.brightness}%) contrast(${lbState.contrast}%)${lbState.grayscale ? ' grayscale(100%)' : ''}`;
-      ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate((rad * Math.PI) / 180);
-      ctx.scale(lbState.flipH, lbState.flipV);
-      ctx.drawImage(loader, -w / 2, -h / 2, w, h);
-      const mime = format === 'jpeg' ? 'image/jpeg' : (format === 'webp' ? 'image/webp' : 'image/png');
-      return canvas.toDataURL(mime, format === 'jpeg' ? 0.92 : 0.95);
+      window.PhotoStudio?.close();
     }
 
     // --- Olay Dinleyicileri ---
@@ -4009,6 +4406,8 @@
       $('#glassTranslateToggle')?.addEventListener('click', toggleImgTranslate);
       $('#heroEnhanceBtn')?.addEventListener('click', () => enhanceCurrentPrompt('hero'));
       $('#glassEnhanceBtn')?.addEventListener('click', () => enhanceCurrentPrompt('glass'));
+      $('#heroCooldownBadge')?.addEventListener('click', cancelQueuedImagePrompt);
+      $('#glassCooldownBadge')?.addEventListener('click', cancelQueuedImagePrompt);
       $('#galleryNewImageBtn')?.addEventListener('click', () => {
         switchAiSubTab('chat');
         const firstImg = availableModels.find(m => m.kind === 'image')?.id || DEFAULT_IMAGE_MODEL;
@@ -4204,370 +4603,22 @@
         }
       });
 
-      // Lightbox
-      $('#imgLightboxClose')?.addEventListener('click', closeLightbox);
-      $('#imgLightbox')?.addEventListener('click', e => { if (e.target.id === 'imgLightbox') closeLightbox(); });
-      $('#lbPrevBtn')?.addEventListener('click', () => { if (lbState.index > 0) renderLbAt(lbState.index - 1); });
-      $('#lbNextBtn')?.addEventListener('click', () => { if (lbState.index < chatGallery.length - 1) renderLbAt(lbState.index + 1); });
-      $('#lbZoomIn')?.addEventListener('click', () => { lbState.zoom = Math.min(4, +(lbState.zoom + 0.25).toFixed(2)); applyLbTransform(); });
-      $('#lbZoomOut')?.addEventListener('click', () => {
-        lbState.zoom = Math.max(0.5, +(lbState.zoom - 0.25).toFixed(2));
-        if (lbState.zoom <= 1) { lbState.panX = 0; lbState.panY = 0; }
-        applyLbTransform();
-      });
-      $('#lbRotate')?.addEventListener('click', () => { lbState.rotate = (lbState.rotate + 90) % 360; applyLbTransform(); });
-      $('#lbReset')?.addEventListener('click', () => resetLbTransforms(false));
-      $('#lbEditToggle')?.addEventListener('click', () => {
-        const pop = $('#lbEditPopover');
-        const opening = pop.hidden;
-        pop.hidden = !opening;
-        $('#lbEditToggle').classList.toggle('is-active', opening);
-        $('#lbEditToggle').setAttribute('aria-pressed', String(opening));
-        if (opening) { $('#lbInfoPopover').hidden = true; $('#lbInfoBtn')?.classList.remove('is-active'); }
-        requestAnimationFrame(() => updateLbTextPreview());
-      });
-      $('#lbInfoBtn')?.addEventListener('click', () => {
-        const pop = $('#lbInfoPopover');
-        const opening = pop.hidden;
-        pop.hidden = !opening;
-        $('#lbInfoBtn').classList.toggle('is-active', opening);
-      });
-      // 3-Sekmeli Düzenleme Paneli (Dönüştür | Ayarlar | Yazı Ekle)
-      let activeLbEdTab = 'text';
-      function switchLbEdTab(tab) {
-        activeLbEdTab = ['transform', 'adjust', 'text'].includes(tab) ? tab : 'text';
-        $$('[data-lb-tab]').forEach(btn => {
-          const active = btn.dataset.lbTab === activeLbEdTab;
-          btn.classList.toggle('is-active', active);
-          btn.setAttribute('aria-selected', String(active));
-        });
-        const tTrans = $('#lbTabTransform'), tAdj = $('#lbTabAdjust'), tText = $('#lbTabText');
-        if (tTrans) tTrans.hidden = activeLbEdTab !== 'transform';
-        if (tAdj) tAdj.hidden = activeLbEdTab !== 'adjust';
-        if (tText) tText.hidden = activeLbEdTab !== 'text';
-        const applyBtn = $('#lbTextApply');
-        if (applyBtn) applyBtn.hidden = activeLbEdTab !== 'text';
-        if (activeLbEdTab !== 'transform') exitLbCrop();
-        updateLbTextPreview();
-      }
-      $$('[data-lb-tab]').forEach(btn => btn.addEventListener('click', () => switchLbEdTab(btn.dataset.lbTab)));
-      $('#lbRotateTile')?.addEventListener('click', () => { lbState.rotate = (lbState.rotate + 90) % 360; applyLbTransform(); });
-      $('#lbFlipH')?.addEventListener('click', () => { lbState.flipH *= -1; applyLbTransform(); });
-      $('#lbFlipV')?.addEventListener('click', () => { lbState.flipV *= -1; applyLbTransform(); });
-      $('#lbGrayscale')?.addEventListener('click', () => { lbState.grayscale = !lbState.grayscale; applyLbTransform(); });
-      $('#lbBright')?.addEventListener('input', e => { lbState.brightness = Number(e.target.value); applyLbTransform(); });
-      $('#lbContrast')?.addEventListener('input', e => { lbState.contrast = Number(e.target.value); applyLbTransform(); });
-      $('#lbEditReset')?.addEventListener('click', () => {
-        resetLbTransforms(true);
-        lbTextState.text = '';
-        const inp = $('#lbTextInput');
-        if (inp) inp.value = '';
-        updateLbTextPreview();
-      });
-
-      // Yazı Ekle (Text Overlay)
-      const lbTextState = {
-        text: '',
-        pos: 'center',
-        size: 48,
-        color: '#fafafa',
-        bg: true,
-        bold: true
-      };
-
-      function updateLbTextPreview() {
-        const layer = $('#lbTextPreviewLayer');
-        const span = $('#lbTextPreviewSpan');
-        const img = $('#imgLightboxImg');
-        const stage = $('#lbStage');
-        if (!layer || !span || !img || !stage) return;
-        const val = lbTextState.text.trim();
-        if (activeLbEdTab !== 'text' || !val || !img.naturalWidth || $('#lbEditPopover')?.hidden) {
-          layer.hidden = true;
-          return;
-        }
-        const stageR = stage.getBoundingClientRect();
-        const imgR = img.getBoundingClientRect();
-        if (imgR.width < 10 || imgR.height < 10) {
-          layer.hidden = true;
-          return;
-        }
-        const scale = imgR.width / img.naturalWidth;
-        const px = Math.max(10, Math.round(lbTextState.size * scale));
-        const left = imgR.left - stageR.left;
-        const top = imgR.top - stageR.top;
-        layer.style.left = `${left}px`;
-        layer.style.width = `${imgR.width}px`;
-        if (lbTextState.pos === 'top') {
-          layer.style.top = `${top + imgR.height * 0.06}px`;
-          layer.style.bottom = 'auto';
-          layer.style.transform = 'none';
-        } else if (lbTextState.pos === 'bottom') {
-          layer.style.top = `${top + imgR.height * 0.94}px`;
-          layer.style.bottom = 'auto';
-          layer.style.transform = 'translateY(-100%)';
-        } else {
-          layer.style.top = `${top + imgR.height * 0.5}px`;
-          layer.style.bottom = 'auto';
-          layer.style.transform = 'translateY(-50%)';
-        }
-        span.textContent = val;
-        span.style.fontSize = `${px}px`;
-        span.style.color = lbTextState.color;
-        span.style.fontWeight = lbTextState.bold ? '700' : '500';
-        if (lbTextState.bg) {
-          span.style.background = 'rgba(9, 9, 11, 0.72)';
-          span.style.backdropFilter = 'blur(8px)';
-          span.style.padding = `${Math.max(3, Math.round(px * 0.22))}px ${Math.max(6, Math.round(px * 0.44))}px`;
-          span.style.borderRadius = `${Math.max(4, Math.round(px * 0.22))}px`;
-          span.style.textShadow = 'none';
-        } else {
-          span.style.background = 'transparent';
-          span.style.backdropFilter = 'none';
-          span.style.padding = '0';
-          span.style.borderRadius = '0';
-          span.style.textShadow = '0 2px 10px rgba(0, 0, 0, 0.8)';
-        }
-        layer.hidden = false;
-      }
-
-      $('#lbTextInput')?.addEventListener('input', e => {
-        lbTextState.text = e.target.value;
-        updateLbTextPreview();
-      });
-      $$('[data-lb-pos]').forEach(btn => btn.addEventListener('click', () => {
-        lbTextState.pos = btn.dataset.lbPos;
-        $$('[data-lb-pos]').forEach(b => b.classList.toggle('is-active', b === btn));
-        updateLbTextPreview();
-      }));
-      $('#lbTextSize')?.addEventListener('input', e => {
-        lbTextState.size = Number(e.target.value);
-        const valEl = $('#lbTextSizeVal');
-        if (valEl) valEl.textContent = `${lbTextState.size} px`;
-        updateLbTextPreview();
-      });
-      $$('[data-lb-color]').forEach(btn => btn.addEventListener('click', () => {
-        lbTextState.color = btn.dataset.lbColor;
-        const picker = $('#lbTextColor');
-        if (picker) picker.value = lbTextState.color;
-        $$('[data-lb-color]').forEach(b => b.classList.toggle('is-active', b === btn));
-        updateLbTextPreview();
-      }));
-      $('#lbTextColor')?.addEventListener('input', e => {
-        lbTextState.color = e.target.value;
-        $$('[data-lb-color]').forEach(b => b.classList.remove('is-active'));
-        updateLbTextPreview();
-      });
-      $('#lbTextBgToggle')?.addEventListener('click', e => {
-        lbTextState.bg = !lbTextState.bg;
-        e.currentTarget.classList.toggle('is-active', lbTextState.bg);
-        e.currentTarget.setAttribute('aria-pressed', String(lbTextState.bg));
-        updateLbTextPreview();
-      });
-      $('#lbTextBoldToggle')?.addEventListener('click', e => {
-        lbTextState.bold = !lbTextState.bold;
-        e.currentTarget.classList.toggle('is-active', lbTextState.bold);
-        e.currentTarget.setAttribute('aria-pressed', String(lbTextState.bold));
-        updateLbTextPreview();
-      });
-      $('#lbTextApply')?.addEventListener('click', () => {
-        const val = lbTextState.text.trim();
-        if (!val) { notify('Önce eklenecek yazıyı gir.'); $('#lbTextInput')?.focus(); return; }
-        const img = $('#imgLightboxImg');
-        if (!img || !img.naturalWidth) return;
-
-        const w = img.naturalWidth;
-        const h = img.naturalHeight;
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-
-        const fontSize = Math.max(14, lbTextState.size);
-        const weight = lbTextState.bold ? '700' : '500';
-        ctx.font = `${weight} ${fontSize}px "Red Hat Display", "Segoe UI", system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-
-        const maxWidth = w * 0.88;
-        const words = val.split(/\s+/);
-        const lines = [];
-        let line = '';
-        for (const word of words) {
-          const test = line ? `${line} ${word}` : word;
-          if (ctx.measureText(test).width > maxWidth && line) {
-            lines.push(line);
-            line = word;
-          } else {
-            line = test;
-          }
-        }
-        if (line) lines.push(line);
-
-        const lineHeight = fontSize * 1.22;
-        const blockH = lines.length * lineHeight;
-        const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width));
-
-        let centerY;
-        if (lbTextState.pos === 'top') centerY = h * 0.06 + blockH / 2;
-        else if (lbTextState.pos === 'bottom') centerY = h * 0.94 - blockH / 2;
-        else centerY = h / 2;
-
-        if (lbTextState.bg) {
-          const padX = Math.max(10, fontSize * 0.44);
-          const padY = Math.max(6, fontSize * 0.24);
-          const rx = w / 2 - maxLineW / 2 - padX;
-          const ry = centerY - blockH / 2 - padY;
-          const rw = maxLineW + padX * 2;
-          const rh = blockH + padY * 2;
-          const rad = Math.max(6, fontSize * 0.22);
-          ctx.fillStyle = 'rgba(9, 9, 11, 0.72)';
-          ctx.beginPath();
-          if (typeof ctx.roundRect === 'function') ctx.roundRect(rx, ry, rw, rh, rad);
-          else ctx.rect(rx, ry, rw, rh);
-          ctx.fill();
-        } else {
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
-          ctx.shadowBlur = Math.max(6, fontSize * 0.22);
-          ctx.shadowOffsetY = Math.max(2, fontSize * 0.06);
-        }
-
-        ctx.fillStyle = lbTextState.color;
-        lines.forEach((l, i) => {
-          const y = centerY - blockH / 2 + lineHeight * (i + 0.5);
-          ctx.fillText(l, w / 2, y);
-        });
-
-        lightboxUrl = canvas.toDataURL('image/png');
-        img.src = lightboxUrl;
-        lbTextState.text = '';
-        const inp = $('#lbTextInput');
-        if (inp) inp.value = '';
-        updateLbTextPreview();
-        notify('Yazı görsele eklendi.');
-      });
-      window.addEventListener('resize', () => { if (activeLbEdTab === 'text' && lbTextState.text.trim()) updateLbTextPreview(); });
-      $('#lbFullscreen')?.addEventListener('click', () => {
-        const shell = $('#lbShell');
-        if (document.fullscreenElement === shell) document.exitFullscreen?.().catch(() => {});
-        else shell?.requestFullscreen?.().catch(() => {});
-      });
-      $$('[data-lb-fmt]').forEach(btn => btn.addEventListener('click', () => {
-        lbState.format = btn.dataset.lbFmt;
-        $$('[data-lb-fmt]').forEach(b => b.classList.toggle('is-active', b === btn));
-        updateLbInfo();
-      }));
-      $('#lbCopyImg')?.addEventListener('click', async () => {
-        try {
-          const dataUrl = await exportLbCanvasDataUrl('png');
-          const res = await fetch(dataUrl);
-          const blob = await res.blob();
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          notify('Görsel panoya kopyalandı.');
-        } catch {
-          notify('Görsel kopyalanamadı.');
+      // Fotoğraf Stüdyosu (v1.3.8 Pro Engine)
+      window.PhotoStudio?.init({
+        getGallery: () => chatGallery,
+        addToGallery: (entry) => chatGallery.push(entry) - 1,
+        openBackdrop,
+        closeBackdrop,
+        notify,
+        saveToPersistentGallery: async ({ dataUrl, prompt, model }) => {
+          await persistGeneratedImage({ dataUrl, model }, prompt, null);
         }
       });
-      $('#imgLightboxSave')?.addEventListener('click', async () => {
-        if (!lightboxUrl || !window.desktopAI?.saveImage) return;
-        try {
-          const dataUrl = await exportLbCanvasDataUrl(lbState.format);
-          const r = await window.desktopAI.saveImage(dataUrl);
-          if (r?.ok) notify(`Görsel ${lbState.format.toUpperCase()} olarak kaydedildi.`);
-        } catch { notify('Görsel kaydedilemedi.'); }
-      });
-
-      // Mouse wheel zoom + sürükleyerek kaydırma (pan)
-      const lbStage = $('#lbStage');
-      let lbPanning = false, lbStartX = 0, lbStartY = 0;
-      lbStage?.addEventListener('wheel', e => {
-        if ($('#imgLightbox').classList.contains('is-hidden')) return;
-        e.preventDefault();
-        const delta = e.deltaY < 0 ? 0.15 : -0.15;
-        lbState.zoom = Math.max(0.5, Math.min(4, +(lbState.zoom + delta).toFixed(2)));
-        if (lbState.zoom <= 1) { lbState.panX = 0; lbState.panY = 0; }
-        applyLbTransform();
-      }, { passive: false });
-      $('#lbImgWrap')?.addEventListener('pointerdown', e => {
-        if (lbState.cropping || lbState.zoom <= 1) return;
-        lbPanning = true;
-        lbStartX = e.clientX - lbState.panX;
-        lbStartY = e.clientY - lbState.panY;
-        $('#lbImgWrap').classList.add('is-dragging');
-        $('#lbImgWrap').setPointerCapture?.(e.pointerId);
-      });
-      window.addEventListener('pointermove', e => {
-        if (!lbPanning) return;
-        lbState.panX = e.clientX - lbStartX;
-        lbState.panY = e.clientY - lbStartY;
-        applyLbTransform();
-      });
-      window.addEventListener('pointerup', () => {
-        if (!lbPanning) return;
-        lbPanning = false;
-        $('#lbImgWrap')?.classList.remove('is-dragging');
-      });
-
-      // Etkileşimli Kırpma (Crop)
-      const cropOv = $('#lbCropOverlay');
-      const cropRectEl = $('#lbCropRect');
-      $('#lbCropStart')?.addEventListener('click', () => {
-        resetLbTransforms(false);
-        lbState.cropping = true;
-        cropOv.hidden = false;
-        cropRectEl.hidden = true;
-        $('#lbCropActions').hidden = false;
-        $('#lbImgWrap')?.classList.add('is-crop');
-        notify('Kırpmak istediğin alanı fareyle seç.');
-      });
-      $('#lbCropCancel')?.addEventListener('click', exitLbCrop);
-      cropOv?.addEventListener('pointerdown', e => {
-        if (!lbState.cropping) return;
-        const r = cropOv.getBoundingClientRect();
-        lbState.cropStart = { x: e.clientX - r.left, y: e.clientY - r.top };
-        lbState.cropRect = { x: lbState.cropStart.x, y: lbState.cropStart.y, w: 0, h: 0 };
-        cropRectEl.hidden = false;
-      });
-      cropOv?.addEventListener('pointermove', e => {
-        if (!lbState.cropping || !lbState.cropStart) return;
-        const r = cropOv.getBoundingClientRect();
-        const cx = Math.max(0, Math.min(r.width, e.clientX - r.left));
-        const cy = Math.max(0, Math.min(r.height, e.clientY - r.top));
-        const x = Math.min(lbState.cropStart.x, cx);
-        const y = Math.min(lbState.cropStart.y, cy);
-        const w = Math.abs(cx - lbState.cropStart.x);
-        const h = Math.abs(cy - lbState.cropStart.y);
-        lbState.cropRect = { x, y, w, h };
-        cropRectEl.style.left = `${x}px`;
-        cropRectEl.style.top = `${y}px`;
-        cropRectEl.style.width = `${w}px`;
-        cropRectEl.style.height = `${h}px`;
-      });
-      window.addEventListener('pointerup', () => { lbState.cropStart = null; });
-      $('#lbCropApply')?.addEventListener('click', () => {
-        const cr = lbState.cropRect;
-        if (!cr || cr.w < 12 || cr.h < 12) { notify('Önce kırpılacak alanı seç.'); return; }
-        const img = $('#imgLightboxImg');
-        const ovR = cropOv.getBoundingClientRect();
-        const imgR = img.getBoundingClientRect();
-        const ix = imgR.left - ovR.left;
-        const iy = imgR.top - ovR.top;
-        const sx = Math.max(0, cr.x - ix);
-        const sy = Math.max(0, cr.y - iy);
-        const sw = Math.min(imgR.width - sx, cr.w);
-        const sh = Math.min(imgR.height - sy, cr.h);
-        if (sw < 10 || sh < 10) { notify('Seçim görsel sınırları dışında.'); return; }
-        const scaleX = img.naturalWidth / imgR.width;
-        const scaleY = img.naturalHeight / imgR.height;
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(sw * scaleX);
-        canvas.height = Math.round(sh * scaleY);
-        canvas.getContext('2d').drawImage(img, sx * scaleX, sy * scaleY, sw * scaleX, sh * scaleY, 0, 0, canvas.width, canvas.height);
-        lightboxUrl = canvas.toDataURL('image/png');
-        img.src = lightboxUrl;
-        exitLbCrop();
-        notify('Görsel kırpıldı.');
+      $('#galleryOpenStudioBtn')?.addEventListener('click', () => $('#galleryOpenStudioInput')?.click());
+      $('#galleryOpenStudioInput')?.addEventListener('change', e => {
+        const f = e.target.files?.[0];
+        if (f) window.PhotoStudio?.openLocalFile(f);
+        e.target.value = '';
       });
 
       // Klavye kısayolları
@@ -4589,11 +4640,7 @@
           });
           return;
         }
-        if (!$('#imgLightbox').classList.contains('is-hidden')) {
-          if (e.key === 'ArrowLeft' && lbState.index > 0) { renderLbAt(lbState.index - 1); return; }
-          if (e.key === 'ArrowRight' && lbState.index < chatGallery.length - 1) { renderLbAt(lbState.index + 1); return; }
-          if (e.key === 'Escape') { closeLightbox(); return; }
-        }
+        if (window.PhotoStudio?.isOpen()) return;
         if (e.key === 'Escape') {
           if (!$('#keyModal').classList.contains('is-hidden')) { closeKey(); return; }
           if (document.body.classList.contains('is-task-flow')) { closeNewExamPage(true); return; }
@@ -4719,12 +4766,15 @@
         }
       }
 
-      // Kayıtlı model seçimini koru (canlı modeller henüz yüklenmediyse localStorage'ı ezme)
-      const savedModel = localStorage.getItem(MODEL_STORE);
+      // Kayıtlı model seçimini koru (eski free-flux/free-sana değerlerini migrate et)
+      const rawSavedModel = localStorage.getItem(MODEL_STORE);
+      const savedModel = (rawSavedModel === 'free-flux' || rawSavedModel === 'free-sana')
+        ? DEFAULT_IMAGE_MODEL
+        : rawSavedModel;
       const modelSel = $('#geminiModelSelect');
       const hasSavedOption = Boolean(savedModel && modelSel && [...modelSel.options].some(o => o.value === savedModel));
       const targetModel = hasSavedOption ? savedModel : DEFAULT_GEMINI_MODEL;
-      setModelValue(targetModel, { persist: hasSavedOption || !savedModel });
+      setModelValue(targetModel, { persist: hasSavedOption || !rawSavedModel });
 
       // Yalnızca aktif görünümü render et (gizli görünümler dirty kalır)
       initCustomSelects();
@@ -4734,11 +4784,17 @@
       initUpdater();
       requestAnimationFrame(() => requestAnimationFrame(() => {
         document.documentElement.classList.remove('st-booting');
+        playPageEnter($(`#view-${currentView}`));
       }));
 
-      // Kalıcı görsel galerisini ve aktif bekleme süresini eşitle
-      loadPersistentGallery();
-      syncImageCooldown();
+      // Kalıcı görsel galerisini (yalnızca meta) boşta veya ilk yükleme sonrasında getir
+      const idleRun = typeof window.requestIdleCallback === 'function'
+        ? (fn) => window.requestIdleCallback(fn, { timeout: 600 })
+        : (fn) => setTimeout(fn, 120);
+      idleRun(() => {
+        if (!galleryLoaded) loadPersistentGallery();
+        syncImageCooldown();
+      });
 
       // Tauri disk verilerini yükle (yalnızca fark varsa yeniden render et)
       if (window.desktopStorage?.load) {
