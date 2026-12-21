@@ -1,12 +1,13 @@
 use crate::dpapi;
 use crate::gemini::{self, AiResponse, AnalyzePayload, ChatPayload, ImagePayload, ImageResponse, ModelInfo};
-use crate::storage::{self, StudioData};
+use crate::state::AppState;
+use crate::storage::{self, StudioData, StudioDataLoad};
 use base64::Engine;
 use chrono::Local;
 use serde::Serialize;
 use std::fs;
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(Debug, Serialize)]
@@ -64,10 +65,10 @@ fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn ai_status(app: AppHandle) -> AiStatusResponse {
+pub fn ai_status(app: AppHandle, state: State<'_, AppState>) -> AiStatusResponse {
     let configured = app_data_dir(&app)
         .ok()
-        .and_then(|dir| dpapi::read_stored_key(&dir))
+        .and_then(|dir| state.get_api_key(&dir))
         .is_some();
 
     AiStatusResponse {
@@ -78,7 +79,7 @@ pub fn ai_status(app: AppHandle) -> AiStatusResponse {
 }
 
 #[tauri::command]
-pub fn ai_save_key(app: AppHandle, key: String) -> KeyActionResponse {
+pub fn ai_save_key(app: AppHandle, state: State<'_, AppState>, key: String) -> KeyActionResponse {
     let dir = match app_data_dir(&app) {
         Ok(d) => d,
         Err(msg) => {
@@ -91,11 +92,14 @@ pub fn ai_save_key(app: AppHandle, key: String) -> KeyActionResponse {
     };
 
     match dpapi::write_stored_key(&dir, &key) {
-        Ok(()) => KeyActionResponse {
-            ok: true,
-            provider: Some("gemini".to_string()),
-            message: None,
-        },
+        Ok(()) => {
+            state.set_api_key(Some(key.trim().to_string()));
+            KeyActionResponse {
+                ok: true,
+                provider: Some("gemini".to_string()),
+                message: None,
+            }
+        }
         Err(msg) => KeyActionResponse {
             ok: false,
             provider: None,
@@ -105,10 +109,11 @@ pub fn ai_save_key(app: AppHandle, key: String) -> KeyActionResponse {
 }
 
 #[tauri::command]
-pub fn ai_delete_key(app: AppHandle) -> KeyActionResponse {
+pub fn ai_delete_key(app: AppHandle, state: State<'_, AppState>) -> KeyActionResponse {
     if let Ok(dir) = app_data_dir(&app) {
         let _ = dpapi::delete_stored_key(&dir);
     }
+    state.set_api_key(None);
     KeyActionResponse {
         ok: true,
         provider: None,
@@ -117,21 +122,25 @@ pub fn ai_delete_key(app: AppHandle) -> KeyActionResponse {
 }
 
 #[tauri::command]
-pub async fn ai_test_key(app: AppHandle, key: Option<String>) -> KeyTestResponse {
+pub async fn ai_test_key(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    key: Option<String>,
+) -> Result<KeyTestResponse, String> {
     let candidate = key
         .map(|k| k.trim().to_string())
         .filter(|k| !k.is_empty())
-        .or_else(|| app_data_dir(&app).ok().and_then(|d| dpapi::read_stored_key(&d)));
+        .or_else(|| app_data_dir(&app).ok().and_then(|d| state.get_api_key(&d)));
 
     let Some(api_key) = candidate else {
-        return KeyTestResponse {
+        return Ok(KeyTestResponse {
             ok: false,
             model_count: 0,
             message: "Test edilecek API anahtarı bulunamadı.".to_string(),
-        };
+        });
     };
 
-    match gemini::test_api_key(&api_key).await {
+    Ok(match gemini::test_api_key(&api_key).await {
         Ok(count) => KeyTestResponse {
             ok: true,
             model_count: count,
@@ -142,39 +151,63 @@ pub async fn ai_test_key(app: AppHandle, key: Option<String>) -> KeyTestResponse
             model_count: 0,
             message: err,
         },
-    }
+    })
 }
 
 #[tauri::command]
-pub async fn ai_list_models(app: AppHandle) -> ModelsListResponse {
-    let key = app_data_dir(&app)
-        .ok()
-        .and_then(|dir| dpapi::read_stored_key(&dir));
-
-    if let Some(api_key) = key {
-        if let Ok(models) = gemini::list_active_models(&api_key).await {
-            return ModelsListResponse { models, live: true };
+pub async fn ai_list_models(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    force: Option<bool>,
+) -> Result<ModelsListResponse, String> {
+    if !force.unwrap_or(false) {
+        if let Some(cached) = state.get_cached_models() {
+            return Ok(ModelsListResponse {
+                models: cached,
+                live: true,
+            });
         }
     }
 
-    ModelsListResponse {
+    let key = app_data_dir(&app)
+        .ok()
+        .and_then(|dir| state.get_api_key(&dir));
+
+    if let Some(api_key) = key {
+        if let Ok(models) = gemini::list_active_models(&api_key).await {
+            state.set_cached_models(models.clone());
+            return Ok(ModelsListResponse { models, live: true });
+        }
+    }
+
+    Ok(ModelsListResponse {
         models: gemini::default_models(),
         live: false,
-    }
+    })
 }
 
 #[tauri::command]
-pub async fn ai_analyze(app: AppHandle, payload: AnalyzePayload) -> Result<AiResponse, String> {
+pub async fn ai_analyze(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: AnalyzePayload,
+) -> Result<AiResponse, String> {
     let dir = app_data_dir(&app)?;
-    let api_key = dpapi::read_stored_key(&dir)
+    let api_key = state
+        .get_api_key(&dir)
         .ok_or_else(|| "Önce Google Gemini API anahtarını ayarla.".to_string())?;
     gemini::request_analysis(&api_key, payload).await
 }
 
 #[tauri::command]
-pub async fn ai_chat(app: AppHandle, payload: ChatPayload) -> Result<AiResponse, String> {
+pub async fn ai_chat(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: ChatPayload,
+) -> Result<AiResponse, String> {
     let dir = app_data_dir(&app)?;
-    let api_key = dpapi::read_stored_key(&dir)
+    let api_key = state
+        .get_api_key(&dir)
         .ok_or_else(|| "Önce Google Gemini API anahtarını ayarla.".to_string())?;
     gemini::request_chat(&api_key, payload).await
 }
@@ -182,11 +215,12 @@ pub async fn ai_chat(app: AppHandle, payload: ChatPayload) -> Result<AiResponse,
 #[tauri::command]
 pub async fn ai_generate_image(
     app: AppHandle,
+    state: State<'_, AppState>,
     payload: ImagePayload,
 ) -> Result<ImageResponse, String> {
     let api_key = app_data_dir(&app)
         .ok()
-        .and_then(|dir| dpapi::read_stored_key(&dir));
+        .and_then(|dir| state.get_api_key(&dir));
     gemini::generate_image(api_key.as_deref(), payload).await
 }
 
@@ -207,14 +241,19 @@ pub async fn save_image_file(
         "png"
     };
 
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(b64.trim())
-        .map_err(|_| "Görsel base64 çözümlenemedi.".to_string())?;
+    let b64_owned = b64.trim().to_string();
+    let bytes = tokio::task::spawn_blocking(move || {
+        base64::engine::general_purpose::STANDARD
+            .decode(b64_owned)
+            .map_err(|_| "Görsel base64 çözümlenemedi.".to_string())
+    })
+    .await
+    .map_err(|e| format!("Görsel işleme görevi başarısız: {e}"))??;
 
     let today = Local::now().format("%Y%m%d-%H%M%S").to_string();
     let filename = default_name
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| format!("tyt-studio-gorsel-{today}.{ext}"));
+        .unwrap_or_else(|| format!("yks-studio-gorsel-{today}.{ext}"));
 
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
@@ -238,7 +277,12 @@ pub async fn save_image_file(
     let path = file_path
         .into_path()
         .map_err(|_| "Geçersiz dosya yolu seçildi.".to_string())?;
-    fs::write(&path, bytes).map_err(|e| format!("Görsel kaydedilemedi: {e}"))?;
+    let write_path = path.clone();
+    tokio::task::spawn_blocking(move || {
+        fs::write(&write_path, bytes).map_err(|e| format!("Görsel kaydedilemedi: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Dosya yazma görevi başarısız: {e}"))??;
 
     Ok(BackupExportResponse {
         ok: true,
@@ -248,15 +292,28 @@ pub async fn save_image_file(
 }
 
 #[tauri::command]
-pub fn storage_load(app: AppHandle) -> Result<StudioData, String> {
+pub async fn storage_load(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<StudioDataLoad, String> {
     let dir = app_data_dir(&app)?;
-    storage::load_data(&dir)
+    let _guard = state.storage_lock().lock().await;
+    tokio::task::spawn_blocking(move || storage::load_data_with_meta(&dir))
+        .await
+        .map_err(|e| format!("Veri okuma görevi başarısız: {e}"))?
 }
 
 #[tauri::command]
-pub fn storage_save(app: AppHandle, data: StudioData) -> Result<(), String> {
+pub async fn storage_save(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    data: StudioData,
+) -> Result<(), String> {
     let dir = app_data_dir(&app)?;
-    storage::save_data(&dir, &data)
+    let _guard = state.storage_lock().lock().await;
+    tokio::task::spawn_blocking(move || storage::save_data(&dir, &data))
+        .await
+        .map_err(|e| format!("Veri kaydetme görevi başarısız: {e}"))?
 }
 
 #[tauri::command]
@@ -265,12 +322,12 @@ pub async fn backup_export(
     data: StudioData,
 ) -> Result<BackupExportResponse, String> {
     let today = Local::now().format("%Y-%m-%d").to_string();
-    let default_name = format!("tyt-studio-yedek-{today}.json");
+    let default_name = format!("yks-studio-yedek-{today}.json");
 
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
-        .set_title("TYT Studio Yedeğini Kaydet")
+        .set_title("YKS Studio Yedeğini Kaydet")
         .set_file_name(&default_name)
         .add_filter("JSON Yedek", &["json"])
         .save_file(move |file_path| {
@@ -289,7 +346,10 @@ pub async fn backup_export(
     let path = file_path
         .into_path()
         .map_err(|_| "Geçersiz dosya yolu seçildi.".to_string())?;
-    storage::export_backup_file(&path, &data)?;
+    let write_path = path.clone();
+    tokio::task::spawn_blocking(move || storage::export_backup_file(&write_path, &data))
+        .await
+        .map_err(|e| format!("Yedek dışa aktarma görevi başarısız: {e}"))??;
 
     Ok(BackupExportResponse {
         ok: true,
@@ -303,7 +363,7 @@ pub async fn backup_import(app: AppHandle) -> Result<BackupImportResponse, Strin
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
-        .set_title("TYT Studio Yedeği Yükle")
+        .set_title("YKS Studio Yedeği Yükle")
         .add_filter("JSON Yedek", &["json"])
         .pick_file(move |file_path| {
             let _ = tx.send(file_path);
@@ -321,7 +381,9 @@ pub async fn backup_import(app: AppHandle) -> Result<BackupImportResponse, Strin
     let path = file_path
         .into_path()
         .map_err(|_| "Geçersiz dosya yolu seçildi.".to_string())?;
-    let data = storage::import_backup_file(&path)?;
+    let data = tokio::task::spawn_blocking(move || storage::import_backup_file(&path))
+        .await
+        .map_err(|e| format!("Yedek içe aktarma görevi başarısız: {e}"))??;
 
     Ok(BackupImportResponse {
         ok: true,

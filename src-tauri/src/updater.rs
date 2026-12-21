@@ -1,5 +1,6 @@
 use serde::Serialize;
 use std::fs;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
@@ -131,10 +132,17 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
         return Ok(());
     };
 
-    // Kurulumdan önce veri ve mevcut ikili yedeğini al
-    backup_before_update(&app, &update.version);
+    // Kurulumdan önce veri ve mevcut ikili yedeğini bloklamadan al
+    let backup_app = app.clone();
+    let backup_ver = update.version.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        backup_before_update(&backup_app, &backup_ver);
+    })
+    .await;
 
     let mut downloaded: usize = 0;
+    let mut last_percent: Option<u8> = None;
+    let mut last_emit = Instant::now() - Duration::from_millis(200);
     let emit_app = app.clone();
     let finish_app = app.clone();
 
@@ -148,15 +156,22 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
                         .checked_div(total)
                         .map(|p| p.min(100) as u8)
                 });
-                let _ = emit_app.emit(
-                    "update-progress",
-                    DownloadProgressEvent {
-                        downloaded,
-                        total: content_length,
-                        percent,
-                        stage: Some("downloading".to_string()),
-                    },
-                );
+                let should_emit = percent != last_percent
+                    || last_emit.elapsed() >= Duration::from_millis(100)
+                    || content_length.is_some_and(|total| downloaded as u64 >= total);
+                if should_emit {
+                    last_percent = percent;
+                    last_emit = Instant::now();
+                    let _ = emit_app.emit(
+                        "update-progress",
+                        DownloadProgressEvent {
+                            downloaded,
+                            total: content_length,
+                            percent,
+                            stage: Some("downloading".to_string()),
+                        },
+                    );
+                }
             },
             move || {
                 let _ = finish_app.emit(

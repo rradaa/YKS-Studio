@@ -15,7 +15,7 @@
     saveKey: (key, _provider) => invoke('ai_save_key', { key: String(key ?? '') }),
     deleteKey: (_provider) => invoke('ai_delete_key'),
     testKey: (key) => invoke('ai_test_key', { key: key ? String(key) : null }),
-    listModels: () => invoke('ai_list_models'),
+    listModels: (force = false) => invoke('ai_list_models', { force: !!force }),
     analyze: (payload) =>
       invoke('ai_analyze', { payload }).catch((e) => wrapError(e, 'AI analizi başarısız oldu.')),
     chat: (payload) =>
@@ -31,19 +31,51 @@
   window.desktopAI = api;
   window.electronAPI = api;
 
-  window.desktopStorage = {
-    load: () => invoke('storage_load'),
-    save: (exams, branches, mistakesMeta) =>
-      invoke('storage_save', {
-        data: {
-          exams: Array.isArray(exams) ? exams : [],
-          branches: Array.isArray(branches) ? branches : [],
-          ...(mistakesMeta && typeof mistakesMeta === 'object' ? { mistakesMeta } : {})
-        }
-      }).catch((err) => {
+  // Birleştirilmiş (coalesced) ve sıralı disk kayıt kuyruğu
+  let pendingSavePayload = null;
+  let saveTimer = null;
+  let saveInFlight = false;
+
+  const flushSave = (immediate = false) => {
+    if (saveTimer && (immediate || !saveInFlight)) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    if (!pendingSavePayload || saveInFlight) {
+      return Promise.resolve(true);
+    }
+    const payload = pendingSavePayload;
+    pendingSavePayload = null;
+    saveInFlight = true;
+    return invoke('storage_save', { data: payload })
+      .catch((err) => {
         console.error('Disk depolama kaydı başarısız:', err);
         return false;
-      }),
+      })
+      .finally(() => {
+        saveInFlight = false;
+        if (pendingSavePayload) {
+          flushSave(true);
+        }
+      });
+  };
+
+  window.addEventListener('pagehide', () => flushSave(true));
+  window.addEventListener('beforeunload', () => flushSave(true));
+
+  window.desktopStorage = {
+    load: () => invoke('storage_load'),
+    save: (exams, branches, mistakesMeta) => {
+      pendingSavePayload = {
+        exams: Array.isArray(exams) ? exams : [],
+        branches: Array.isArray(branches) ? branches : [],
+        ...(mistakesMeta && typeof mistakesMeta === 'object' ? { mistakesMeta } : {})
+      };
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => flushSave(false), 150);
+      return true;
+    },
+    flush: () => flushSave(true),
     exportBackup: (exams, branches, mistakesMeta) =>
       invoke('backup_export', {
         data: {

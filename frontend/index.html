@@ -5,10 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="description" content="TYT ve AYT denemelerini kaydet, konu eksiklerini analiz et ve gelişimini takip et."/>
   <title>YKS Studio — Deneme Takip</title>
-  <link rel="stylesheet" href="vendor/tailwind.css"/>
   <link rel="stylesheet" href="vendor/stitch-theme.css"/>
   <script src="tauri-bridge.js"></script>
-  <script src="vendor/chart.umd.min.js"></script>
+  <script defer src="vendor/chart.umd.min.js"></script>
 </head>
 <body>
   <div id="toast" class="st-toast" role="status" aria-live="polite"></div>
@@ -36,45 +35,40 @@
   </div>
 
   <div class="st-app">
-    <!-- Ortak Üst Header -->
+    <!-- Ortak Üst Header (Tam Ortalı 3 Sütunlu Yapı) -->
     <header class="st-header">
       <div class="st-container st-header-inner">
         <div class="st-brand">
           <img class="st-brand-logo" src="logo.png" alt="YKS Studio Logo"/>
-          <div style="min-width:0">
-            <span class="st-brand-name">YKS Studio</span>
-            <div class="st-brand-meta">
-              <span class="st-brand-caption">TYT &amp; AYT çalışma alanın</span>
-            </div>
-          </div>
+          <span class="st-brand-name">YKS Studio</span>
         </div>
 
         <div id="yksCountdown" class="st-countdown" aria-label="YKS 2027 geri sayım">
-          <span class="st-countdown-dot" aria-hidden="true"></span>
-          <span class="st-countdown-label">YKS 2027:</span>
+          <span class="st-countdown-label">YKS'27</span>
+          <span class="st-countdown-pipe" aria-hidden="true">|</span>
           <div class="st-countdown-nums">
-            <span id="yksGun">--</span><span class="st-countdown-unit">gün</span>
+            <span><span id="yksGun">--</span>g</span>
             <span class="st-countdown-sep" aria-hidden="true">·</span>
-            <span id="yksSaat">--</span><span class="st-countdown-unit">saat</span>
+            <span><span id="yksSaat">--</span>s</span>
             <span class="st-countdown-sep" aria-hidden="true">·</span>
-            <span id="yksDao">--</span><span class="st-countdown-unit">dk</span>
-            <span class="st-countdown-sep" aria-hidden="true">·</span>
-            <span id="yksSan">--</span><span class="st-countdown-unit">sn</span>
+            <span><span id="yksDao">--</span>d</span>
           </div>
         </div>
 
         <div class="st-header-actions">
-          <button id="exportBtn" type="button" class="st-btn st-btn-secondary st-btn-hide-mobile" title="JSON yedeği indir">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>Yedekle</span>
-          </button>
-          <button id="importBtn" type="button" class="st-btn st-btn-secondary st-btn-hide-mobile" title="JSON yedeği yükle">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Yükle</span>
-          </button>
+          <div class="st-header-pill-group">
+            <button id="exportBtn" type="button" class="st-header-group-btn" aria-label="Verileri yedekle" title="Yedekle">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Yedekle</span>
+            </button>
+            <button id="importBtn" type="button" class="st-header-group-btn" aria-label="Yedek yükle" title="Yükle">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Yükle</span>
+            </button>
+          </div>
           <input id="fileInput" type="file" accept="application/json" hidden/>
-          <button id="addBtn" type="button" class="st-btn st-btn-primary" title="Yeni deneme ekle (Ctrl+N)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <button id="addBtn" type="button" class="st-header-cta" title="Yeni deneme ekle (Ctrl+N)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span>Yeni deneme</span>
           </button>
         </div>
@@ -90,9 +84,7 @@
       <section id="view-general" class="st-view">
         <div class="st-view-head">
           <div>
-            <p class="st-kicker">Çalışma Alanı</p>
             <h1 class="st-h1">Denemelerim</h1>
-            <p class="st-subtitle">Her deneme, hedefe bir adım daha. Genel netlerini ve ders gelişimini takip et.</p>
           </div>
 
           <div role="tablist" aria-label="Zaman aralığı" class="st-pills">
@@ -109,7 +101,6 @@
             <div class="st-card-head">
               <div>
                 <h2 class="st-card-title">TYT net gelişimi</h2>
-                <p class="st-subtitle">Yalnızca TYT genel denemelerinin toplam neti</p>
               </div>
               <span class="st-badge is-indigo">TYT</span>
             </div>
@@ -120,7 +111,6 @@
             <div class="st-card-head">
               <div>
                 <h2 class="st-card-title">AYT net gelişimi</h2>
-                <p class="st-subtitle">Yalnızca AYT genel denemelerinin toplam neti</p>
               </div>
               <span class="st-badge is-neutral">AYT</span>
             </div>
@@ -132,7 +122,6 @@
           <div class="st-card-head">
             <div>
               <h2 class="st-card-title">Ders bazında netler</h2>
-              <p class="st-subtitle">TYT ve AYT ders serileri kendi deneme tarihlerinde görünür.</p>
             </div>
           </div>
           <div class="st-chart-box"><canvas id="subjectChart"></canvas></div>
@@ -142,7 +131,6 @@
           <div class="st-section-head">
             <div>
               <h2 class="st-h2">Deneme geçmişi</h2>
-              <p class="st-subtitle">Kayıtlarını ara, düzenle veya AI Stüdyo ile analiz et.</p>
             </div>
             <label class="st-search-wrap">
               <span class="st-search-icon" aria-hidden="true">
@@ -161,9 +149,7 @@
       <section id="view-branches" class="st-view" hidden>
         <div class="st-view-head">
           <div>
-            <p class="st-kicker is-indigo">Ders Bazlı Takip</p>
             <h1 class="st-h1">Branş Denemeleri</h1>
-            <p class="st-subtitle">TYT ve AYT tek ders denemelerini genel denemelerden bağımsız takip et, süre ve net hızını ölç.</p>
           </div>
 
           <div class="st-view-head-actions">
@@ -187,7 +173,6 @@
           <div class="st-section-head">
             <div>
               <h2 class="st-h2">Son branş denemeleri</h2>
-              <p class="st-subtitle">Tek ders deneme kayıtlarını ara ve AI Stüdyo ile değerlendir.</p>
             </div>
             <label class="st-search-wrap">
               <span class="st-search-icon" aria-hidden="true">
@@ -206,9 +191,7 @@
       <section id="view-mistakes" class="st-view" hidden>
         <div class="st-view-head">
           <div>
-            <p class="st-kicker is-danger">Konu Analizi</p>
             <h1 class="st-h1">Hata Defteri</h1>
-            <p class="st-subtitle">Denemelerde yanlış yaptığın veya boş bıraktığın konuları tekrar et, çözülenleri işaretle.</p>
           </div>
 
           <div role="tablist" aria-label="Hata durumu filtresi" class="st-pills">
@@ -225,7 +208,6 @@
             <div class="st-section-head">
               <div>
                 <h2 class="st-h2">Konu hata kayıtları</h2>
-                <p class="st-subtitle">Tekrar ettiğin konuları işaretle veya AI Stüdyo'ya sor.</p>
               </div>
               <label class="st-search-wrap">
                 <span class="st-search-icon" aria-hidden="true">
@@ -240,13 +222,11 @@
           <div class="st-side-stack">
             <div class="st-card">
               <h2 class="st-card-title">Ders bazlı dağılım</h2>
-              <p class="st-subtitle">Açık hata konularının derslere göre oranı</p>
               <div id="mistakeDistBars" class="st-dist-list"></div>
             </div>
 
             <div class="st-card">
               <h2 class="st-card-title">Hızlı hata ekle</h2>
-              <p class="st-subtitle">Deneme sonrası eksik gördüğün konuyu hemen not al.</p>
               <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
                 <input id="newTopicInput" type="text" autocomplete="off" spellcheck="false" class="st-input" placeholder="Örn: İntegral Alan Hesabı"/>
                 <input id="newReasonInput" type="text" autocomplete="off" spellcheck="false" class="st-input" placeholder="Örn: AYT Matematik · İşlem hatası"/>
@@ -352,7 +332,6 @@
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px">
               <div>
                 <h2 class="st-card-title">Deneme Raporu</h2>
-                <p class="st-subtitle">Kayıtlı TYT, AYT, branş ve hata verilerinden kişisel çalışma raporu hazırlar.</p>
               </div>
               <button id="aiAnalyzeBtn" type="button" class="st-btn st-btn-primary">Rapor Oluştur</button>
             </div>
@@ -368,7 +347,6 @@
         <div id="aiSubForecast" class="st-ai-panel-box" hidden>
           <div class="st-card">
             <h2 class="st-card-title">Puan ve Hedef</h2>
-            <p class="st-subtitle">Son TYT ve AYT denemelerine göre yaklaşık puan ve sıralama tahmini.</p>
 
             <div class="st-forecast-grid">
               <div class="st-form-grid">
@@ -405,6 +383,7 @@
                   <div id="progress" class="st-progress-fill" style="width:0%"></div>
                 </div>
                 <p id="forecastNote" style="margin:0;font-size:12px;line-height:1.55;color:var(--text-muted)"></p>
+                <div id="forecastNeededBox" class="st-needed-box" hidden></div>
                 <div style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border);font-size:11.5px;line-height:1.55;color:var(--text-dim)">
                   <p style="margin:0">Bu yaklaşık simülasyondur; deneme güçlüğü ve ÖSYM standart sapmaları sonucu etkiler.</p>
                   <div style="margin-top:8px;display:flex;gap:14px;flex-wrap:wrap">
@@ -423,22 +402,24 @@
     <nav class="st-dock-nav" aria-label="Alt gezinme çubuğu">
       <div class="st-dock" role="tablist" aria-label="Ana çalışma alanları">
         <button type="button" role="tab" class="st-dock-item is-active" data-view="general" id="dockGeneral" aria-selected="true" title="Denemeler (Alt+1)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
           <span class="st-dock-label">Denemeler</span>
         </button>
 
         <button type="button" role="tab" class="st-dock-item" data-view="branches" id="dockBranches" aria-selected="false" title="Branşlar (Alt+2)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
           <span class="st-dock-label">Branşlar</span>
         </button>
 
         <button type="button" role="tab" class="st-dock-item" data-view="mistakes" id="dockMistakes" aria-selected="false" title="Hata Defteri (Alt+3)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
           <span class="st-dock-label">Hata Defteri</span>
         </button>
 
+        <span class="st-dock-divider" aria-hidden="true"></span>
+
         <button type="button" role="tab" class="st-dock-item" data-view="ai" id="dockAI" aria-selected="false" title="AI Stüdyo (Alt+4)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L21.6 12l-7.2 2.8L12 22l-2.4-7.2L2.4 12l7.2-2.8L12 2z"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 7.2L21.6 12l-7.2 2.8L12 22l-2.4-7.2L2.4 12l7.2-2.8L12 2z"/></svg>
           <span class="st-dock-label">AI Stüdyo</span>
         </button>
       </div>
@@ -506,7 +487,6 @@
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px">
           <div>
             <p style="margin:0;font-size:13.5px;font-weight:700;color:var(--text)">Yanlış / boş soru konuları</p>
-            <p style="margin:2px 0 0;font-size:11.5px;color:var(--text-muted)">Konu ve hata türü ekleyerek Hata Defteri'ni besle.</p>
           </div>
           <button id="addMistake" type="button" class="st-btn st-btn-secondary st-btn-sm">+ Konu ekle</button>
         </div>
@@ -651,12 +631,110 @@
   </div>
 
   <!-- MODAL 4: GÖRSEL LIGHTBOX -->
-  <div id="imgLightbox" class="st-modal-backdrop is-hidden">
-    <div style="max-width:920px;max-height:92vh;display:flex;flex-direction:column;align-items:center;gap:14px">
-      <img id="imgLightboxImg" src="" alt="Önizleme" style="max-height:80vh;max-width:100%;border-radius:16px;border:1px solid var(--border);box-shadow:0 24px 64px rgba(0,0,0,0.75)"/>
-      <div style="display:flex;gap:10px">
-        <button id="imgLightboxSave" type="button" class="st-btn st-btn-primary st-btn-sm">Bilgisayara Kaydet</button>
-        <button id="imgLightboxClose" type="button" class="st-btn st-btn-secondary st-btn-sm">Kapat (Esc)</button>
+  <div id="imgLightbox" class="st-modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Görsel önizleme">
+    <div id="lbShell" class="lb-shell">
+      <div id="lbStage" class="lb-stage">
+        <span id="lbZoomPill" class="lb-zoom-pill">100%</span>
+        <button id="imgLightboxClose" type="button" class="lb-tool-btn lb-top-close" title="Kapat (Esc)" aria-label="Kapat">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+
+        <button id="lbPrevBtn" type="button" class="lb-nav-btn is-prev" hidden title="Önceki görsel (←)" aria-label="Önceki görsel">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button id="lbNextBtn" type="button" class="lb-nav-btn is-next" hidden title="Sonraki görsel (→)" aria-label="Sonraki görsel">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+
+        <div id="lbImgWrap" class="lb-img-wrap">
+          <img id="imgLightboxImg" class="lb-img" src="" alt="Önizleme" draggable="false"/>
+        </div>
+
+        <div id="lbCropOverlay" class="lb-crop-overlay" hidden>
+          <div id="lbCropRect" class="lb-crop-rect" hidden></div>
+        </div>
+
+        <!-- Sol Alt Yüzer Araçlar -->
+        <div class="lb-float-tools">
+          <button id="lbZoomIn" type="button" class="lb-tool-btn" title="Yakınlaştır" aria-label="Yakınlaştır">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </button>
+          <button id="lbZoomOut" type="button" class="lb-tool-btn" title="Uzaklaştır" aria-label="Uzaklaştır">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </button>
+          <button id="lbRotate" type="button" class="lb-tool-btn" title="90° döndür" aria-label="90 derece döndür">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+          </button>
+          <button id="lbReset" type="button" class="lb-tool-btn" title="Sıfırla / Ekrana sığdır" aria-label="Sıfırla">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+          </button>
+          <button id="lbEditToggle" type="button" class="lb-tool-btn" title="Çevir, kırp ve filtreler" aria-label="Düzenle">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          </button>
+        </div>
+
+        <!-- Düzenleme Popover (Gizli varsayılan, ekranı sade tutar) -->
+        <div id="lbEditPopover" class="lb-popover" hidden>
+          <div class="lb-pop-head">
+            <span>Düzenle</span>
+            <button id="lbEditReset" type="button" class="st-btn st-btn-ghost st-btn-sm" style="padding:2px 7px;font-size:11px">Sıfırla</button>
+          </div>
+          <div class="lb-pop-row">
+            <button id="lbFlipH" type="button" class="st-btn st-btn-secondary st-btn-sm" style="flex:1;font-size:11.5px">Yatay Çevir</button>
+            <button id="lbFlipV" type="button" class="st-btn st-btn-secondary st-btn-sm" style="flex:1;font-size:11.5px">Dikey Çevir</button>
+          </div>
+          <div class="lb-pop-row">
+            <button id="lbCropStart" type="button" class="st-btn st-btn-secondary st-btn-sm" style="flex:1;font-size:11.5px">Kırp</button>
+            <button id="lbGrayscale" type="button" class="st-btn st-btn-secondary st-btn-sm" style="flex:1;font-size:11.5px">Siyah-Beyaz</button>
+          </div>
+          <div id="lbCropActions" class="lb-pop-row" hidden>
+            <button id="lbCropApply" type="button" class="st-btn st-btn-primary st-btn-sm" style="flex:1;font-size:11.5px">Kırpmayı Uygula</button>
+            <button id="lbCropCancel" type="button" class="st-btn st-btn-ghost st-btn-sm" style="font-size:11.5px">İptal</button>
+          </div>
+          <div>
+            <div class="lb-slider-label"><span>Parlaklık</span><span id="lbBrightVal">%100</span></div>
+            <input id="lbBright" type="range" min="40" max="180" value="100" class="lb-slider"/>
+          </div>
+          <div>
+            <div class="lb-slider-label"><span>Kontrast</span><span id="lbContrastVal">%100</span></div>
+            <input id="lbContrast" type="range" min="40" max="180" value="100" class="lb-slider"/>
+          </div>
+        </div>
+
+        <!-- Görsel Bilgisi Popover -->
+        <div id="lbInfoPopover" class="lb-popover is-right" hidden>
+          <div class="lb-pop-head"><span>Görsel Bilgisi</span></div>
+          <div class="lb-info-line"><span>Model</span><span id="lbInfoModel">—</span></div>
+          <div class="lb-info-line"><span>Çözünürlük</span><span id="lbInfoRes">—</span></div>
+          <div class="lb-info-line"><span>Oluşturma</span><span id="lbInfoTime">—</span></div>
+          <div class="lb-info-line"><span>Format</span><span id="lbInfoFmt">PNG</span></div>
+        </div>
+      </div>
+
+      <!-- Alt Bar: Sol Prompt, Sağ Sade İkon Araçlar -->
+      <div class="lb-footer">
+        <p id="lbPromptText" class="lb-prompt" title=""></p>
+        <div class="lb-footer-actions">
+          <span id="lbCounter" class="lb-counter" hidden>1 / 1</span>
+          <div class="lb-fmt-select" role="group" aria-label="Kaydetme formatı">
+            <button type="button" class="lb-fmt-btn is-active" data-lb-fmt="png">PNG</button>
+            <button type="button" class="lb-fmt-btn" data-lb-fmt="jpeg">JPG</button>
+            <button type="button" class="lb-fmt-btn" data-lb-fmt="webp">WEBP</button>
+          </div>
+          <button id="lbCopyImg" type="button" class="lb-icon-btn" title="Görseli panoya kopyala" aria-label="Kopyala">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+          <button id="lbInfoBtn" type="button" class="lb-icon-btn" title="Görsel bilgisi" aria-label="Bilgi">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          </button>
+          <button id="lbFullscreen" type="button" class="lb-icon-btn" title="Tam ekran" aria-label="Tam ekran">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
+          <button id="imgLightboxSave" type="button" class="st-btn st-btn-primary st-btn-sm" style="height:32px;padding:0 12px" title="Bilgisayara kaydet">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Kaydet</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -758,26 +836,61 @@
     const SVG_EYE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
     const SVG_EYE_OFF = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 
-    // --- Yardımcılar ---
+    // --- Yardımcılar (Singleton Intl + O(1) Lookup Önbellekleri) ---
     const $ = s => document.querySelector(s);
     const $$ = s => [...document.querySelectorAll(s)];
-    const today = () => new Date().toISOString().slice(0, 10);
-    const nfmt = n => Number(n || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+    const NUM_FMT = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
+    const DATE_FMT = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dateTextCache = new Map();
+    const ALL_SUBJECTS_MAP = new Map(ALL_SUBJECTS.map(s => [s[0], s[1]]));
+    const BRANCH_SUBJECTS_MAP = {
+      tyt: new Map(BRANCH_SUBJECTS.tyt.map(s => [s[0], s])),
+      ayt: new Map(BRANCH_SUBJECTS.ayt.map(s => [s[0], s]))
+    };
+
+    const today = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const nfmt = n => NUM_FMT.format(Number(n || 0));
     const calcNet = (d, w) => +(Number(d || 0) - Number(w || 0) / 4).toFixed(2);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const makeId = () => globalThis.crypto?.randomUUID?.() || `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const dateText = d => {
-      const dt = new Date(`${d}T12:00:00`);
-      return Number.isNaN(dt.valueOf()) ? String(d || '') : dt.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' });
+      const key = String(d || '');
+      if (dateTextCache.has(key)) return dateTextCache.get(key);
+      const dt = new Date(`${key}T12:00:00`);
+      const formatted = Number.isNaN(dt.valueOf()) ? key : DATE_FMT.format(dt);
+      if (dateTextCache.size > 400) dateTextCache.clear();
+      dateTextCache.set(key, formatted);
+      return formatted;
+    };
+    const safeSetStorage = (key, value) => {
+      try {
+        localStorage.setItem(key, value);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const debounce = (fn, ms) => {
+      let timer = null;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), ms);
+      };
     };
     const subjectsFor = e => e.examType === 'ayt' ? (AYT[e.field || 'say'] || AYT.say) : TYT;
     const examLabel = e => e.examType === 'ayt' ? `AYT · ${FIELD_NAMES[e.field || 'say'] || 'SAY'}` : 'TYT';
-    const branchSubjectInfo = (type, subject) => {
-      const list = BRANCH_SUBJECTS[type] || [];
-      return list.find(s => s[0] === subject) || [subject, subject || 'Branş', 40];
-    };
+    const branchSubjectInfo = (type, subject) =>
+      BRANCH_SUBJECTS_MAP[type]?.get(subject) || [subject, subject || 'Branş', 40];
     const branchSubjectLabel = x => branchSubjectInfo(x.examType, x.subject)[1];
-    const subjectLabelById = id => ALL_SUBJECTS.find(s => s[0] === id)?.[1] || branchSubjectInfo('tyt', id)[1] || branchSubjectInfo('ayt', id)[1] || id;
+    const subjectLabelById = id =>
+      ALL_SUBJECTS_MAP.get(id) ||
+      BRANCH_SUBJECTS_MAP.tyt.get(id)?.[1] ||
+      BRANCH_SUBJECTS_MAP.ayt.get(id)?.[1] ||
+      id;
     const parseNums = raw => (String(raw || '').match(/\d+/g) || []).map(Number);
 
     let toastTimer = null;
@@ -804,6 +917,28 @@
     let chatBusy = false;
     let availableModels = [];
     let lightboxUrl = '';
+    const chatGallery = [];
+    const lbState = {
+      index: -1,
+      srcUrl: '',
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      rotate: 0,
+      flipH: 1,
+      flipV: 1,
+      brightness: 100,
+      contrast: 100,
+      grayscale: false,
+      format: 'png',
+      cropping: false,
+      cropStart: null,
+      cropRect: null
+    };
+    let modelsSyncedOnce = false;
+    let lastMistakesItems = [];
+    const dirty = { general: true, branches: true, mistakes: true, forecast: true, charts: true };
+    const coachPrompts = { general: '', branch: '', mistake: '' };
 
     function readJson(key, fallback) {
       try {
@@ -833,45 +968,51 @@
       }
     }
 
+    function renderActiveView() {
+      if (currentView === 'general' && dirty.general) renderGeneral();
+      else if (currentView === 'general' && dirty.charts) renderCharts();
+      else if (currentView === 'branches' && dirty.branches) renderBranches();
+      else if (currentView === 'mistakes' && dirty.mistakes) renderMistakes();
+      else if (currentView === 'ai' && dirty.forecast && !$('#aiSubForecast')?.hidden) renderForecast();
+    }
+
     function persistExams() {
-      try {
-        localStorage.setItem(STORE, JSON.stringify(data));
-        window.desktopStorage?.save(data, branches, mistakesMeta);
-        renderGeneral();
-        renderMistakes();
-        renderForecast();
-        return true;
-      } catch {
+      const savedDisk = Boolean(window.desktopStorage?.save(data, branches, mistakesMeta));
+      const savedLocal = safeSetStorage(STORE, JSON.stringify(data));
+      if (!savedDisk && !savedLocal) {
         notify('Kaydedilemedi. JSON yedeği indirmeni öneririm.');
         return false;
       }
+      dirty.general = dirty.mistakes = dirty.forecast = dirty.charts = true;
+      renderActiveView();
+      return true;
     }
 
     function persistBranches() {
-      try {
-        localStorage.setItem(BRANCH_STORE, JSON.stringify(branches));
-        window.desktopStorage?.save(data, branches, mistakesMeta);
-        renderBranches();
-        return true;
-      } catch {
+      const savedDisk = Boolean(window.desktopStorage?.save(data, branches, mistakesMeta));
+      const savedLocal = safeSetStorage(BRANCH_STORE, JSON.stringify(branches));
+      if (!savedDisk && !savedLocal) {
         notify('Branş kaydı saklanamadı.');
         return false;
       }
+      dirty.branches = true;
+      renderActiveView();
+      return true;
     }
 
     function persistMistakesMeta() {
-      try {
-        localStorage.setItem(MISTAKES_META_STORE, JSON.stringify(mistakesMeta));
-        window.desktopStorage?.save(data, branches, mistakesMeta);
-        renderMistakes();
-        return true;
-      } catch {
+      const savedDisk = Boolean(window.desktopStorage?.save(data, branches, mistakesMeta));
+      const savedLocal = safeSetStorage(MISTAKES_META_STORE, JSON.stringify(mistakesMeta));
+      if (!savedDisk && !savedLocal) {
         notify('Hata durumu kaydedilemedi.');
         return false;
       }
+      dirty.mistakes = true;
+      renderActiveView();
+      return true;
     }
 
-    // --- Görünüm & Dock Yönetimi ---
+    // --- Görünüm & Dock Yönetimi (Tembel / Dirty-Flag Render) ---
     function showView(view) {
       currentView = ['general', 'branches', 'mistakes', 'ai'].includes(view) ? view : 'general';
       ['general', 'branches', 'mistakes', 'ai'].forEach(v => {
@@ -883,15 +1024,25 @@
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-selected', String(active));
       });
-      if (currentView === 'general') setTimeout(renderCharts, 20);
-      if (currentView === 'branches') renderBranches();
-      if (currentView === 'mistakes') renderMistakes();
-      if (currentView === 'ai') {
-        renderForecast();
-        refreshAiStatus();
+      if (currentView === 'general') {
+        if (dirty.general) renderGeneral();
+        else if (dirty.charts) requestAnimationFrame(renderCharts);
+        else requestAnimationFrame(() => {
+          gChart?.resize();
+          aChart?.resize();
+          sChart?.resize();
+        });
+      } else if (currentView === 'branches' && dirty.branches) {
+        renderBranches();
+      } else if (currentView === 'mistakes' && dirty.mistakes) {
+        renderMistakes();
+      } else if (currentView === 'ai') {
+        if (dirty.forecast && !$('#aiSubForecast')?.hidden) renderForecast();
+        refreshAiStatus(false);
       }
-      localStorage.setItem(VIEW_STORE, currentView);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      safeSetStorage(VIEW_STORE, currentView);
+      window.scrollTo(0, 0);
+      syncHeaderScroll();
     }
     window.showView = showView;
 
@@ -907,7 +1058,7 @@
       if (subChat) subChat.hidden = tab !== 'chat';
       if (subReport) subReport.hidden = tab !== 'report';
       if (subForecast) subForecast.hidden = tab !== 'forecast';
-      if (tab === 'forecast') renderForecast();
+      if (tab === 'forecast' && dirty.forecast) renderForecast();
     }
 
     function askAiFromContext(promptText) {
@@ -919,25 +1070,32 @@
       if (modelSelect && isImageModel(modelSelect.value)) {
         const firstChat = availableModels.find(m => m.kind !== 'image')?.id || DEFAULT_GEMINI_MODEL;
         modelSelect.value = firstChat;
+        syncCustomSelect(modelSelect);
         updatePromptModeUI();
       }
       setTimeout(() => sendMessage(prompt), 60);
     }
 
-    // --- YKS 2027 Geri Sayım ---
+    // --- YKS 2027 Geri Sayım (Önbellekli DOM + görünürlük duyarlı) ---
+    const YKS_TARGET_MS = new Date('2027-06-19T10:15:00').getTime();
+    let cdEls = null;
+    const cdPrev = { g: '', s: '', d: '' };
     function updateCountdown() {
-      const target = new Date('2027-06-19T10:15:00');
-      const diff = target - new Date();
-      const elG = $('#yksGun'), elS = $('#yksSaat'), elD = $('#yksDao'), elSan = $('#yksSan');
-      if (!elG) return;
-      if (diff <= 0) {
-        elG.textContent = '0'; elS.textContent = '00'; elD.textContent = '00'; elSan.textContent = '00';
-        return;
+      if (document.hidden) return;
+      if (!cdEls) {
+        cdEls = { g: $('#yksGun'), s: $('#yksSaat'), d: $('#yksDao') };
       }
-      elG.textContent = String(Math.floor(diff / 86400000));
-      elS.textContent = String(Math.floor((diff % 86400000) / 3600000)).padStart(2, '0');
-      elD.textContent = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
-      elSan.textContent = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
+      if (!cdEls.g) return;
+      const diff = YKS_TARGET_MS - Date.now();
+      let g = '0', s = '00', d = '00';
+      if (diff > 0) {
+        g = String(Math.floor(diff / 86400000));
+        s = String(Math.floor((diff % 86400000) / 3600000)).padStart(2, '0');
+        d = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
+      }
+      if (cdEls.g && cdPrev.g !== g) { cdEls.g.textContent = g; cdPrev.g = g; }
+      if (cdEls.s && cdPrev.s !== s) { cdEls.s.textContent = s; cdPrev.s = s; }
+      if (cdEls.d && cdPrev.d !== d) { cdEls.d.textContent = d; cdPrev.d = d; }
     }
 
     // --- AI Veri Özeti (Snapshot) ---
@@ -962,8 +1120,12 @@
       let arr = [...data];
       if (examRange !== 'all') {
         const cutoff = new Date();
+        cutoff.setHours(0, 0, 0, 0);
         cutoff.setDate(cutoff.getDate() - Number(examRange));
-        arr = arr.filter(x => new Date(`${x.date}T23:59:59`) >= cutoff);
+        arr = arr.filter(x => {
+          const dt = new Date(`${x.date}T12:00:00`);
+          return !Number.isNaN(dt.valueOf()) && dt >= cutoff;
+        });
       }
       return arr.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
     }
@@ -1005,6 +1167,7 @@
         : `${tytDelta >= 0 ? '+' : ''}${nfmt(tytDelta)} önceki denemeye göre`;
       const tytDeltaCls = tytDelta === null ? '' : (tytDelta >= 0 ? 'is-success' : 'is-danger');
 
+      coachPrompts.general = coachPrompt;
       $('#summary').innerHTML = `
         <div class="st-metric-card">
           <span class="st-metric-label">Toplam Deneme</span>
@@ -1035,8 +1198,7 @@
           </div>
         </div>
       `;
-      $('#genCoachBtn')?.addEventListener('click', () => askAiFromContext(coachPrompt));
-
+      dirty.general = false;
       renderExamList();
       renderCharts();
     }
@@ -1075,29 +1237,6 @@
           </div>
         `;
       }).join('');
-
-      box.querySelectorAll('[data-exam-ai]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const item = data.find(e => e.id === btn.dataset.examAi);
-          if (!item) return;
-          const details = subjectsFor(item).map(([id, label]) => `${label}: ${nfmt(item[id]?.net)} net`).join(', ');
-          askAiFromContext(`"${item.name}" (${examLabel(item)}, ${dateText(item.date)}) denememi incele. Toplam ${nfmt(item.total)} net. Ders dağılımı: ${details}. Nerelerden en hızlı net artırabilirim?`);
-        });
-      });
-      box.querySelectorAll('[data-exam-edit]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const item = data.find(e => e.id === btn.dataset.examEdit);
-          if (item) openExamModal(item);
-        });
-      });
-      box.querySelectorAll('[data-exam-del]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          if (!confirm('Bu denemeyi silmek istediğine emin misin?')) return;
-          data = data.filter(e => e.id !== btn.dataset.examDel);
-          persistExams();
-          notify('Deneme silindi.');
-        });
-      });
     }
 
     function chartOpts() {
@@ -1118,70 +1257,75 @@
 
     function renderCharts() {
       if (!window.Chart) return;
-      const all = filteredExams();
-      const tyts = all.filter(e => e.examType !== 'ayt');
-      const ayts = all.filter(e => e.examType === 'ayt');
-      const opts = chartOpts();
-
-      if (gChart) gChart.destroy();
-      if (aChart) aChart.destroy();
-      if (sChart) sChart.destroy();
-
       const gCanvas = $('#growthChart');
       const aCanvas = $('#aytChart');
       const sCanvas = $('#subjectChart');
       if (!gCanvas || !aCanvas || !sCanvas) return;
 
-      gChart = new Chart(gCanvas, {
-        type: 'line',
-        data: {
-          labels: tyts.map(e => dateText(e.date)),
-          datasets: [{
-            label: 'TYT Net', data: tyts.map(e => e.total),
-            borderColor: '#818cf8', backgroundColor: 'rgba(129, 140, 248, 0.12)',
-            fill: true, tension: 0.35, pointRadius: tyts.length > 16 ? 0 : 4,
-            pointBackgroundColor: '#09090b', pointBorderWidth: 2, borderWidth: 2.5
-          }]
-        },
-        options: opts
-      });
+      const all = filteredExams();
+      const tyts = all.filter(e => e.examType !== 'ayt');
+      const ayts = all.filter(e => e.examType === 'ayt');
+      const opts = chartOpts();
+      opts.animation = { duration: 200 };
 
-      aChart = new Chart(aCanvas, {
-        type: 'line',
-        data: {
-          labels: ayts.map(e => dateText(e.date)),
-          datasets: [{
-            label: 'AYT Net', data: ayts.map(e => e.total),
-            borderColor: '#fafafa', backgroundColor: 'rgba(250, 250, 250, 0.08)',
-            fill: true, tension: 0.35, pointRadius: ayts.length > 16 ? 0 : 4,
-            pointBackgroundColor: '#09090b', pointBorderWidth: 2, borderWidth: 2.5
-          }]
-        },
-        options: opts
-      });
+      const tytLabels = tyts.map(e => dateText(e.date));
+      const tytDataset = {
+        label: 'TYT Net', data: tyts.map(e => e.total),
+        borderColor: '#818cf8', backgroundColor: 'rgba(129, 140, 248, 0.12)',
+        fill: true, tension: 0.35, pointRadius: tyts.length > 16 ? 0 : 4,
+        pointBackgroundColor: '#09090b', pointBorderWidth: 2, borderWidth: 2.5
+      };
+      if (gChart) {
+        gChart.data.labels = tytLabels;
+        gChart.data.datasets = [tytDataset];
+        gChart.update('none');
+      } else {
+        gChart = new Chart(gCanvas, { type: 'line', data: { labels: tytLabels, datasets: [tytDataset] }, options: opts });
+      }
+
+      const aytLabels = ayts.map(e => dateText(e.date));
+      const aytDataset = {
+        label: 'AYT Net', data: ayts.map(e => e.total),
+        borderColor: '#fafafa', backgroundColor: 'rgba(250, 250, 250, 0.08)',
+        fill: true, tension: 0.35, pointRadius: ayts.length > 16 ? 0 : 4,
+        pointBackgroundColor: '#09090b', pointBorderWidth: 2, borderWidth: 2.5
+      };
+      if (aChart) {
+        aChart.data.labels = aytLabels;
+        aChart.data.datasets = [aytDataset];
+        aChart.update('none');
+      } else {
+        aChart = new Chart(aCanvas, { type: 'line', data: { labels: aytLabels, datasets: [aytDataset] }, options: opts });
+      }
 
       const palette = ['#818cf8', '#10b981', '#f59e0b', '#f43f5e', '#38bdf8', '#c084fc', '#fb923c', '#34d399', '#fafafa', '#fb7185'];
       const subjects = ALL_SUBJECTS.filter(([id]) => all.some(e => e[id] !== undefined));
-      sChart = new Chart(sCanvas, {
-        type: 'line',
-        data: {
-          labels: all.map(e => dateText(e.date)),
-          datasets: subjects.map(([id, label], i) => ({
-            label: label.replace(' Bilimleri', ''),
-            data: all.map(e => e[id]?.net ?? null),
-            borderColor: palette[i % palette.length],
-            tension: 0.35, spanGaps: true,
-            pointRadius: all.length > 16 ? 0 : 2.5, borderWidth: 2
-          }))
-        },
-        options: {
-          ...opts,
-          plugins: {
-            ...opts.plugins,
-            legend: { display: true, position: 'bottom', labels: { boxWidth: 8, usePointStyle: true, color: '#a1a1aa', font: { size: 11 } } }
+      const sLabels = all.map(e => dateText(e.date));
+      const sDatasets = subjects.map(([id, label], i) => ({
+        label: label.replace(' Bilimleri', ''),
+        data: all.map(e => e[id]?.net ?? null),
+        borderColor: palette[i % palette.length],
+        tension: 0.35, spanGaps: true,
+        pointRadius: all.length > 16 ? 0 : 2.5, borderWidth: 2
+      }));
+      if (sChart) {
+        sChart.data.labels = sLabels;
+        sChart.data.datasets = sDatasets;
+        sChart.update('none');
+      } else {
+        sChart = new Chart(sCanvas, {
+          type: 'line',
+          data: { labels: sLabels, datasets: sDatasets },
+          options: {
+            ...opts,
+            plugins: {
+              ...opts.plugins,
+              legend: { display: true, position: 'bottom', labels: { boxWidth: 8, usePointStyle: true, color: '#a1a1aa', font: { size: 11 } } }
+            }
           }
-        }
-      });
+        });
+      }
+      dirty.charts = false;
     }
 
     // --- EKRAN 2: BRANŞLAR ---
@@ -1221,6 +1365,7 @@
         ? `${slowestMat.name} branş denemelerinde ortalama sürem ${slowestMat.dur} dk. Hızlanmak için nasıl strateji uygulamalıyım?`
         : 'Branş denemelerinde süre ve net artırmak için nasıl bir rutin kurmalıyım?';
 
+      coachPrompts.branch = coachPrompt;
       $('#branchSummary').innerHTML = `
         <div class="st-metric-card">
           <span class="st-metric-label">Toplam Branş Kaydı</span>
@@ -1251,7 +1396,6 @@
           </div>
         </div>
       `;
-      $('#branchCoachBtn')?.addEventListener('click', () => askAiFromContext(coachPrompt));
 
       // Ders Kartları Grid
       const grid = $('#branchCardsGrid');
@@ -1302,9 +1446,14 @@
         }).join('');
       }
 
-      // Son branş denemeleri listesi
+      dirty.branches = false;
+      renderBranchList(sorted);
+    }
+
+    function renderBranchList(preSorted = null) {
+      const base = preSorted || [...branches].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
       const q = ($('#branchSearchInput')?.value || '').trim().toLocaleLowerCase('tr-TR');
-      let list = [...sorted].reverse().filter(x => branchFilter === 'all' || x.examType === branchFilter);
+      let list = [...base].reverse().filter(x => branchFilter === 'all' || x.examType === branchFilter);
       if (q) list = list.filter(x => (x.name || '').toLocaleLowerCase('tr-TR').includes(q) || branchSubjectLabel(x).toLocaleLowerCase('tr-TR').includes(q));
 
       const box = $('#branchList');
@@ -1335,28 +1484,6 @@
           </div>
         `;
       }).join('');
-
-      box.querySelectorAll('[data-br-ai]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const item = branches.find(b => b.id === btn.dataset.brAi);
-          if (!item) return;
-          askAiFromContext(`"${item.name}" (${item.examType.toUpperCase()} ${branchSubjectLabel(item)}) branş denemem: ${item.correct} doğru, ${item.wrong} yanlış, ${nfmt(item.net)} net${item.duration ? ', ' + item.duration + ' dk' : ''}. Bu performansı değerlendirip gelişim önerisi verir misin?`);
-        });
-      });
-      box.querySelectorAll('[data-br-edit]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const item = branches.find(b => b.id === btn.dataset.brEdit);
-          if (item) openBranchModal(item);
-        });
-      });
-      box.querySelectorAll('[data-br-del]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          if (!confirm('Bu branş denemesini silmek istediğine emin misin?')) return;
-          branches = branches.filter(b => b.id !== btn.dataset.brDel);
-          persistBranches();
-          notify('Branş denemesi silindi.');
-        });
-      });
     }
 
     // --- EKRAN 3: HATA DEFTERİ ---
@@ -1413,6 +1540,7 @@
 
     function renderMistakes() {
       const { items, reasonCounts } = collectMistakes();
+      lastMistakesItems = items;
       const openItems = items.filter(x => !x.resolved);
       const resolvedItems = items.filter(x => x.resolved);
       const topReason = Object.entries(reasonCounts).sort((a, b) => b[1] - a[1])[0];
@@ -1425,6 +1553,7 @@
         ? `"${weakest.topic}" (${weakest.subjectLabel}) konusunda tekrarlayan hatalarım var. Bu konuyu hızlıca kapatmak için 20 dakikalık çalışma ve soru çözüm stratejisi ver.`
         : 'Deneme hatalarımı azaltmak için etkili hata defteri tekrar yöntemi önerir misin?';
 
+      coachPrompts.mistake = coachPrompt;
       $('#mistakeSummary').innerHTML = `
         <div class="st-metric-card">
           <span class="st-metric-label">Açık Hata Konusu</span>
@@ -1455,71 +1584,9 @@
           </div>
         </div>
       `;
-      $('#mistakeCoachBtn')?.addEventListener('click', () => askAiFromContext(coachPrompt));
 
-      // Filtrelenmiş Liste
-      const q = ($('#mistakeSearchInput')?.value || '').trim().toLocaleLowerCase('tr-TR');
-      const filteredList = items.filter(x => {
-        if (mistakeFilter === 'open' && x.resolved) return false;
-        if (mistakeFilter === 'resolved' && !x.resolved) return false;
-        if (q && !(x.topic + ' ' + x.reasonText + ' ' + x.subjectLabel).toLocaleLowerCase('tr-TR').includes(q)) return false;
-        return true;
-      });
-
-      const listBox = $('#mistakeListContainer');
-      if (!filteredList.length) {
-        listBox.innerHTML = '<div class="st-empty-state"><p class="st-empty-title">Kayıt bulunamadı</p><p class="st-empty-sub">Deneme eklerken konu seçebilir veya sağdaki "Hızlı hata ekle" alanını kullanabilirsin.</p></div>';
-      } else {
-        listBox.innerHTML = filteredList.map(m => {
-          let badgeCls = 'is-indigo', badgeTxt = 'Düşük';
-          if (m.resolved) { badgeCls = 'is-success'; badgeTxt = 'Çözüldü'; }
-          else if (m.source === 'custom') { badgeCls = 'is-indigo'; badgeTxt = 'Not'; }
-          else if (m.count >= 5) { badgeCls = 'is-danger'; badgeTxt = 'Kritik'; }
-          else if (m.count >= 3) { badgeCls = 'is-warning'; badgeTxt = 'Orta'; }
-
-          return `
-            <div class="st-list-row ${m.resolved ? 'is-resolved' : ''}">
-              <div class="st-list-col" style="flex:1 1 240px">
-                <div class="st-row-title-wrap">
-                  <span class="st-badge ${badgeCls}">${badgeTxt}</span>
-                  <p class="st-row-title">${esc(m.topic)}</p>
-                </div>
-                <p class="st-row-meta">${esc(m.reasonText)}</p>
-              </div>
-              <div class="st-list-right">
-                <button type="button" class="st-btn st-btn-secondary st-btn-sm" data-m-toggle="${esc(m.key)}" style="${m.resolved ? 'color:var(--success)' : ''}">${m.resolved ? 'Tekrar aç' : 'Tekrar edildi'}</button>
-                <button type="button" class="st-btn st-btn-primary st-btn-sm" data-m-ai="${esc(m.key)}">AI Stüdyo'ya sor</button>
-                ${m.source === 'custom' ? `<button type="button" class="st-btn st-btn-danger-ghost st-btn-sm" data-m-del="${esc(m.key)}" title="Notu sil">Sil</button>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('');
-
-        listBox.querySelectorAll('[data-m-toggle]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const key = btn.dataset.mToggle;
-            if (mistakesMeta.resolved[key]) delete mistakesMeta.resolved[key];
-            else mistakesMeta.resolved[key] = true;
-            persistMistakesMeta();
-          });
-        });
-        listBox.querySelectorAll('[data-m-ai]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const m = items.find(x => x.key === btn.dataset.mAi);
-            if (!m) return;
-            askAiFromContext(`Hata Defterimdeki "${m.topic}" (${m.reasonText}) konusunu nasıl hızlıca kapatırım? Özet anlatım ve çalışma planı ver.`);
-          });
-        });
-        listBox.querySelectorAll('[data-m-del]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const key = btn.dataset.mDel;
-            mistakesMeta.custom = mistakesMeta.custom.filter(c => c.id !== key);
-            delete mistakesMeta.resolved[key];
-            persistMistakesMeta();
-            notify('Hata notu silindi.');
-          });
-        });
-      }
+      dirty.mistakes = false;
+      renderMistakeList();
 
       // Ders bazlı dağılım barları
       const distBox = $('#mistakeDistBars');
@@ -1552,12 +1619,54 @@
       }
     }
 
+    function renderMistakeList() {
+      const items = lastMistakesItems;
+      const q = ($('#mistakeSearchInput')?.value || '').trim().toLocaleLowerCase('tr-TR');
+      const filteredList = items.filter(x => {
+        if (mistakeFilter === 'open' && x.resolved) return false;
+        if (mistakeFilter === 'resolved' && !x.resolved) return false;
+        if (q && !(x.topic + ' ' + x.reasonText + ' ' + x.subjectLabel).toLocaleLowerCase('tr-TR').includes(q)) return false;
+        return true;
+      });
+
+      const listBox = $('#mistakeListContainer');
+      if (!filteredList.length) {
+        listBox.innerHTML = '<div class="st-empty-state"><p class="st-empty-title">Kayıt bulunamadı</p><p class="st-empty-sub">Deneme eklerken konu seçebilir veya sağdaki "Hızlı hata ekle" alanını kullanabilirsin.</p></div>';
+        return;
+      }
+
+      listBox.innerHTML = filteredList.map(m => {
+        let badgeCls = 'is-indigo', badgeTxt = 'Düşük';
+        if (m.resolved) { badgeCls = 'is-success'; badgeTxt = 'Çözüldü'; }
+        else if (m.source === 'custom') { badgeCls = 'is-indigo'; badgeTxt = 'Not'; }
+        else if (m.count >= 5) { badgeCls = 'is-danger'; badgeTxt = 'Kritik'; }
+        else if (m.count >= 3) { badgeCls = 'is-warning'; badgeTxt = 'Orta'; }
+
+        return `
+          <div class="st-list-row ${m.resolved ? 'is-resolved' : ''}">
+            <div class="st-list-col" style="flex:1 1 240px">
+              <div class="st-row-title-wrap">
+                <span class="st-badge ${badgeCls}">${badgeTxt}</span>
+                <p class="st-row-title">${esc(m.topic)}</p>
+              </div>
+              <p class="st-row-meta">${esc(m.reasonText)}</p>
+            </div>
+            <div class="st-list-right">
+              <button type="button" class="st-btn st-btn-secondary st-btn-sm" data-m-toggle="${esc(m.key)}" style="${m.resolved ? 'color:var(--success)' : ''}">${m.resolved ? 'Tekrar aç' : 'Tekrar edildi'}</button>
+              <button type="button" class="st-btn st-btn-primary st-btn-sm" data-m-ai="${esc(m.key)}">AI Stüdyo'ya sor</button>
+              ${m.source === 'custom' ? `<button type="button" class="st-btn st-btn-danger-ghost st-btn-sm" data-m-del="${esc(m.key)}" title="Notu sil">Sil</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     // --- EKRAN 4: AI STÜDYO (SOHBET + GÖRSEL + RAPOR + PUAN) ---
     function formatMd(text) {
       return esc(text)
         .replace(/`([^`]+)`/g, '<code>$1</code>')
         .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/(^|[^\w*])\*([^*\n]+?)\*(?=[^\w*]|$)/g, '$1<em>$2</em>')
         .replace(/\n/g, '<br>');
     }
 
@@ -1583,7 +1692,7 @@
       if (chatInput) {
         chatInput.placeholder = imgMode ? 'Oluşturmak istediğin görseli tarif et…' : 'Bir şey sor…';
       }
-      localStorage.setItem(MODEL_STORE, id);
+      safeSetStorage(MODEL_STORE, id);
     }
 
     function renderModelSelect(models, live) {
@@ -1607,18 +1716,20 @@
       modelSelect.innerHTML = opts;
       if (models.some(m => m.id === prev)) modelSelect.value = prev;
       else if (chatModels.length) modelSelect.value = chatModels[0].id;
+      syncCustomSelect(modelSelect);
       updatePromptModeUI();
     }
 
-    async function syncActiveModels(silent = true) {
+    async function syncActiveModels(silent = true, force = false) {
       const btn = $('#refreshModelsBtn');
       const ai = window.desktopAI;
       if (!ai?.listModels) return;
       if (btn) { btn.disabled = true; btn.classList.add('is-spinning'); }
       try {
-        const res = await ai.listModels();
+        const res = await ai.listModels(force);
         if (res && Array.isArray(res.models)) {
           renderModelSelect(res.models, !!res.live);
+          modelsSyncedOnce = true;
           if (!silent) notify(res.live ? `${res.models.length} model güncellendi.` : 'Varsayılan modeller yüklendi.');
         }
       } catch {
@@ -1628,7 +1739,7 @@
       }
     }
 
-    async function refreshAiStatus() {
+    async function refreshAiStatus(forceSync = false) {
       const statusEl = $('#aiStatus');
       const dot = $('#aiKeyDot');
       if (!window.desktopAI) {
@@ -1639,7 +1750,9 @@
         const st = await window.desktopAI.status();
         if (statusEl) statusEl.textContent = st.configured ? 'Gemini bağlı' : 'API anahtarı gerekli';
         if (dot) dot.classList.toggle('is-connected', !!st.configured);
-        if (st.configured) syncActiveModels(true);
+        if (st.configured && (!modelsSyncedOnce || forceSync)) {
+          syncActiveModels(true, forceSync);
+        }
       } catch {
         if (statusEl) statusEl.textContent = 'Bağlantı okunamadı';
       }
@@ -1649,6 +1762,10 @@
       $('#aiSubChat')?.classList.toggle('is-empty', isEmpty);
       const greet = $('#gemWelcome');
       if (greet) greet.hidden = !isEmpty;
+      if (isEmpty && currentView === 'ai') {
+        window.scrollTo(0, 0);
+        syncHeaderScroll();
+      }
     }
 
     function appendUserRow(text) {
@@ -1685,7 +1802,14 @@
       const img = document.createElement('img');
       img.src = res.dataUrl;
       img.alt = promptText;
-      img.onclick = () => openLightbox(res.dataUrl);
+      const galleryEntry = {
+        dataUrl: res.dataUrl,
+        prompt: String(promptText || '').trim(),
+        model: res.model || 'Görsel',
+        createdAt: new Date().toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+      };
+      const galleryIndex = chatGallery.push(galleryEntry) - 1;
+      img.onclick = () => openLightbox(galleryIndex);
 
       const bar = document.createElement('div');
       bar.className = 'st-img-bar';
@@ -1769,7 +1893,7 @@
           chatHistory.push({ role: 'user', content: text });
           chatHistory.push({ role: 'assistant', content: reply });
           if (chatHistory.length > 40) chatHistory = chatHistory.slice(-40);
-          localStorage.setItem(CHAT_STORE, JSON.stringify(chatHistory.slice(-30)));
+          safeSetStorage(CHAT_STORE, JSON.stringify(chatHistory.slice(-30)));
         }
       } catch (err) {
         $('#stLoadingRow')?.remove();
@@ -1854,6 +1978,7 @@
     function renderForecast() {
       const cardsEl = $('#forecastCards');
       if (!cardsEl) return;
+      dirty.forecast = false;
       const field = $('#forecastField')?.value || 'say';
       const sorted = [...data].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
       const tyt = sorted.filter(e => e.examType !== 'ayt').slice(-5);
@@ -1863,6 +1988,8 @@
         $('#gap').textContent = 'Deneme bekleniyor';
         $('#progress').style.width = '0%';
         $('#forecastNote').textContent = 'Bu yaklaşık tahmin gerçek sınav sonucunu garanti etmez.';
+        const nb = $('#forecastNeededBox');
+        if (nb) nb.hidden = true;
         return;
       }
       const avgOf = (list, ids) => Object.fromEntries(ids.map(id => [id, list.length ? list.reduce((s, e) => s + Number(e[id]?.net || 0), 0) / list.length : 0]));
@@ -1890,6 +2017,267 @@
       $('#gap').textContent = center <= target ? 'Hedef bandındasın' : `${(center - target).toLocaleString('tr-TR')} sıra fark`;
       $('#progress').style.width = `${Math.max(4, Math.min(100, (target / center) * 100))}%`;
       $('#forecastNote').textContent = `Merkez tahmin: ~${center.toLocaleString('tr-TR')} sıra (Diploma: ${grade}). ${ayt.length ? 'TYT ve alan AYT denemelerine dayanır.' : 'Seçili alanda AYT denemesi yok.'}`;
+
+      // Kaç net daha lazım? (ters hesaplama)
+      const neededBox = $('#forecastNeededBox');
+      if (neededBox) {
+        const clampedTarget = Math.max(1, Math.min(pop - 1, target));
+        const neededEst = 300 + (68 * Math.log((pop / clampedTarget) - 1)) / 1.702;
+        const ptsGap = +(neededEst - est).toFixed(2);
+        neededBox.hidden = false;
+        if (ptsGap <= 0) {
+          neededBox.innerHTML = `
+            <div class="st-needed-head">
+              <span class="st-needed-title">Hedef için gereken</span>
+              <span class="st-badge is-success">Hedef üstündesin</span>
+            </div>
+            <p style="margin:0;font-size:12px;color:var(--text-muted)">Yaklaşık <strong class="font-mono" style="color:var(--success)">+${nfmt(Math.abs(ptsGap))} puan</strong> payın var.</p>
+          `;
+        } else {
+          const scenarios = [];
+          const pick = (label, coeff, maxQ) => {
+            const needNet = +(ptsGap / coeff).toFixed(1);
+            if (needNet <= maxQ * 1.5) scenarios.push({ label, needNet });
+          };
+          if (field === 'say') {
+            pick('Sadece AYT Matematik', 3, 40);
+            pick('Sadece Fizik', 40 / 14, 14);
+            pick('Sadece Kimya / Biyoloji', 40 / 13, 13);
+            pick('Sadece TYT Mat / Türkçe', 1.32, 40);
+          } else if (field === 'ea') {
+            pick('Sadece AYT Matematik', 3, 40);
+            pick('Sadece Edebiyat', 3, 24);
+            pick('Sadece Tarih-1', 2.8, 10);
+            pick('Sadece TYT Mat / Türkçe', 1.32, 40);
+          } else if (field === 'soz') {
+            pick('Sadece Edebiyat', 3, 24);
+            pick('Sadece Tarih-1', 2.8, 10);
+            pick('Sadece Coğrafya-1', 20 / 6, 6);
+            pick('Sadece TYT Sosyal / Fen', 1.36, 20);
+          } else {
+            pick('Sadece YDT', 3, 80);
+            pick('Sadece TYT Mat / Türkçe', 1.32, 40);
+          }
+          const balancedTyt = +(ptsGap * 0.35 / 1.34).toFixed(1);
+          const balancedAyt = +(ptsGap * 0.65 / 3.0).toFixed(1);
+          const rowsHtml = [
+            `<div class="st-needed-row"><span>Dengeli dağılım</span><strong>+${nfmt(balancedTyt)} TYT · +${nfmt(balancedAyt)} AYT</strong></div>`,
+            ...scenarios.slice(0, 3).map(s => `<div class="st-needed-row"><span>${esc(s.label)}</span><strong>+${nfmt(s.needNet)} net</strong></div>`)
+          ].join('');
+          neededBox.innerHTML = `
+            <div class="st-needed-head">
+              <span class="st-needed-title">Kaç net daha lazım?</span>
+              <span class="st-badge is-indigo font-mono">+${nfmt(ptsGap)} puan</span>
+            </div>
+            <div class="st-needed-list">${rowsHtml}</div>
+          `;
+        }
+      }
+    }
+
+    // --- Özel Açılır Menü (Custom Select Portal) ---
+    const SVG_CHEVRON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+    const SVG_CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+    let csPortal = null;
+    let csActiveSelect = null;
+    let csActiveTrigger = null;
+    let csHighlightIdx = -1;
+    const csRegistry = new Map();
+
+    function ensureCsPortal() {
+      if (csPortal) return csPortal;
+      csPortal = document.createElement('div');
+      csPortal.className = 'st-cselect-portal';
+      csPortal.setAttribute('role', 'listbox');
+      csPortal.hidden = true;
+      document.body.appendChild(csPortal);
+
+      document.addEventListener('pointerdown', e => {
+        if (!csActiveSelect) return;
+        if (csPortal.contains(e.target) || csActiveTrigger?.contains(e.target)) return;
+        closeCustomSelect();
+      });
+      document.addEventListener('keydown', e => {
+        if (!csActiveSelect || csPortal.hidden) return;
+        const opts = [...csPortal.querySelectorAll('.st-cselect-option')];
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          const tr = csActiveTrigger;
+          closeCustomSelect();
+          tr?.focus();
+          return;
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (!opts.length) return;
+          csHighlightIdx = (csHighlightIdx + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length;
+          opts.forEach((o, i) => o.classList.toggle('is-highlighted', i === csHighlightIdx));
+          opts[csHighlightIdx]?.scrollIntoView({ block: 'nearest' });
+          return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') {
+          if (csHighlightIdx >= 0 && opts[csHighlightIdx]) {
+            e.preventDefault();
+            opts[csHighlightIdx].click();
+          }
+        }
+      }, true);
+      window.addEventListener('resize', closeCustomSelect);
+      window.addEventListener('scroll', e => {
+        if (csActiveSelect && !csPortal.contains(e.target)) closeCustomSelect();
+      }, { capture: true, passive: true });
+      return csPortal;
+    }
+
+    function closeCustomSelect() {
+      if (csPortal) csPortal.hidden = true;
+      if (csActiveTrigger) {
+        csActiveTrigger.classList.remove('is-open');
+        csActiveTrigger.setAttribute('aria-expanded', 'false');
+      }
+      csActiveSelect = null;
+      csActiveTrigger = null;
+      csHighlightIdx = -1;
+    }
+
+    function positionCsPortal(trigger, isModel) {
+      const rect = trigger.getBoundingClientRect();
+      const portal = csPortal;
+      portal.style.minWidth = isModel ? '240px' : `${Math.max(rect.width, 160)}px`;
+      portal.style.visibility = 'hidden';
+      portal.hidden = false;
+      const pRect = portal.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom - 12;
+      const spaceAbove = rect.top - 12;
+      let top = (spaceBelow >= pRect.height || spaceBelow >= spaceAbove)
+        ? rect.bottom + 6
+        : rect.top - pRect.height - 6;
+      top = Math.max(12, Math.min(window.innerHeight - pRect.height - 12, top));
+      let left = isModel ? rect.right - pRect.width : rect.left;
+      left = Math.max(12, Math.min(window.innerWidth - pRect.width - 12, left));
+      portal.style.top = `${Math.round(top)}px`;
+      portal.style.left = `${Math.round(left)}px`;
+      portal.style.visibility = '';
+    }
+
+    function openCustomSelect(select, trigger) {
+      ensureCsPortal();
+      if (csActiveSelect === select) {
+        closeCustomSelect();
+        return;
+      }
+      closeCustomSelect();
+      csActiveSelect = select;
+      csActiveTrigger = trigger;
+      const isModel = select.classList.contains('st-model-select');
+
+      const frag = document.createDocumentFragment();
+      let idx = 0;
+      csHighlightIdx = -1;
+      const appendOpt = (opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.role = 'option';
+        const isSel = opt.value === select.value && !opt.disabled;
+        btn.className = `st-cselect-option${isSel ? ' is-selected' : ''}`;
+        btn.disabled = !!opt.disabled;
+        btn.setAttribute('aria-selected', String(isSel));
+        btn.innerHTML = `<span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(opt.textContent)}</span>${isSel ? `<span class="st-cselect-option-check">${SVG_CHECK}</span>` : ''}`;
+        const curIdx = idx++;
+        if (isSel) csHighlightIdx = curIdx;
+        btn.addEventListener('click', () => {
+          select.value = opt.value;
+          syncCustomSelect(select);
+          closeCustomSelect();
+          trigger.focus();
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          select.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        frag.appendChild(btn);
+      };
+
+      [...select.children].forEach(child => {
+        if (child.tagName === 'OPTGROUP') {
+          const lbl = document.createElement('div');
+          lbl.className = 'st-cselect-group-label';
+          lbl.textContent = child.label || '';
+          frag.appendChild(lbl);
+          [...child.children].forEach(opt => { if (opt.tagName === 'OPTION') appendOpt(opt); });
+        } else if (child.tagName === 'OPTION') {
+          appendOpt(child);
+        }
+      });
+
+      csPortal.innerHTML = '';
+      csPortal.appendChild(frag);
+      trigger.classList.add('is-open');
+      trigger.setAttribute('aria-expanded', 'true');
+      positionCsPortal(trigger, isModel);
+      csPortal.querySelector('.is-selected')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function syncCustomSelect(select) {
+      if (!select) return;
+      const entry = csRegistry.get(select);
+      if (!entry) return;
+      const opt = select.selectedOptions?.[0] || select.options?.[0];
+      entry.label.textContent = opt ? opt.textContent : 'Seçin';
+    }
+
+    function enhanceSelect(select) {
+      if (!select || select.tagName !== 'SELECT' || csRegistry.has(select)) return;
+      const isModel = select.classList.contains('st-model-select');
+      const wrap = document.createElement('div');
+      wrap.className = `st-cselect-wrap${isModel ? ' is-model' : ''}`;
+      select.parentNode.insertBefore(wrap, select);
+      wrap.appendChild(select);
+      select.classList.add('st-select-native');
+      select.tabIndex = -1;
+
+      if (isModel) {
+        const oldChev = wrap.parentElement?.querySelector('.st-model-chevron');
+        if (oldChev) oldChev.remove();
+      }
+
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'st-cselect-trigger';
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      if (select.title) trigger.title = select.title;
+
+      const label = document.createElement('span');
+      label.className = 'st-cselect-label';
+      const chev = document.createElement('span');
+      chev.className = 'st-cselect-chevron';
+      chev.innerHTML = SVG_CHEVRON;
+      trigger.append(label, chev);
+      wrap.appendChild(trigger);
+
+      csRegistry.set(select, { wrap, trigger, label });
+      syncCustomSelect(select);
+
+      trigger.addEventListener('click', () => openCustomSelect(select, trigger));
+      select.addEventListener('change', () => syncCustomSelect(select));
+
+      // Seçenekler veya value dinamik değişirse etiketi güncel tut
+      const mo = new MutationObserver(() => syncCustomSelect(select));
+      mo.observe(select, { childList: true, subtree: true, characterData: true });
+    }
+
+    function initCustomSelects() {
+      $$('select').forEach(enhanceSelect);
+      const bodyMo = new MutationObserver(muts => {
+        for (const m of muts) {
+          m.addedNodes.forEach(node => {
+            if (node.nodeType !== 1) return;
+            if (node.tagName === 'SELECT') enhanceSelect(node);
+            else if (node.querySelectorAll) node.querySelectorAll('select').forEach(enhanceSelect);
+          });
+        }
+      });
+      bodyMo.observe(document.body, { childList: true, subtree: true });
     }
 
     // --- Modal Yardımcıları ---
@@ -1920,14 +2308,6 @@
           </div>
         </div>
       `).join('');
-      $$('.scoreInput').forEach(inp => inp.addEventListener('input', () => {
-        list.forEach(([id]) => {
-          const c = Number($(`[data-s="${id}"][data-k="correct"]`)?.value || 0);
-          const w = Number($(`[data-s="${id}"][data-k="wrong"]`)?.value || 0);
-          const netEl = $(`#net_${id}`);
-          if (netEl) netEl.textContent = `${nfmt(calcNet(c, w))} net`;
-        });
-      }));
     }
 
     function addMistakeEditorRow(m = {}) {
@@ -2013,8 +2393,10 @@
       $('#date').value = item?.date || today();
       $('#examType').value = item?.examType || 'tyt';
       $('#examField').value = item?.field || 'say';
+      syncCustomSelect($('#examType'));
+      syncCustomSelect($('#examField'));
       $('#fieldWrap').hidden = $('#examType').value !== 'ayt';
-      $('#duration').value = item?.duration || ($('#examType').value === 'ayt' ? '180' : '165');
+      $('#duration').value = item?.duration ?? ($('#examType').value === 'ayt' ? '180' : '165');
       $('#modalTitle').textContent = item ? 'Denemeyi düzenle' : 'Deneme ekle';
       $('#modalKicker').textContent = item ? 'Kayıt düzenle' : 'Yeni kayıt';
       $('#quickExamInput').value = '';
@@ -2035,6 +2417,7 @@
         `<option value="${esc(id)}" data-count="${count}">${esc(label)} (${count} Soru)</option>`
       ).join('');
       if (opts.some(x => x[0] === selected)) $('#branchSubject').value = selected;
+      syncCustomSelect($('#branchSubject'));
       const activeOpt = $('#branchSubject').selectedOptions[0];
       if (!branchEditingId && activeOpt?.dataset.count) {
         $('#branchQuestions').value = activeOpt.dataset.count;
@@ -2045,6 +2428,7 @@
       branchEditingId = item?.id || '';
       $('#branchForm').reset();
       $('#branchExamType').value = item?.examType || 'tyt';
+      syncCustomSelect($('#branchExamType'));
       renderBranchSubjectOptions(item?.subject || '');
       $('#branchDate').value = item?.date || today();
       $('#branchName').value = item?.name || '';
@@ -2061,15 +2445,170 @@
       setTimeout(() => $('#branchName').focus(), 40);
     }
 
-    // Lightbox
-    function openLightbox(url) {
-      lightboxUrl = url;
-      $('#imgLightboxImg').src = url;
+    // Lightbox (Tam donanımlı, sade yüzer cam arayüz)
+    function applyLbTransform() {
+      const wrap = $('#lbImgWrap');
+      const img = $('#imgLightboxImg');
+      if (!wrap || !img) return;
+      wrap.style.transform = `translate3d(${lbState.panX}px, ${lbState.panY}px, 0) scale(${lbState.zoom}) rotate(${lbState.rotate}deg) scaleX(${lbState.flipH}) scaleY(${lbState.flipV})`;
+      img.style.filter = `brightness(${lbState.brightness}%) contrast(${lbState.contrast}%)${lbState.grayscale ? ' grayscale(100%)' : ''}`;
+      const pill = $('#lbZoomPill');
+      if (pill) {
+        pill.textContent = `${Math.round(lbState.zoom * 100)}%`;
+        pill.classList.toggle('is-visible', lbState.zoom !== 1);
+      }
+      $('#lbFlipH')?.classList.toggle('is-active', lbState.flipH === -1);
+      $('#lbFlipV')?.classList.toggle('is-active', lbState.flipV === -1);
+      $('#lbGrayscale')?.classList.toggle('is-active', lbState.grayscale);
+      const bv = $('#lbBrightVal'); if (bv) bv.textContent = `%${lbState.brightness}`;
+      const cv = $('#lbContrastVal'); if (cv) cv.textContent = `%${lbState.contrast}`;
+    }
+
+    function resetLbTransforms(resetFilters = false) {
+      lbState.zoom = 1;
+      lbState.panX = 0;
+      lbState.panY = 0;
+      lbState.rotate = 0;
+      lbState.flipH = 1;
+      lbState.flipV = 1;
+      if (resetFilters) {
+        lbState.brightness = 100;
+        lbState.contrast = 100;
+        lbState.grayscale = false;
+        const bEl = $('#lbBright'); if (bEl) bEl.value = '100';
+        const cEl = $('#lbContrast'); if (cEl) cEl.value = '100';
+        if (lbState.srcUrl) {
+          lightboxUrl = lbState.srcUrl;
+          $('#imgLightboxImg').src = lbState.srcUrl;
+        }
+      }
+      exitLbCrop();
+      applyLbTransform();
+    }
+
+    function exitLbCrop() {
+      lbState.cropping = false;
+      lbState.cropStart = null;
+      lbState.cropRect = null;
+      const ov = $('#lbCropOverlay'); if (ov) ov.hidden = true;
+      const rc = $('#lbCropRect'); if (rc) rc.hidden = true;
+      const ac = $('#lbCropActions'); if (ac) ac.hidden = true;
+      $('#lbImgWrap')?.classList.remove('is-crop');
+    }
+
+    function updateLbInfo() {
+      const entry = chatGallery[lbState.index];
+      const img = $('#imgLightboxImg');
+      const mEl = $('#lbInfoModel'); if (mEl) mEl.textContent = entry?.model || 'Görsel';
+      const rEl = $('#lbInfoRes'); if (rEl) rEl.textContent = img?.naturalWidth ? `${img.naturalWidth} × ${img.naturalHeight} px` : '—';
+      const tEl = $('#lbInfoTime'); if (tEl) tEl.textContent = entry?.createdAt || '—';
+      const fEl = $('#lbInfoFmt'); if (fEl) fEl.textContent = lbState.format.toUpperCase();
+    }
+
+    function renderLbAt(index) {
+      const entry = chatGallery[index];
+      if (!entry) return;
+      lbState.index = index;
+      lbState.srcUrl = entry.dataUrl;
+      lightboxUrl = entry.dataUrl;
+      const img = $('#imgLightboxImg');
+      img.onload = updateLbInfo;
+      img.src = entry.dataUrl;
+      const pEl = $('#lbPromptText');
+      if (pEl) {
+        pEl.textContent = entry.prompt || '—';
+        pEl.title = entry.prompt || '';
+      }
+      const multi = chatGallery.length > 1;
+      const prev = $('#lbPrevBtn'), next = $('#lbNextBtn'), ctr = $('#lbCounter');
+      if (prev) { prev.hidden = !multi; prev.disabled = index <= 0; }
+      if (next) { next.hidden = !multi; next.disabled = index >= chatGallery.length - 1; }
+      if (ctr) { ctr.hidden = !multi; ctr.textContent = `${index + 1} / ${chatGallery.length}`; }
+      resetLbTransforms(true);
+      updateLbInfo();
+    }
+
+    function openLightbox(indexOrUrl) {
+      if (typeof indexOrUrl === 'number') {
+        renderLbAt(indexOrUrl);
+      } else {
+        const idx = chatGallery.findIndex(g => g.dataUrl === indexOrUrl);
+        if (idx >= 0) renderLbAt(idx);
+        else {
+          const newIdx = chatGallery.push({ dataUrl: indexOrUrl, prompt: '', model: 'Görsel', createdAt: '—' }) - 1;
+          renderLbAt(newIdx);
+        }
+      }
+      $('#lbEditPopover').hidden = true;
+      $('#lbInfoPopover').hidden = true;
+      $('#lbEditToggle')?.classList.remove('is-active');
+      $('#lbInfoBtn')?.classList.remove('is-active');
       openBackdrop($('#imgLightbox'));
     }
 
+    function closeLightbox() {
+      exitLbCrop();
+      if (document.fullscreenElement === $('#lbShell')) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      $('#lbEditPopover').hidden = true;
+      $('#lbInfoPopover').hidden = true;
+      closeBackdrop($('#imgLightbox'));
+    }
+
+    async function exportLbCanvasDataUrl(format) {
+      const img = $('#imgLightboxImg');
+      const src = lightboxUrl || lbState.srcUrl;
+      if (!src) return null;
+      const loader = new Image();
+      await new Promise((resolve, reject) => {
+        loader.onload = resolve;
+        loader.onerror = reject;
+        loader.src = src;
+      });
+      const w = loader.naturalWidth || img.naturalWidth || 1024;
+      const h = loader.naturalHeight || img.naturalHeight || 1024;
+      const rad = ((lbState.rotate % 360) + 360) % 360;
+      const swap = rad === 90 || rad === 270;
+      const canvas = document.createElement('canvas');
+      canvas.width = swap ? h : w;
+      canvas.height = swap ? w : h;
+      const ctx = canvas.getContext('2d');
+      ctx.filter = `brightness(${lbState.brightness}%) contrast(${lbState.contrast}%)${lbState.grayscale ? ' grayscale(100%)' : ''}`;
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((rad * Math.PI) / 180);
+      ctx.scale(lbState.flipH, lbState.flipV);
+      ctx.drawImage(loader, -w / 2, -h / 2, w, h);
+      const mime = format === 'jpeg' ? 'image/jpeg' : (format === 'webp' ? 'image/webp' : 'image/png');
+      return canvas.toDataURL(mime, format === 'jpeg' ? 0.92 : 0.95);
+    }
+
     // --- Olay Dinleyicileri ---
+    let headerIsScrolled = false;
+    function syncHeaderScroll() {
+      const header = document.querySelector('.st-header');
+      if (!header) return;
+      const y = window.scrollY;
+      if (!headerIsScrolled && y > 28) headerIsScrolled = true;
+      else if (headerIsScrolled && y < 10) headerIsScrolled = false;
+      header.classList.toggle('is-scrolled', headerIsScrolled);
+    }
+
     function wireEvents() {
+      // Üst bar -> Kaydırınca 3'lü cam dock animasyonu (histerezisli)
+      let scrollTicking = false;
+      window.addEventListener('scroll', () => {
+        if (!scrollTicking) {
+          scrollTicking = true;
+          requestAnimationFrame(() => {
+            syncHeaderScroll();
+            scrollTicking = false;
+          });
+        }
+      }, { passive: true });
+      window.addEventListener('resize', syncHeaderScroll, { passive: true });
+      syncHeaderScroll();
+
       // Dock sekmeleri
       $$('.st-dock-item').forEach(btn => btn.addEventListener('click', () => showView(btn.dataset.view)));
 
@@ -2084,10 +2623,105 @@
         renderCharts();
       }));
 
-      // Arama
-      $('#search')?.addEventListener('input', renderExamList);
-      $('#branchSearchInput')?.addEventListener('input', renderBranches);
-      $('#mistakeSearchInput')?.addEventListener('input', renderMistakes);
+      // Arama (debounced, yalnızca liste bölümü yeniden çizilir)
+      $('#search')?.addEventListener('input', debounce(renderExamList, 100));
+      $('#branchSearchInput')?.addEventListener('input', debounce(() => renderBranchList(), 100));
+      $('#mistakeSearchInput')?.addEventListener('input', debounce(renderMistakeList, 100));
+
+      // Event Delegation: Koç butonları & listeler & ders net alanları
+      $('#summary')?.addEventListener('click', e => {
+        if (e.target.closest('#genCoachBtn')) askAiFromContext(coachPrompts.general);
+      });
+      $('#branchSummary')?.addEventListener('click', e => {
+        if (e.target.closest('#branchCoachBtn')) askAiFromContext(coachPrompts.branch);
+      });
+      $('#mistakeSummary')?.addEventListener('click', e => {
+        if (e.target.closest('#mistakeCoachBtn')) askAiFromContext(coachPrompts.mistake);
+      });
+
+      $('#examList')?.addEventListener('click', e => {
+        const aiBtn = e.target.closest('[data-exam-ai]');
+        if (aiBtn) {
+          const item = data.find(x => x.id === aiBtn.dataset.examAi);
+          if (!item) return;
+          const details = subjectsFor(item).map(([id, label]) => `${label}: ${nfmt(item[id]?.net)} net`).join(', ');
+          askAiFromContext(`"${item.name}" (${examLabel(item)}, ${dateText(item.date)}) denememi incele. Toplam ${nfmt(item.total)} net. Ders dağılımı: ${details}. Nerelerden en hızlı net artırabilirim?`);
+          return;
+        }
+        const editBtn = e.target.closest('[data-exam-edit]');
+        if (editBtn) {
+          const item = data.find(x => x.id === editBtn.dataset.examEdit);
+          if (item) openExamModal(item);
+          return;
+        }
+        const delBtn = e.target.closest('[data-exam-del]');
+        if (delBtn) {
+          if (!confirm('Bu denemeyi silmek istediğine emin misin?')) return;
+          data = data.filter(x => x.id !== delBtn.dataset.examDel);
+          persistExams();
+          notify('Deneme silindi.');
+        }
+      });
+
+      $('#branchList')?.addEventListener('click', e => {
+        const aiBtn = e.target.closest('[data-br-ai]');
+        if (aiBtn) {
+          const item = branches.find(b => b.id === aiBtn.dataset.brAi);
+          if (!item) return;
+          askAiFromContext(`"${item.name}" (${item.examType.toUpperCase()} ${branchSubjectLabel(item)}) branş denemem: ${item.correct} doğru, ${item.wrong} yanlış, ${nfmt(item.net)} net${item.duration ? ', ' + item.duration + ' dk' : ''}. Bu performansı değerlendirip gelişim önerisi verir misin?`);
+          return;
+        }
+        const editBtn = e.target.closest('[data-br-edit]');
+        if (editBtn) {
+          const item = branches.find(b => b.id === editBtn.dataset.brEdit);
+          if (item) openBranchModal(item);
+          return;
+        }
+        const delBtn = e.target.closest('[data-br-del]');
+        if (delBtn) {
+          if (!confirm('Bu branş denemesini silmek istediğine emin misin?')) return;
+          branches = branches.filter(b => b.id !== delBtn.dataset.brDel);
+          persistBranches();
+          notify('Branş denemesi silindi.');
+        }
+      });
+
+      $('#mistakeListContainer')?.addEventListener('click', e => {
+        const toggleBtn = e.target.closest('[data-m-toggle]');
+        if (toggleBtn) {
+          const key = toggleBtn.dataset.mToggle;
+          if (mistakesMeta.resolved[key]) delete mistakesMeta.resolved[key];
+          else mistakesMeta.resolved[key] = true;
+          persistMistakesMeta();
+          return;
+        }
+        const aiBtn = e.target.closest('[data-m-ai]');
+        if (aiBtn) {
+          const m = lastMistakesItems.find(x => x.key === aiBtn.dataset.mAi);
+          if (!m) return;
+          askAiFromContext(`Hata Defterimdeki "${m.topic}" (${m.reasonText}) konusunu nasıl hızlıca kapatırım? Özet anlatım ve çalışma planı ver.`);
+          return;
+        }
+        const delBtn = e.target.closest('[data-m-del]');
+        if (delBtn) {
+          const key = delBtn.dataset.mDel;
+          mistakesMeta.custom = mistakesMeta.custom.filter(c => c.id !== key);
+          delete mistakesMeta.resolved[key];
+          persistMistakesMeta();
+          notify('Hata notu silindi.');
+        }
+      });
+
+      $('#subjectFields')?.addEventListener('input', e => {
+        const inp = e.target.closest('.scoreInput');
+        if (!inp) return;
+        const sid = inp.dataset.s;
+        if (!sid) return;
+        const c = Number($(`[data-s="${sid}"][data-k="correct"]`)?.value || 0);
+        const w = Number($(`[data-s="${sid}"][data-k="wrong"]`)?.value || 0);
+        const netEl = $(`#net_${sid}`);
+        if (netEl) netEl.textContent = `${nfmt(calcNet(c, w))} net`;
+      });
 
       // Branş filtresi
       $$('.branch-filter-btn').forEach(btn => btn.addEventListener('click', () => {
@@ -2108,7 +2742,7 @@
           b.classList.toggle('is-active', active);
           b.setAttribute('aria-selected', String(active));
         });
-        renderMistakes();
+        renderMistakeList();
       }));
 
       // Hızlı hata ekle
@@ -2231,9 +2865,11 @@
       });
       $('#examForm')?.addEventListener('submit', e => {
         e.preventDefault();
+        const name = $('#name').value.trim();
+        if (!name) { notify('Deneme adı boş olamaz.'); $('#name').focus(); return; }
         const id = $('#editId').value || makeId();
         const exam = {
-          id, name: $('#name').value.trim(), date: $('#date').value,
+          id, name, date: $('#date').value,
           duration: Number($('#duration').value) || 0,
           examType: $('#examType').value, field: $('#examField').value, mistakes: []
         };
@@ -2295,6 +2931,8 @@
       });
       $('#branchForm')?.addEventListener('submit', e => {
         e.preventDefault();
+        const name = $('#branchName').value.trim();
+        if (!name) { notify('Deneme adı boş olamaz.'); $('#branchName').focus(); return; }
         const questions = Number($('#branchQuestions').value) || 40;
         const correct = Number($('#branchCorrect').value) || 0;
         const wrong = Number($('#branchWrong').value) || 0;
@@ -2302,7 +2940,7 @@
         if (correct + wrong > questions) { notify('Doğru + yanlış soru sayısı toplamı aşamaz.'); return; }
         const item = {
           id: branchEditingId || makeId(),
-          name: $('#branchName').value.trim(),
+          name,
           examType: $('#branchExamType').value,
           subject: $('#branchSubject').value,
           date: $('#branchDate').value,
@@ -2322,7 +2960,7 @@
       $$('.ai-subtab').forEach(btn => btn.addEventListener('click', () => switchAiSubTab(btn.dataset.aiTab)));
       $('#aiChatSend')?.addEventListener('click', () => sendMessage($('#aiChatInput').value));
       $('#geminiModelSelect')?.addEventListener('change', updatePromptModeUI);
-      $('#refreshModelsBtn')?.addEventListener('click', () => syncActiveModels(false));
+      $('#refreshModelsBtn')?.addEventListener('click', () => syncActiveModels(false, true));
       $('#newChatBtn')?.addEventListener('click', () => {
         chatHistory = [];
         localStorage.removeItem(CHAT_STORE);
@@ -2344,13 +2982,14 @@
           if (modelSelect && !isImageModel(modelSelect.value)) {
             const firstImg = availableModels.find(m => m.kind === 'image')?.id || DEFAULT_IMAGE_MODEL;
             modelSelect.value = firstImg;
+            syncCustomSelect(modelSelect);
             updatePromptModeUI();
           }
           sendMessage(chip.dataset.imgQ);
         } else if (chip.dataset.q) {
           if (isImageModel(modelSelect?.value)) {
             const firstChat = availableModels.find(m => m.kind !== 'image')?.id || DEFAULT_GEMINI_MODEL;
-            if (modelSelect) { modelSelect.value = firstChat; updatePromptModeUI(); }
+            if (modelSelect) { modelSelect.value = firstChat; syncCustomSelect(modelSelect); updatePromptModeUI(); }
           }
           sendMessage(chip.dataset.q);
         }
@@ -2371,11 +3010,11 @@
         const started = Date.now();
         box.hidden = false;
         if (actions) actions.hidden = true;
-        const paintLoading = s => {
-          box.innerHTML = `<div class="ai-loading"><div class="ai-loading-top"><span class="ai-loading-spinner"></span><div><strong style="font-size:13.5px;color:var(--text)">Rapor hazırlanıyor…</strong><div style="font-size:11.5px;color:var(--text-muted)">${s} sn</div></div></div><div class="ai-skeleton" style="width:76%"></div><div class="ai-skeleton" style="width:94%"></div><div class="ai-skeleton" style="width:84%"></div></div>`;
-        };
-        paintLoading(0);
-        const timer = setInterval(() => paintLoading(Math.floor((Date.now() - started) / 1000)), 1000);
+        box.innerHTML = `<div class="ai-loading"><div class="ai-loading-top"><span class="ai-loading-spinner"></span><div><strong style="font-size:13.5px;color:var(--text)">Rapor hazırlanıyor…</strong><div id="aiLoadingSec" style="font-size:11.5px;color:var(--text-muted)">0 sn</div></div></div><div class="ai-skeleton" style="width:76%"></div><div class="ai-skeleton" style="width:94%"></div><div class="ai-skeleton" style="width:84%"></div></div>`;
+        const timer = setInterval(() => {
+          const secEl = $('#aiLoadingSec');
+          if (secEl) secEl.textContent = `${Math.floor((Date.now() - started) / 1000)} sn`;
+        }, 1000);
         btn.disabled = true;
         btn.textContent = 'Hazırlanıyor…';
         try {
@@ -2407,9 +3046,13 @@
         } catch { $('#copyAiStatus').textContent = 'Kopyalanamadı.'; }
       });
 
-      // Forecast alanları
-      ['diploma', 'targetRank', 'halfObp', 'forecastField'].forEach(id => {
-        $(`#${id}`)?.addEventListener('input', renderForecast);
+      // Forecast alanları (numeric input debounced)
+      const debouncedForecast = debounce(renderForecast, 120);
+      ['diploma', 'targetRank'].forEach(id => {
+        $(`#${id}`)?.addEventListener('input', debouncedForecast);
+        $(`#${id}`)?.addEventListener('change', renderForecast);
+      });
+      ['halfObp', 'forecastField'].forEach(id => {
         $(`#${id}`)?.addEventListener('change', renderForecast);
       });
 
@@ -2462,8 +3105,7 @@
           if (!res?.ok) throw new Error(res?.message || 'Anahtar kaydedilemedi.');
           closeKey();
           notify('API anahtarı kaydedildi.');
-          refreshAiStatus();
-          setTimeout(() => syncActiveModels(true), 400);
+          refreshAiStatus(true);
         } catch (e) {
           err.textContent = e?.message || 'Anahtar kaydedilemedi.';
           err.style.color = 'var(--danger)';
@@ -2489,20 +3131,172 @@
       });
 
       // Lightbox
-      $('#imgLightboxClose')?.addEventListener('click', () => closeBackdrop($('#imgLightbox')));
-      $('#imgLightbox')?.addEventListener('click', e => { if (e.target.id === 'imgLightbox') closeBackdrop($('#imgLightbox')); });
+      $('#imgLightboxClose')?.addEventListener('click', closeLightbox);
+      $('#imgLightbox')?.addEventListener('click', e => { if (e.target.id === 'imgLightbox') closeLightbox(); });
+      $('#lbPrevBtn')?.addEventListener('click', () => { if (lbState.index > 0) renderLbAt(lbState.index - 1); });
+      $('#lbNextBtn')?.addEventListener('click', () => { if (lbState.index < chatGallery.length - 1) renderLbAt(lbState.index + 1); });
+      $('#lbZoomIn')?.addEventListener('click', () => { lbState.zoom = Math.min(4, +(lbState.zoom + 0.25).toFixed(2)); applyLbTransform(); });
+      $('#lbZoomOut')?.addEventListener('click', () => {
+        lbState.zoom = Math.max(0.5, +(lbState.zoom - 0.25).toFixed(2));
+        if (lbState.zoom <= 1) { lbState.panX = 0; lbState.panY = 0; }
+        applyLbTransform();
+      });
+      $('#lbRotate')?.addEventListener('click', () => { lbState.rotate = (lbState.rotate + 90) % 360; applyLbTransform(); });
+      $('#lbReset')?.addEventListener('click', () => resetLbTransforms(false));
+      $('#lbEditToggle')?.addEventListener('click', () => {
+        const pop = $('#lbEditPopover');
+        const opening = pop.hidden;
+        pop.hidden = !opening;
+        $('#lbEditToggle').classList.toggle('is-active', opening);
+        if (opening) { $('#lbInfoPopover').hidden = true; $('#lbInfoBtn')?.classList.remove('is-active'); }
+      });
+      $('#lbInfoBtn')?.addEventListener('click', () => {
+        const pop = $('#lbInfoPopover');
+        const opening = pop.hidden;
+        pop.hidden = !opening;
+        $('#lbInfoBtn').classList.toggle('is-active', opening);
+        if (opening) {
+          updateLbInfo();
+          $('#lbEditPopover').hidden = true;
+          $('#lbEditToggle')?.classList.remove('is-active');
+        }
+      });
+      $('#lbFlipH')?.addEventListener('click', () => { lbState.flipH *= -1; applyLbTransform(); });
+      $('#lbFlipV')?.addEventListener('click', () => { lbState.flipV *= -1; applyLbTransform(); });
+      $('#lbGrayscale')?.addEventListener('click', () => { lbState.grayscale = !lbState.grayscale; applyLbTransform(); });
+      $('#lbBright')?.addEventListener('input', e => { lbState.brightness = Number(e.target.value); applyLbTransform(); });
+      $('#lbContrast')?.addEventListener('input', e => { lbState.contrast = Number(e.target.value); applyLbTransform(); });
+      $('#lbEditReset')?.addEventListener('click', () => resetLbTransforms(true));
+      $('#lbFullscreen')?.addEventListener('click', () => {
+        const shell = $('#lbShell');
+        if (document.fullscreenElement === shell) document.exitFullscreen?.().catch(() => {});
+        else shell?.requestFullscreen?.().catch(() => {});
+      });
+      $$('[data-lb-fmt]').forEach(btn => btn.addEventListener('click', () => {
+        lbState.format = btn.dataset.lbFmt;
+        $$('[data-lb-fmt]').forEach(b => b.classList.toggle('is-active', b === btn));
+        updateLbInfo();
+      }));
+      $('#lbCopyImg')?.addEventListener('click', async () => {
+        try {
+          const dataUrl = await exportLbCanvasDataUrl('png');
+          const res = await fetch(dataUrl);
+          const blob = await res.blob();
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          notify('Görsel panoya kopyalandı.');
+        } catch {
+          notify('Görsel kopyalanamadı.');
+        }
+      });
       $('#imgLightboxSave')?.addEventListener('click', async () => {
         if (!lightboxUrl || !window.desktopAI?.saveImage) return;
         try {
-          const r = await window.desktopAI.saveImage(lightboxUrl);
-          if (r?.ok) notify('Görsel kaydedildi.');
+          const dataUrl = await exportLbCanvasDataUrl(lbState.format);
+          const r = await window.desktopAI.saveImage(dataUrl);
+          if (r?.ok) notify(`Görsel ${lbState.format.toUpperCase()} olarak kaydedildi.`);
         } catch { notify('Görsel kaydedilemedi.'); }
+      });
+
+      // Mouse wheel zoom + sürükleyerek kaydırma (pan)
+      const lbStage = $('#lbStage');
+      let lbPanning = false, lbStartX = 0, lbStartY = 0;
+      lbStage?.addEventListener('wheel', e => {
+        if ($('#imgLightbox').classList.contains('is-hidden')) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.15 : -0.15;
+        lbState.zoom = Math.max(0.5, Math.min(4, +(lbState.zoom + delta).toFixed(2)));
+        if (lbState.zoom <= 1) { lbState.panX = 0; lbState.panY = 0; }
+        applyLbTransform();
+      }, { passive: false });
+      $('#lbImgWrap')?.addEventListener('pointerdown', e => {
+        if (lbState.cropping || lbState.zoom <= 1) return;
+        lbPanning = true;
+        lbStartX = e.clientX - lbState.panX;
+        lbStartY = e.clientY - lbState.panY;
+        $('#lbImgWrap').classList.add('is-dragging');
+        $('#lbImgWrap').setPointerCapture?.(e.pointerId);
+      });
+      window.addEventListener('pointermove', e => {
+        if (!lbPanning) return;
+        lbState.panX = e.clientX - lbStartX;
+        lbState.panY = e.clientY - lbStartY;
+        applyLbTransform();
+      });
+      window.addEventListener('pointerup', () => {
+        if (!lbPanning) return;
+        lbPanning = false;
+        $('#lbImgWrap')?.classList.remove('is-dragging');
+      });
+
+      // Etkileşimli Kırpma (Crop)
+      const cropOv = $('#lbCropOverlay');
+      const cropRectEl = $('#lbCropRect');
+      $('#lbCropStart')?.addEventListener('click', () => {
+        resetLbTransforms(false);
+        lbState.cropping = true;
+        cropOv.hidden = false;
+        cropRectEl.hidden = true;
+        $('#lbCropActions').hidden = false;
+        $('#lbImgWrap')?.classList.add('is-crop');
+        notify('Kırpmak istediğin alanı fareyle seç.');
+      });
+      $('#lbCropCancel')?.addEventListener('click', exitLbCrop);
+      cropOv?.addEventListener('pointerdown', e => {
+        if (!lbState.cropping) return;
+        const r = cropOv.getBoundingClientRect();
+        lbState.cropStart = { x: e.clientX - r.left, y: e.clientY - r.top };
+        lbState.cropRect = { x: lbState.cropStart.x, y: lbState.cropStart.y, w: 0, h: 0 };
+        cropRectEl.hidden = false;
+      });
+      cropOv?.addEventListener('pointermove', e => {
+        if (!lbState.cropping || !lbState.cropStart) return;
+        const r = cropOv.getBoundingClientRect();
+        const cx = Math.max(0, Math.min(r.width, e.clientX - r.left));
+        const cy = Math.max(0, Math.min(r.height, e.clientY - r.top));
+        const x = Math.min(lbState.cropStart.x, cx);
+        const y = Math.min(lbState.cropStart.y, cy);
+        const w = Math.abs(cx - lbState.cropStart.x);
+        const h = Math.abs(cy - lbState.cropStart.y);
+        lbState.cropRect = { x, y, w, h };
+        cropRectEl.style.left = `${x}px`;
+        cropRectEl.style.top = `${y}px`;
+        cropRectEl.style.width = `${w}px`;
+        cropRectEl.style.height = `${h}px`;
+      });
+      cropOv?.addEventListener('pointerup', () => { lbState.cropStart = null; });
+      $('#lbCropApply')?.addEventListener('click', () => {
+        const cr = lbState.cropRect;
+        if (!cr || cr.w < 12 || cr.h < 12) { notify('Önce kırpılacak alanı seç.'); return; }
+        const img = $('#imgLightboxImg');
+        const ovR = cropOv.getBoundingClientRect();
+        const imgR = img.getBoundingClientRect();
+        const ix = imgR.left - ovR.left;
+        const iy = imgR.top - ovR.top;
+        const sx = Math.max(0, cr.x - ix);
+        const sy = Math.max(0, cr.y - iy);
+        const sw = Math.min(imgR.width - sx, cr.w);
+        const sh = Math.min(imgR.height - sy, cr.h);
+        if (sw < 10 || sh < 10) { notify('Seçim görsel sınırları dışında.'); return; }
+        const scaleX = img.naturalWidth / imgR.width;
+        const scaleY = img.naturalHeight / imgR.height;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(sw * scaleX);
+        canvas.height = Math.round(sh * scaleY);
+        canvas.getContext('2d').drawImage(img, sx * scaleX, sy * scaleY, sw * scaleX, sh * scaleY, 0, 0, canvas.width, canvas.height);
+        lightboxUrl = canvas.toDataURL('image/png');
+        img.src = lightboxUrl;
+        exitLbCrop();
+        notify('Görsel kırpıldı.');
       });
 
       // Klavye kısayolları
       document.addEventListener('keydown', e => {
+        if (!$('#imgLightbox').classList.contains('is-hidden')) {
+          if (e.key === 'ArrowLeft' && lbState.index > 0) { renderLbAt(lbState.index - 1); return; }
+          if (e.key === 'ArrowRight' && lbState.index < chatGallery.length - 1) { renderLbAt(lbState.index + 1); return; }
+          if (e.key === 'Escape') { closeLightbox(); return; }
+        }
         if (e.key === 'Escape') {
-          if (!$('#imgLightbox').classList.contains('is-hidden')) { closeBackdrop($('#imgLightbox')); return; }
           if (!$('#keyModal').classList.contains('is-hidden')) { closeKey(); return; }
           if (!$('#branchModal').classList.contains('is-hidden')) { closeBackdrop($('#branchModal')); return; }
           if (!$('#modal').classList.contains('is-hidden')) { closeBackdrop($('#modal')); return; }
@@ -2594,76 +3388,111 @@
       window.addEventListener('focus', maybeRecheck);
     }
 
-    // --- Başlatma ---
-    loadAllLocal();
-    wireEvents();
-    updateCountdown();
-    setInterval(updateCountdown, 1000);
-
-    // Kayıtlı sohbeti geri yükle
-    const savedChat = readJson(CHAT_STORE, []);
-    if (Array.isArray(savedChat) && savedChat.length) {
-      chatHistory = savedChat;
-      savedChat.forEach(item => {
-        if (item.role === 'user') appendUserRow(item.content);
-        else appendAiRow(formatMd(item.content));
+    // --- Başlatma (DOMContentLoaded ile defer Chart.js uyumlu) ---
+    function boot() {
+      loadAllLocal();
+      wireEvents();
+      updateCountdown();
+      setInterval(updateCountdown, 15000);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) updateCountdown();
       });
-    }
 
-    // Kayıtlı model seçimini koru (eski/omni model seçiliyse Gemini varsayılanına düş)
-    const savedModel = localStorage.getItem(MODEL_STORE);
-    const modelSel = $('#geminiModelSelect');
-    if (savedModel && modelSel && [...modelSel.options].some(o => o.value === savedModel)) {
-      modelSel.value = savedModel;
-    } else if (modelSel) {
-      modelSel.value = DEFAULT_GEMINI_MODEL;
-    }
-    updatePromptModeUI();
-
-    renderGeneral();
-    renderBranches();
-    renderMistakes();
-    renderForecast();
-    refreshAiStatus();
-    initUpdater();
-
-    // Tauri disk verilerini yükle
-    if (window.desktopStorage?.load) {
-      window.desktopStorage.load().then(disk => {
-        if (!disk) return;
-        const diskExams = Array.isArray(disk.exams) ? disk.exams : [];
-        const diskBranches = Array.isArray(disk.branches) ? disk.branches : [];
-        const hasDiskMeta = disk.mistakesMeta && typeof disk.mistakesMeta === 'object';
-        const hasNonEmptyDiskMeta = hasDiskMeta && (
-          Object.keys(disk.mistakesMeta.resolved && typeof disk.mistakesMeta.resolved === 'object' ? disk.mistakesMeta.resolved : {}).length > 0 ||
-          (Array.isArray(disk.mistakesMeta.custom) && disk.mistakesMeta.custom.length > 0)
-        );
-        if (diskExams.length || diskBranches.length || hasNonEmptyDiskMeta) {
-          if (diskExams.length || diskBranches.length) {
-            data = diskExams.filter(x => x && typeof x === 'object').map((x, i) => ({ ...x, id: x.id || `disk-${i}-${x.date || 'date'}`, mistakes: Array.isArray(x.mistakes) ? x.mistakes : [] }));
-            branches = diskBranches.filter(x => x && typeof x === 'object').map((x, i) => ({ ...x, id: x.id || `disk-b-${i}-${x.date || 'date'}` }));
-            localStorage.setItem(STORE, JSON.stringify(data));
-            localStorage.setItem(BRANCH_STORE, JSON.stringify(branches));
-          }
-          if (hasDiskMeta) {
-            mistakesMeta = {
-              resolved: (disk.mistakesMeta.resolved && typeof disk.mistakesMeta.resolved === 'object') ? disk.mistakesMeta.resolved : {},
-              custom: Array.isArray(disk.mistakesMeta.custom) ? disk.mistakesMeta.custom : []
-            };
-            localStorage.setItem(MISTAKES_META_STORE, JSON.stringify(mistakesMeta));
-          }
-          renderGeneral();
-          renderBranches();
-          renderMistakes();
-          renderForecast();
-        } else if (data.length || branches.length || Object.keys(mistakesMeta.resolved).length || mistakesMeta.custom.length) {
-          window.desktopStorage.save(data, branches, mistakesMeta);
+      // Kayıtlı sohbeti DocumentFragment ile tek seferde geri yükle
+      const savedChat = readJson(CHAT_STORE, []);
+      if (Array.isArray(savedChat) && savedChat.length) {
+        chatHistory = savedChat;
+        const container = $('#aiChatMessages');
+        if (container) {
+          setChatEmpty(false);
+          const frag = document.createDocumentFragment();
+          savedChat.forEach(item => {
+            const row = document.createElement('div');
+            if (item.role === 'user') {
+              row.className = 'st-msg-row user';
+              row.innerHTML = `<div class="st-bubble-user">${esc(item.content)}</div>`;
+            } else {
+              row.className = 'st-msg-row';
+              row.innerHTML = `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-bubble-ai">${formatMd(item.content)}</div>`;
+            }
+            frag.appendChild(row);
+          });
+          container.appendChild(frag);
         }
-      }).catch(err => console.error('Disk verileri yüklenemedi:', err));
+      }
+
+      // Kayıtlı model seçimini koru
+      const savedModel = localStorage.getItem(MODEL_STORE);
+      const modelSel = $('#geminiModelSelect');
+      if (savedModel && modelSel && [...modelSel.options].some(o => o.value === savedModel)) {
+        modelSel.value = savedModel;
+      } else if (modelSel) {
+        modelSel.value = DEFAULT_GEMINI_MODEL;
+      }
+      syncCustomSelect(modelSel);
+      updatePromptModeUI();
+
+      // Yalnızca aktif görünümü render et (gizli görünümler dirty kalır)
+      initCustomSelects();
+      const initialView = localStorage.getItem(VIEW_STORE) || 'general';
+      showView(initialView);
+      if (initialView !== 'ai') refreshAiStatus(false);
+      initUpdater();
+
+      // Tauri disk verilerini yükle (yalnızca fark varsa yeniden render et)
+      if (window.desktopStorage?.load) {
+        window.desktopStorage.load().then(disk => {
+          if (!disk) return;
+          if (disk.exists) {
+            const diskExams = Array.isArray(disk.exams)
+              ? disk.exams.filter(x => x && typeof x === 'object').map((x, i) => ({ ...x, id: x.id || `disk-${i}-${x.date || 'date'}`, mistakes: Array.isArray(x.mistakes) ? x.mistakes : [] }))
+              : [];
+            const diskBranches = Array.isArray(disk.branches)
+              ? disk.branches.filter(x => x && typeof x === 'object').map((x, i) => ({ ...x, id: x.id || `disk-b-${i}-${x.date || 'date'}` }))
+              : [];
+            const diskMeta = (disk.mistakesMeta && typeof disk.mistakesMeta === 'object')
+              ? {
+                  resolved: (disk.mistakesMeta.resolved && typeof disk.mistakesMeta.resolved === 'object') ? disk.mistakesMeta.resolved : {},
+                  custom: Array.isArray(disk.mistakesMeta.custom) ? disk.mistakesMeta.custom : []
+                }
+              : { resolved: {}, custom: [] };
+
+            const nextExamsJson = JSON.stringify(diskExams);
+            const nextBranchesJson = JSON.stringify(diskBranches);
+            const nextMetaJson = JSON.stringify(diskMeta);
+            let changed = false;
+
+            if (nextExamsJson !== JSON.stringify(data)) {
+              data = diskExams;
+              safeSetStorage(STORE, nextExamsJson);
+              dirty.general = dirty.mistakes = dirty.forecast = dirty.charts = true;
+              changed = true;
+            }
+            if (nextBranchesJson !== JSON.stringify(branches)) {
+              branches = diskBranches;
+              safeSetStorage(BRANCH_STORE, nextBranchesJson);
+              dirty.branches = true;
+              changed = true;
+            }
+            if (nextMetaJson !== JSON.stringify(mistakesMeta)) {
+              mistakesMeta = diskMeta;
+              safeSetStorage(MISTAKES_META_STORE, nextMetaJson);
+              dirty.mistakes = true;
+              changed = true;
+            }
+            if (changed) renderActiveView();
+          } else if (data.length || branches.length || Object.keys(mistakesMeta.resolved).length || mistakesMeta.custom.length) {
+            window.desktopStorage.save(data, branches, mistakesMeta);
+          }
+        }).catch(err => console.error('Disk verileri yüklenemedi:', err));
+      }
     }
 
-    const initialView = localStorage.getItem(VIEW_STORE) || 'general';
-    showView(initialView);
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', boot, { once: true });
+    } else {
+      boot();
+    }
   })();
   </script>
 </body>

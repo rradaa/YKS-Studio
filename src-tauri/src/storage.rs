@@ -1,14 +1,28 @@
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::fs;
+use std::fs::{self, File};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
+use uuid::Uuid;
 
 const DATA_FILE_NAME: &str = "data.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioData {
+    #[serde(default)]
+    pub exams: Vec<Value>,
+    #[serde(default)]
+    pub branches: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mistakes_meta: Option<Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioDataLoad {
+    pub exists: bool,
     #[serde(default)]
     pub exams: Vec<Value>,
     #[serde(default)]
@@ -33,19 +47,75 @@ pub fn data_file_path(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join(DATA_FILE_NAME)
 }
 
-pub fn load_data(app_data_dir: &Path) -> Result<StudioData, String> {
+#[cfg(windows)]
+fn atomic_replace(tmp: &Path, target: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
+
+    let tmp_wide: Vec<u16> = tmp.as_os_str().encode_wide().chain(Some(0)).collect();
+    let target_wide: Vec<u16> = target.as_os_str().encode_wide().chain(Some(0)).collect();
+    let ok = unsafe {
+        MoveFileExW(
+            tmp_wide.as_ptr(),
+            target_wide.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if ok == 0 {
+        let err = std::io::Error::last_os_error();
+        let _ = fs::remove_file(tmp);
+        return Err(err);
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn atomic_replace(tmp: &Path, target: &Path) -> std::io::Result<()> {
+    fs::rename(tmp, target)
+}
+
+pub fn load_data_with_meta(app_data_dir: &Path) -> Result<StudioDataLoad, String> {
     let path = data_file_path(app_data_dir);
     if !path.exists() {
-        return Ok(StudioData::default());
+        return Ok(StudioDataLoad {
+            exists: false,
+            ..Default::default()
+        });
     }
 
-    let raw = fs::read_to_string(&path).map_err(|e| format!("Veri dosyası okunamadı: {e}"))?;
+    let file = File::open(&path).map_err(|e| format!("Veri dosyası okunamadı: {e}"))?;
+    let mut reader = BufReader::new(file);
+    let mut raw = String::new();
+    reader
+        .read_to_string(&mut raw)
+        .map_err(|e| format!("Veri dosyası okunamadı: {e}"))?;
     if raw.trim().is_empty() {
-        return Ok(StudioData::default());
+        return Ok(StudioDataLoad {
+            exists: true,
+            ..Default::default()
+        });
     }
 
-    serde_json::from_str::<StudioData>(&raw)
-        .map_err(|e| format!("Veri dosyası ayrıştırılamadı: {e}"))
+    let data: StudioData = serde_json::from_str(&raw)
+        .map_err(|e| format!("Veri dosyası ayrıştırılamadı: {e}"))?;
+    Ok(StudioDataLoad {
+        exists: true,
+        exams: data.exams,
+        branches: data.branches,
+        mistakes_meta: data.mistakes_meta,
+    })
+}
+
+#[cfg(test)]
+pub fn load_data(app_data_dir: &Path) -> Result<StudioData, String> {
+    let loaded = load_data_with_meta(app_data_dir)?;
+    Ok(StudioData {
+        exams: loaded.exams,
+        branches: loaded.branches,
+        mistakes_meta: loaded.mistakes_meta,
+    })
 }
 
 pub fn save_data(app_data_dir: &Path, data: &StudioData) -> Result<(), String> {
@@ -53,26 +123,37 @@ pub fn save_data(app_data_dir: &Path, data: &StudioData) -> Result<(), String> {
         .map_err(|e| format!("Uygulama veri klasörü oluşturulamadı: {e}"))?;
 
     let target = data_file_path(app_data_dir);
-    let tmp = app_data_dir.join("data.json.tmp");
+    let tmp = app_data_dir.join(format!("data.{}.tmp", Uuid::new_v4()));
 
-    let serialized = serde_json::to_string_pretty(data)
-        .map_err(|e| format!("Veri JSON formatına dönüştürülemedi: {e}"))?;
+    let write_res = (|| -> Result<(), String> {
+        let file =
+            File::create(&tmp).map_err(|e| format!("Geçici veri dosyası oluşturulamadı: {e}"))?;
+        let mut writer = BufWriter::new(file);
+        serde_json::to_writer(&mut writer, data)
+            .map_err(|e| format!("Veri JSON formatına dönüştürülemedi: {e}"))?;
+        writer
+            .flush()
+            .map_err(|e| format!("Geçici veri dosyası yazılamadı: {e}"))?;
+        let inner = writer
+            .into_inner()
+            .map_err(|e| format!("Geçici veri dosyası kapatılamadı: {e}"))?;
+        let _ = inner.sync_all();
+        Ok(())
+    })();
 
-    fs::write(&tmp, serialized.as_bytes())
-        .map_err(|e| format!("Geçici veri dosyası yazılamadı: {e}"))?;
-
-    // Windows'ta hedef dosya mevcutsa rename yerine güvenli değiştirme
-    if fs::rename(&tmp, &target).is_err() {
-        fs::copy(&tmp, &target).map_err(|e| format!("Veri dosyası güncellenemedi: {e}"))?;
+    if let Err(err) = write_res {
         let _ = fs::remove_file(&tmp);
+        return Err(err);
     }
+
+    atomic_replace(&tmp, &target).map_err(|e| format!("Veri dosyası güncellenemedi: {e}"))?;
 
     Ok(())
 }
 
 pub fn export_backup_file(path: &Path, data: &StudioData) -> Result<(), String> {
     let backup = BackupFile {
-        app: "TYT Studio".to_string(),
+        app: "YKS Studio".to_string(),
         version: 4,
         exported_at: Utc::now().to_rfc3339(),
         exams: data.exams.clone(),
@@ -80,10 +161,13 @@ pub fn export_backup_file(path: &Path, data: &StudioData) -> Result<(), String> 
         mistakes_meta: data.mistakes_meta.clone(),
     };
 
-    let serialized = serde_json::to_string_pretty(&backup)
+    let file = File::create(path).map_err(|e| format!("Yedek dosyası oluşturulamadı: {e}"))?;
+    let mut writer = BufWriter::new(file);
+    serde_json::to_writer_pretty(&mut writer, &backup)
         .map_err(|e| format!("Yedek JSON oluşturulamadı: {e}"))?;
-
-    fs::write(path, serialized).map_err(|e| format!("Yedek dosyası yazılamadı: {e}"))
+    writer
+        .flush()
+        .map_err(|e| format!("Yedek dosyası yazılamadı: {e}"))
 }
 
 fn validate_record(item: &Value) -> bool {
@@ -105,9 +189,10 @@ fn validate_record(item: &Value) -> bool {
 }
 
 pub fn import_backup_file(path: &Path) -> Result<StudioData, String> {
-    let raw = fs::read_to_string(path).map_err(|e| format!("Yedek dosyası okunamadı: {e}"))?;
-    let parsed: Value = serde_json::from_str(&raw)
-        .map_err(|_| "Bu dosya geçerli TYT Studio JSON yedeği değil.".to_string())?;
+    let file = File::open(path).map_err(|e| format!("Yedek dosyası okunamadı: {e}"))?;
+    let reader = BufReader::new(file);
+    let parsed: Value = serde_json::from_reader(reader)
+        .map_err(|_| "Bu dosya geçerli YKS Studio JSON yedeği değil.".to_string())?;
 
     let (exams, branches, mistakes_meta) = if let Some(arr) = parsed.as_array() {
         (arr.clone(), Vec::new(), None)
@@ -115,7 +200,7 @@ pub fn import_backup_file(path: &Path) -> Result<StudioData, String> {
         let exam_arr = obj
             .get("exams")
             .and_then(Value::as_array)
-            .ok_or_else(|| "Bu dosya geçerli TYT Studio JSON yedeği değil.".to_string())?
+            .ok_or_else(|| "Bu dosya geçerli YKS Studio JSON yedeği değil.".to_string())?
             .clone();
         let branch_arr = obj
             .get("branches")
@@ -125,11 +210,11 @@ pub fn import_backup_file(path: &Path) -> Result<StudioData, String> {
         let meta = obj.get("mistakesMeta").cloned();
         (exam_arr, branch_arr, meta)
     } else {
-        return Err("Bu dosya geçerli TYT Studio JSON yedeği değil.".to_string());
+        return Err("Bu dosya geçerli YKS Studio JSON yedeği değil.".to_string());
     };
 
     if !exams.iter().all(validate_record) || !branches.iter().all(validate_record) {
-        return Err("Bu dosya geçerli TYT Studio JSON yedeği değil.".to_string());
+        return Err("Bu dosya geçerli YKS Studio JSON yedeği değil.".to_string());
     }
 
     Ok(StudioData {
@@ -200,6 +285,41 @@ mod tests {
         let imported = import_backup_file(&path).expect("legacy array import should work");
         assert_eq!(imported.exams.len(), 1);
         assert!(imported.branches.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_meta_exists_and_atomic_overwrite_leaves_no_tmp() {
+        let dir = std::env::temp_dir().join(format!("yks_studio_meta_{}", Uuid::new_v4()));
+        let missing = load_data_with_meta(&dir).expect("missing load should succeed");
+        assert!(!missing.exists);
+
+        let first = StudioData {
+            exams: vec![json!({ "id": "1", "name": "İlk", "date": "2026-12-20", "total": 60 })],
+            branches: vec![],
+            mistakes_meta: None,
+        };
+        save_data(&dir, &first).expect("first save should succeed");
+
+        let second = StudioData {
+            exams: vec![json!({ "id": "2", "name": "İkinci", "date": "2026-12-21", "total": 85 })],
+            branches: vec![],
+            mistakes_meta: None,
+        };
+        save_data(&dir, &second).expect("overwrite save should succeed");
+
+        let loaded = load_data_with_meta(&dir).expect("loaded should succeed");
+        assert!(loaded.exists);
+        assert_eq!(loaded.exams.len(), 1);
+        assert_eq!(loaded.exams[0]["name"], "İkinci");
+
+        let tmp_count = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .count();
+        assert_eq!(tmp_count, 0);
 
         let _ = fs::remove_dir_all(&dir);
     }

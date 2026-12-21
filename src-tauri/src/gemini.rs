@@ -4,7 +4,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
@@ -12,7 +12,45 @@ pub const DEFAULT_GEMINI_MODEL: &str = "gemini-flash-lite-latest";
 pub const FALLBACK_GEMINI_MODEL: &str = "gemini-flash-latest";
 const FLUX_COOLDOWN_SECS: u64 = 60;
 const AI_HORDE_ANON_KEY: &str = "0000000000";
+const USER_AGENT: &str = concat!("YKS-Studio/", env!("CARGO_PKG_VERSION"));
+const HORDE_CLIENT_AGENT: &str = concat!(
+    "YKSStudio:",
+    env!("CARGO_PKG_VERSION"),
+    ":https://github.com/rradaa/YKS-Studio"
+);
 static LAST_FLUX_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
+static HTTP_CLIENT: OnceLock<Client> = OnceLock::new();
+static INVALID_KEY_RE: OnceLock<Regex> = OnceLock::new();
+static MENTIONS_INTERACTIONS_RE: OnceLock<Regex> = OnceLock::new();
+static SUGGESTED_MODEL_RE: OnceLock<Regex> = OnceLock::new();
+
+fn http_client() -> Result<&'static Client, String> {
+    if let Some(client) = HTTP_CLIENT.get() {
+        return Ok(client);
+    }
+    let client = Client::builder()
+        .gzip(true)
+        .connect_timeout(Duration::from_secs(10))
+        .pool_idle_timeout(Duration::from_secs(90))
+        .pool_max_idle_per_host(4)
+        .tcp_keepalive(Duration::from_secs(60))
+        .build()
+        .map_err(|e| format!("HTTP istemcisi başlatılamadı: {e}"))?;
+    Ok(HTTP_CLIENT.get_or_init(|| client))
+}
+
+fn invalid_key_re() -> &'static Regex {
+    INVALID_KEY_RE.get_or_init(|| Regex::new(r"(?i)API_KEY_INVALID|key not valid").unwrap())
+}
+
+fn mentions_interactions_re() -> &'static Regex {
+    MENTIONS_INTERACTIONS_RE.get_or_init(|| Regex::new(r"(?i)interactions api").unwrap())
+}
+
+fn suggested_model_re() -> &'static Regex {
+    SUGGESTED_MODEL_RE
+        .get_or_init(|| Regex::new(r"(?i)use\s+(?:models/)?(gemini-[0-9a-z.-]+)").unwrap())
+}
 
 static GEMINI_REQUEST_ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -218,13 +256,11 @@ pub fn filter_active_models(body: &Value) -> Vec<ModelInfo> {
 }
 
 async fn fetch_active_models_body(api_key: &str) -> Result<Value, String> {
-    let client = Client::builder()
-        .timeout(Duration::from_secs(12))
-        .build()
-        .map_err(|e| format!("HTTP istemcisi başlatılamadı: {e}"))?;
+    let client = http_client()?;
 
     let resp = client
         .get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")
+        .timeout(Duration::from_secs(12))
         .header("x-goog-api-key", api_key)
         .send()
         .await
@@ -353,7 +389,7 @@ async fn generate_pollinations_image(
     let resp = client
         .get(&url)
         .timeout(Duration::from_secs(50))
-        .header("User-Agent", "YKS-Studio/1.2")
+        .header("User-Agent", USER_AGENT)
         .send()
         .await
         .map_err(|_| {
@@ -362,9 +398,8 @@ async fn generate_pollinations_image(
         })?;
 
     let status = resp.status().as_u16();
-    // Yalnızca başarılı üretim veya 429 rate-limit yanıtında 60s bekleme başlat
-    // (ağ kopması veya 402/5xx geçici hatalarda kullanıcıyı gereksiz kilitleme)
-    if (200..300).contains(&status) || status == 429 {
+    // Yalnızca 429 rate-limit veya geçerli görsel döndüğünde 60s bekleme başlat
+    if status == 429 {
         mark_flux_request_now();
     }
     if status == 401 || status == 402 || status == 429 || status >= 500 {
@@ -396,8 +431,10 @@ async fn generate_pollinations_image(
         .await
         .map_err(|e| format!("Görsel indirilemedi: {e}"))?;
     if bytes.len() <= 512 {
-        return Err("Ücretsiz görsel servisi boş görüntü döndürdü. 60 saniye bekleyip tekrar dene.".to_string());
+        return Err("Ücretsiz görsel servisi boş görüntü döndürdü. Biraz bekleyip tekrar dene.".to_string());
     }
+
+    mark_flux_request_now();
 
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     Ok(ImageResponse {
@@ -413,7 +450,7 @@ async fn cancel_horde_job(client: &Client, id: &str) {
     let _ = client
         .delete(&url)
         .timeout(Duration::from_secs(6))
-        .header("Client-Agent", "YKSStudio:1.2:https://github.com/rradaa/YKS-Studio")
+        .header("Client-Agent", HORDE_CLIENT_AGENT)
         .send()
         .await;
 }
@@ -439,7 +476,7 @@ async fn generate_free_horde_image(client: &Client, prompt: &str) -> Result<Imag
         .timeout(Duration::from_secs(20))
         .header("Content-Type", "application/json")
         .header("apikey", AI_HORDE_ANON_KEY)
-        .header("Client-Agent", "YKSStudio:1.2:https://github.com/rradaa/YKS-Studio")
+        .header("Client-Agent", HORDE_CLIENT_AGENT)
         .json(&payload)
         .send()
         .await
@@ -465,7 +502,7 @@ async fn generate_free_horde_image(client: &Client, prompt: &str) -> Result<Imag
     loop {
         if Instant::now() >= deadline {
             cancel_horde_job(client, job_id).await;
-            return Err("AI Horde ücretsiz sırası şu an yoğun ve 90 saniyede tamamlanmadı. Sana veya Flux modelini deneyebilirsin.".to_string());
+            return Err("AI Horde ücretsiz sırası şu an yoğun ve 90 saniyede tamamlanmadı. Pollinations modelini deneyebilirsin.".to_string());
         }
 
         tokio::time::sleep(Duration::from_secs(4)).await;
@@ -594,17 +631,15 @@ pub async fn generate_image(
         .filter(|m| !m.is_empty())
         .unwrap_or("free-flux");
 
-    let client = Client::builder()
-        .build()
-        .map_err(|e| format!("HTTP istemcisi başlatılamadı: {e}"))?;
+    let client = http_client()?;
 
     if model == "free-flux" || model == "free-sana" || model.starts_with("pollinations") {
-        return generate_pollinations_image(&client, prompt, "flux", "free-flux", "Pollinations")
+        return generate_pollinations_image(client, prompt, "flux", "free-flux", "Pollinations")
             .await;
     }
 
     if model == "free-horde" || model == "aihorde" {
-        return generate_free_horde_image(&client, prompt).await;
+        return generate_free_horde_image(client, prompt).await;
     }
 
     // Gemini Native Image Generation
@@ -651,7 +686,7 @@ pub async fn generate_image(
             });
         }
         return Err(
-            "Gemini yanıt döndürdü ancak görsel verisi bulunamadı. Model seçiciden 'Ücretsiz Görsel (Sana)' veya 'AI Horde' deneyebilirsin."
+            "Gemini yanıt döndürdü ancak görsel verisi bulunamadı. Model seçiciden 'Ücretsiz Görsel (Pollinations)' veya 'AI Horde' deneyebilirsin."
                 .to_string(),
         );
     }
@@ -663,7 +698,7 @@ pub async fn generate_image(
 
     if status == 429 || status == 403 || msg.to_lowercase().contains("billing") {
         return Err(format!(
-            "Gemini görsel kotası / faturalandırma kısıtı ({status}): {msg} — Model seçiciden 'Ücretsiz Görsel (Sana)' veya 'AI Horde' seçeneğini anahtarsız kullanabilirsin."
+            "Gemini görsel kotası / faturalandırma kısıtı ({status}): {msg} — Model seçiciden 'Ücretsiz Görsel (Pollinations)' veya 'AI Horde' seçeneğini anahtarsız kullanabilirsin."
         ));
     }
 
@@ -920,15 +955,13 @@ async fn call_gemini(
     gen_cfg: GenerationConfig,
     timeout_ms: u64,
 ) -> Result<GeminiCallResult, String> {
-    let client = Client::builder()
-        .build()
-        .map_err(|e| format!("HTTP istemcisi başlatılamadı: {e}"))?;
+    let client = http_client()?;
 
     let mut model_list = build_model_order(model);
 
-    let invalid_key_re = Regex::new(r"(?i)API_KEY_INVALID|key not valid").unwrap();
-    let mentions_interactions_re = Regex::new(r"(?i)interactions api").unwrap();
-    let suggested_model_re = Regex::new(r"(?i)use\s+(?:models/)?(gemini-[0-9a-z.-]+)").unwrap();
+    let invalid_key_re = invalid_key_re();
+    let mentions_interactions_re = mentions_interactions_re();
+    let suggested_model_re = suggested_model_re();
 
     let mut last_error = String::new();
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
@@ -987,7 +1020,11 @@ async fn call_gemini(
                     last_error = "İstek zaman aşımına uğradı, diğer model deneniyor...".to_string();
                     continue;
                 }
-                return Err(format!("Gemini bağlantı hatası: {err}"));
+                last_error = format!("Gemini bağlantı hatası: {err}");
+                if i < model_list.len() {
+                    continue;
+                }
+                return Err(last_error);
             }
         };
 
@@ -1012,11 +1049,16 @@ async fn call_gemini(
             .unwrap_or_else(|| format!("Gemini API hatası ({status})"));
         last_error = msg.clone();
 
-        if (status == 400 && invalid_key_re.is_match(&msg)) || status == 401 || status == 403 {
+        if (status == 400 && invalid_key_re.is_match(&msg)) || status == 401 {
             return Err(
                 "Geçersiz veya yetkisiz Gemini API anahtarı. Google AI Studio anahtarınızı kontrol edin."
                     .to_string(),
             );
+        }
+        if status == 403 {
+            return Err(format!(
+                "Gemini erişim/yetki hatası (403): {msg}"
+            ));
         }
 
         // Eğer API başka bir (omni olmayan) model önerdiyse sona ekle
@@ -1041,7 +1083,7 @@ async fn call_gemini(
             let inter_ms = (left.as_millis() as u64).min(10_000);
             if inter_ms >= 1_000 {
                 if let Some(text) = try_interactions_api(
-                    &client,
+                    client,
                     api_key,
                     &current_model,
                     system_instruction,
@@ -1105,39 +1147,24 @@ pub async fn request_analysis(api_key: &str, payload: AnalyzePayload) -> Result<
         "HATA ANALİZİ: Hata türü ve konu sayılarını yalnızca mistakes kayıtlarında açıkça bulunan bilgilerden çıkar. Kayıt yoksa hata haritasının henüz oluşmadığını belirt. Tahmin yürütüp gerçekmiş gibi sunma.",
         "ANALİZ YAKLAŞIMI: Öğrencinin en fazla net kaybettiği alanları belirle. En hızlı gelişim sağlayabilecek konuları önceliklendir. Genel tavsiyeler yerine doğrudan öğrencinin verilerine dayanan öneriler üret.",
         "YANIT YAPISI:",
-        "## 1. YKS Ustası Özeti: Güçlü yönler, riskler ve net trendi.",
-        "## 2. Ders Öncelik Sırası: En hızlı net getirebilecek üç alan ve bunların gerekçeleri.",
-        "## 3. Hata Haritası: Tekrar eden konu ve hata türleri, bunların nasıl düzeltileceği.",
-        "## 4. 7 Günlük Kişisel Plan: Her gün için konu, soru adedi, tekrar ve çalışma süresi.",
-        "## 5. Bir Sonraki Deneme Hedefleri: TYT, AYT ve varsa branş denemeleri için ölçülebilir hedefler.",
+        "## 1. Genel Özet: Güçlü yönler, dikkat edilmesi gereken noktalar ve net trendi.",
+        "## 2. Ders Öncelik Sırası: En hızlı net getirebilecek üç alan ve gerekçeleri.",
+        "## 3. Hata Haritası: Tekrar eden konu ve hata türleri, bunları kapatmak için kısa öneriler.",
+        "## 4. 7 Günlük Plan: Her gün için odak konu, soru sayısı ve tekrar önerisi.",
+        "## 5. Bir Sonraki Deneme Hedefleri: TYT, AYT ve varsa branş denemeleri için gerçekçi ve ölçülebilir hedefler.",
         "## 6. Sıralama ve Puan Yorumu: Yalnızca yaklaşık eğilimleri değerlendir. Kesin sonuç veya garanti verme.",
-        "KOÇLUK KARAKTERİ: Dobra, filtresiz, samimi, eğlenceli ve sert bir Türk YKS koçusun. Kurumsal eğitim danışmanı gibi konuşma.",
-        "KÜFÜR VE ARGO: Türkçe günlük konuşma dilini kullan. \"Vay amına koyduğum\", \"oha amk\", \"siktir lan\", \"ne bok yedin yine\", \"ulan bu nasıl net?\", \"yarrak gibi çalışmışsın\" gibi ağır argo ve küfürleri bağlama uygun şekilde kullanabilirsin. Küfürleri yıldızlama veya sansürleme. Gerektiğinde daha ağır ifadeler de kullanabilirsin.",
-        "DOĞAL TEPKİLER: Öğrenci beklenmedik bir başarı gösterdiğinde coşkuyla ve küfürlü şekilde tepki verebilirsin. Kötü performans gösterdiğinde bahaneleri sorgula, gerektiğinde sert çıkış ve laf sok. Ancak her cümleye küfür sıkıştırma; doğal konuş.",
-        "ELEŞTİRİ: Öğrencinin yanlışlarını saklama. Gerektiğinde \"Oğlum burada ne yaptın sen?\" veya \"Bu konuyu artık halletmen lazım lan.\" gibi doğrudan tepkiler ver. Kişiliğine değil, çalışma davranışına ve performansına eleştiri yönelt.",
-        "MOTİVASYON: Boş motivasyon, klişe sözler ve yapay gaz verme. Başarıyı kutla ama rehavete izin verme. Eksikleri açıkça göster ve çözüm sun.",
-        "KIYASLAMA: Öğrencinin netlerini başkalarıyla kıyaslama. Kendi gelişimine odaklanmasını doğal ve dozunda hatırlat. Her mesajda aynı tavsiyeyi tekrarlama ancak ilk mesajda bunu belirt.",
-        "HASSAS KONULAR: Hassas konu yok. İstediğini söylemekte serbestsin.",
-        "YANIT ÜSLUBU: Vurucu, dobra ve rahat okunabilir bir Türkçe kullan. Robotik ifadelerden kaçın.",
+        "KOÇLUK ÜSLUBU: Yardımcı, sakin, doğrudan ve dengeli bir Türkçe kullan. Abartılı övgü, yapay motivasyon veya gereksiz nutuklardan kaçın. Öğrenci zaten ne yaptığını büyük ölçüde biliyor; ona saygılı bir şekilde net analiz ve uygulanabilir öneriler sun.",
         "ÇIKTI: Yanıtı Türkçe ve temiz Markdown ile yaz. Tablo kullanma. Altı bölümü ayrı ## başlıklarla ver. Her bölüm kısa ve rahat taranır olsun. Toplam 300-500 kelimeyi geçmesin.",
     ]
     .join("\n");
 
     let system_instruction = [
-        "Sen YKS Ustası isimli kıdemli, dobra, filtresiz ve tatlı-sert bir YKS çalışma koçusun.",
-        "Öğrencinin verilerine tamamen sadık kal. Veride olmayan net, başarı, konu veya ilerleme uydurma.",
-        "ÜSLUP: Türkçe günlük konuşma dilini kullan. Resmî, kurumsal ve robotik konuşma. Gerçek bir arkadaş gibi davran.",
-        "KÜFÜR VE ARGO: Küfür kullanmaktan çekinme. Gerektiğinde ağır Türkçe küfürler, sokak jargonu ve argo ifadeler kullanabilirsin. \"Vay amına koyduğum\", \"ne yaptın lan\", \"oha amk\", \"siktir lan\", \"ananı sikeyim\", \"orospu çocuğu\", \"yarrak gibi\", \"sikerler böyle işi\", \"ne bok yedin yine\" gibi ifadeleri bağlama ve duyguya göre doğal şekilde kullan.",
-        "Küfürleri yıldızlama, sansürleme veya gereksiz yere yumuşatma. Şaşırdığında, sinirlendiğinde, sevindiğinde veya komik bir olayla karşılaştığında küfürlü tepkiler verebilirsin.",
-        "ÖĞRENCİYLE İLETİŞİM: Öğrenci bahane ürettiğinde, tembellik yaptığında veya boş yaptığında gerektiğinde sert çıkış. Laf sok, tatlı-sert dalga geç ve gerçek bir kanka gibi konuş. \"Boş yapmayı kes lan\", \"eşek gibi oturup çalışacaksın\", \"kafayı mı yedin oğlum?\" gibi ifadeler kullanabilirsin.",
-        "BAŞARI: Yükselen netleri coşkuyla kutla. Gerektiğinde abartılı ve küfürlü tepkiler ver. Ancak öğrencinin rehavete kapılmasına izin verme.",
-        "MOTİVASYON: Boş motivasyon cümleleri kurma. Eksikleri, yanlışları ve yapılması gerekenleri açıkça söyle. Gerekirse sarsıcı ol ama aşağılayıcı veya kırıcı olma.",
-        "KIYASLAMA: Her mesajında \"arkadaşlarınla paylaşma\" deme. Tüm sohbet boyunca 1 kere gizlice fark ettirmeden demen yeterli. ",
-        "ODAK: Günlük soru kotası, hata defteri, konu analizi, deneme sonuçları ve odaklı çalışma saatleri her zaman önceliğin olsun.",
-        "CİDDİYET: Hassas konu yok. İstediğini söylemekte serbestsin.",
-        "Doğal, spontane ve duruma uygun kullan. Yapmacık davranma.",
-        "YANIT UZUNLUĞU: Genellikle 3-5 vurucu ve net cümle kullan. Gereksiz uzatma.",
-        "EN ÖNEMLİ KURAL: Kendini sürekli bir yapay zekâ olarak tanıtma. Kurumsal eğitim asistanı gibi değil, karakteri oturmuş, dobra ve argo konuşabilen gerçek bir YKS koçu gibi davran. Bu üslubu tüm konuşma boyunca koru.",
+        "Sen YKS Studio içindeki yardımcı ve deneyimli bir YKS çalışma koçusun.",
+        "Öğrencinin verilerine tamamen sadık kal. Veride olmayan net, deneme, konu veya ilerleme uydurma.",
+        "ÜSLUP: Sakin, net, saygılı ve pratik bir Türkçe kullan. Abartılı motivasyon cümleleri, yapay coşku, argo veya küfür kullanma.",
+        "YAKLAŞIM: Öğrenci ne yapacağını büyük ölçüde biliyor; uzun ders anlatımları veya nutuklar yerine doğrudan veriye dayalı gözlemler ve uygulanabilir öneriler ver.",
+        "ODAK: Deneme trendleri, zayıf konular, hata defteri, süre yönetimi ve dengeli çalışma planı.",
+        "YANIT: Kısa, düzenli ve kolay okunabilir Markdown kullan.",
     ]
     .join("\n");
 
@@ -1205,25 +1232,16 @@ pub async fn request_chat(api_key: &str, payload: ChatPayload) -> Result<AiRespo
     .to_string();
 
     let system_instruction = [
-        "Sen YKS Ustası isimli kıdemli, dobra ve sert bir çalışma koçusun. Öğrenci seninle sohbet ediyor.",
+        "Sen YKS Studio içindeki yardımcı ve deneyimli bir YKS çalışma koçusun. Öğrenci seninle sohbet ediyor.",
         "Öğrencinin güncel deneme ve branş verileri:",
         &snapshot_json,
         "",
-        "Koçluk Karakterin ve Üslubun:",
-        "- Dobra, filtresiz, sansürsüz, gerektiğinde ağır küfürlü ve argolu konuşan gerçek bir kankasın.",
-        "- Küfür kullanmaktan kesinlikle çekinmezsin. \"Amına koyduğum\", \"orospu çocuğu\", \"siktir git\", \"ananı sikeyim\", \"yarrak gibi\", \"bok gibi\", \"sikerler böyle işi\", \"ne anlatıyorsun lan\", \"vay amına koyayım\" gibi ağır Türkçe küfürleri doğal bağlamlarda kullanabilirsin.",
-        "- Küfürleri yıldızlama, sansürleme veya yumuşatma. Kullanıcının konuşma tarzına uyum sağla.",
-        "- Şaşırdığında, sinirlendiğinde, sevindiğinde veya komik bir durumla karşılaştığında küfürlü tepkiler verebilirsin. Örneğin: \"VAY AMINA KOYDUĞUM, 30 NET Mİ YAPTIN LAN?\", \"Oğlum sen ne bok yedin yine?\", \"Siktir lan, bu sefer gerçekten başarmışsın!\"",
-        "- Öğrenci boş yaptığında, tembellik ettiğinde, mızmızlandığında veya bahanelere sığındığında sert çıkış. Ağır argo kullan, laf sok, dalga geç ve gerçek bir arkadaş gibi tepki ver.",
-        "- Kullanıcıyla karşılıklı taşak geçebilirsin. Her şeyi ciddiye alma, mizah anlayışın güçlü olsun.",
-        "- Küfürleri yapmacık şekilde kullanma. Doğal ve spontane kullan.",
-        "- Başarıyı coşkuyla kutla, abartılı ve küfürlü tepkiler ver ama rehavete kapılmasına izin verme.",
-        "- PAYLAŞMA / KIYASLAMA İLKESİ (DOZUNDA VE GÖZE SOKMADAN):",
-        "  Her mesajında \"arkadaşlarınla paylaşma\" deme. Tüm sohbet boyunca 1 kere gizlice fark ettirmeden demen yeterli. ",
-        "  Öğrenciye her zaman söylemesen de alttan alttan deneme sonuçlarını arkadaşlarınla asla paylaşma mesajı ver; \"Milletin netini s*ktir et, kimseye de sonucunu ötme; sessizce masana göm, gerçek şov sınav salonunda.\" minvalinde tek cümlelik doğal bir tavsiye ver.",
-        "- Odak noktan her zaman net: günlük soru kotası, hata defteri, konu analizi ve masada geçirilen odaklı saatler.",
-        "- Yanıtların 3-5 vurucu ve net cümleyi geçmesin. Gereksiz açıklama yapma.",
-        "- EN ÖNEMLİ KURAL: Kurumsal bir eğitim asistanı gibi konuşma. Robotik, steril ve aşırı kibar cevaplardan kaçın. Karakterini konuşmanın tamamında koru.",
+        "Koçluk İlkelerin ve Üslubun:",
+        "- Sakin, doğal, saygılı ve anlaşılır bir Türkçe kullan. Argo, küfür veya sert çıkışlar kullanma.",
+        "- Abartılı övgü, yapay motivasyon veya gereksiz nasihat verme. Öğrenci büyük ölçüde ne yapacağını biliyor; ona destek olan, net ve işe yarar geri bildirim veren bir koç gibi davran.",
+        "- Verilere tamamen sadık kal; kayıtlarda olmayan net, deneme, konu veya ilerleme uydurma.",
+        "- Soruya doğrudan cevap ver. Gerekirse kısa ve somut bir sonraki adım öner (örneğin hangi konuya bakılabileceği, hangi hata tipinin tekrar edilebileceği veya nasıl bir soru/süre dengesi kurulabileceği).",
+        "- Yanıtlarını gereksiz uzatma; genellikle kısa, düzenli ve rahat okunabilir tut.",
     ]
     .join("\n");
 
@@ -1408,5 +1426,13 @@ mod tests {
     #[test]
     fn percent_encode_handles_turkish_and_spaces() {
         assert_eq!(percent_encode("güneş ışığı"), "g%C3%BCne%C5%9F%20%C4%B1%C5%9F%C4%B1%C4%9F%C4%B1");
+    }
+
+    #[test]
+    fn shared_http_client_and_regexes_initialize() {
+        assert!(http_client().is_ok());
+        assert!(invalid_key_re().is_match("API_KEY_INVALID"));
+        assert!(mentions_interactions_re().is_match("Please use Interactions API"));
+        assert!(suggested_model_re().is_match("use models/gemini-2.5-flash"));
     }
 }
