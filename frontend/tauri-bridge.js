@@ -46,7 +46,7 @@
     }
     if (saveInFlight) {
       if (immediate && inFlightPromise) {
-        return inFlightPromise.then(() => (pendingSavePayload ? flushSave(true) : true));
+        return inFlightPromise.then(() => (pendingSavePayload || saveInFlight ? flushSave(true) : true));
       }
       return inFlightPromise || Promise.resolve(true);
     }

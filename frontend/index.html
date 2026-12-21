@@ -1845,7 +1845,7 @@
       });
     }
 
-    function setModelValue(id) {
+    function setModelValue(id, { persist = true } = {}) {
       const heroSel = $('#geminiModelSelect');
       const glassSel = $('#aiGlassModelSelect');
       if (heroSel && [...heroSel.options].some(o => o.value === id)) {
@@ -1856,10 +1856,10 @@
         glassSel.value = id;
         syncCustomSelect(glassSel);
       }
-      updatePromptModeUI(id);
+      updatePromptModeUI(id, { persist });
     }
 
-    function updatePromptModeUI(forcedId = '') {
+    function updatePromptModeUI(forcedId = '', { persist = true } = {}) {
       const modelSelect = $('#geminiModelSelect');
       const glassSelect = $('#aiGlassModelSelect');
       const id = forcedId || modelSelect?.value || glassSelect?.value || DEFAULT_GEMINI_MODEL;
@@ -1878,7 +1878,7 @@
       if ($('#aiGlassInput')) $('#aiGlassInput').placeholder = placeholder;
 
       syncTranslateToggleUI(imgMode);
-      safeSetStorage(MODEL_STORE, id);
+      if (persist) safeSetStorage(MODEL_STORE, id);
     }
 
     function renderModelSelect(models, live) {
@@ -1960,19 +1960,30 @@
       }
     }
 
+    function isAiChatVisible() {
+      return currentView === 'ai' && activeAiTab === 'chat' && !document.body.classList.contains('is-task-flow');
+    }
+
+    function scrollAiChatBottom() {
+      if (isAiChatVisible()) {
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      }
+    }
+
     function startNewChat() {
       chatSessionId++;
       chatBusy = false;
       if ($('#aiChatSend')) $('#aiChatSend').disabled = false;
       if ($('#aiGlassSend')) $('#aiGlassSend').disabled = false;
       chatHistory = [];
+      chatGallery.length = 0;
       localStorage.removeItem(CHAT_STORE);
       const stream = $('#aiChatMessages');
       if (stream) stream.innerHTML = '';
       if ($('#aiChatInput')) { $('#aiChatInput').value = ''; $('#aiChatInput').style.height = 'auto'; }
       if ($('#aiGlassInput')) $('#aiGlassInput').value = '';
       setChatEmpty(true);
-      setTimeout(() => $('#aiChatInput')?.focus(), 80);
+      setTimeout(() => { if (isAiChatVisible()) $('#aiChatInput')?.focus(); }, 80);
       notify('Yeni sohbet başlatıldı.');
     }
 
@@ -1997,7 +2008,7 @@
         row.innerHTML = `<div class="st-bubble-user">${esc(text)}</div>`;
       }
       $('#aiChatMessages').appendChild(row);
-      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      scrollAiChatBottom();
     }
 
     function appendAiRow(htmlContent, metaText = '') {
@@ -2006,7 +2017,7 @@
       row.className = 'st-msg-row';
       row.innerHTML = `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-bubble-ai">${htmlContent}${metaText ? `<div><span class="st-meta-tag">${esc(metaText)}</span></div>` : ''}</div>`;
       $('#aiChatMessages').appendChild(row);
-      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      scrollAiChatBottom();
       return row;
     }
 
@@ -2054,7 +2065,7 @@
       wrap.appendChild(card);
       row.append(av, wrap);
       $('#aiChatMessages').appendChild(row);
-      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      scrollAiChatBottom();
     }
 
     function showLoadingRow(imgMode, customText = '') {
@@ -2067,7 +2078,7 @@
         ? `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-img-shimmer">${esc(label)}</div>`
         : `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-typing"><span></span><span></span><span></span></div>`;
       $('#aiChatMessages').appendChild(row);
-      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      scrollAiChatBottom();
     }
 
     async function sendMessage(rawText) {
@@ -2160,11 +2171,13 @@
           chatBusy = false;
           if (chatSend) chatSend.disabled = false;
           if (glassSend) glassSend.disabled = false;
-          const focusTarget = (document.body.classList.contains('is-ai-glass-chat') || wasEmpty)
-            ? glassInput
-            : chatInput;
-          if (wasEmpty) setTimeout(() => focusTarget?.focus(), 220);
-          else focusTarget?.focus();
+          if (isAiChatVisible()) {
+            const focusTarget = (document.body.classList.contains('is-ai-glass-chat') || wasEmpty)
+              ? glassInput
+              : chatInput;
+            if (wasEmpty) setTimeout(() => { if (isAiChatVisible()) focusTarget?.focus(); }, 220);
+            else focusTarget?.focus();
+          }
         }
       }
     }
@@ -2549,12 +2562,20 @@
     function closeBackdrop(el) { el?.classList.add('is-hidden'); }
 
     // --- Tam Sayfa Yeni / Düzenle Deneme Akışı (#view-new-exam) ---
+    function getNeBranchMaxQ(fallback = 40) {
+      const rawStr = String($('#neBranchMaxQ')?.value ?? '').trim();
+      if (!rawStr) return Math.max(1, Math.min(80, Math.round(Number(fallback) || 40)));
+      const parsed = Number(rawStr);
+      if (!Number.isFinite(parsed)) return Math.max(1, Math.min(80, Math.round(Number(fallback) || 40)));
+      return Math.max(1, Math.min(80, Math.round(parsed)));
+    }
+
     function getNeSubjectCatalog() {
       if (neState.type === 'BRANS') {
         const bType = $('#neBranchExamType')?.value || 'tyt';
         const bSub = $('#neBranchSubject')?.value || 'matematik';
         const info = branchSubjectInfo(bType, bSub);
-        const max = Math.max(1, Math.min(80, Number($('#neBranchMaxQ')?.value) || info[2] || 40));
+        const max = getNeBranchMaxQ(info[2] || 40);
         return [[bSub, info[1], max]];
       }
       return neState.type === 'AYT' ? (AYT[neState.field] || AYT.say) : TYT;
@@ -2575,7 +2596,7 @@
         if (hint) hint.textContent = 'Sıra: ' + list.map(([, label]) => label.replace(' Bilimleri', '').replace('Türk Dili ve ', '').split(' ')[0]).join(' · ');
         if (quickInp) quickInp.placeholder = 'Örn: ' + list.map(() => '10 2').join(' ');
       } else {
-        const max = Math.max(1, Math.min(80, Number($('#neBranchMaxQ')?.value) || 40));
+        const max = getNeBranchMaxQ(40);
         if (badge) badge.textContent = `Branş · ${max} Soru`;
         if (hint) hint.textContent = 'Format: D Y  veya  D Y Süre';
         if (quickInp) quickInp.placeholder = 'Örn: 32 4  veya  32 4 45';
@@ -2642,9 +2663,11 @@
         const emptyCell = row.querySelector('.ne-cell-empty');
         const netCell = row.querySelector('.ne-cell-net');
 
+        const dBad = Boolean(dInp?.validity?.badInput);
+        const wBad = Boolean(wInp?.validity?.badInput);
         const dRaw = Number(dInp?.value || 0);
         const wRaw = Number(wInp?.value || 0);
-        const nonInt = !Number.isFinite(dRaw) || !Number.isFinite(wRaw) || !Number.isInteger(dRaw) || !Number.isInteger(wRaw);
+        const nonInt = dBad || wBad || !Number.isFinite(dRaw) || !Number.isFinite(wRaw) || !Number.isInteger(dRaw) || !Number.isInteger(wRaw);
         const invalid = nonInt || dRaw < 0 || wRaw < 0 || (dRaw + wRaw > max);
         if (invalid) {
           hasError = true;
@@ -2961,7 +2984,7 @@
 
       if (neState.type === 'BRANS') {
         const row = $('#neSubjectsContainer .st-ne-subject-row');
-        const questions = Math.max(1, Math.min(80, Number($('#neBranchMaxQ')?.value) || 40));
+        const questions = getNeBranchMaxQ(40);
         const correct = Number(row?.querySelector('.ne-input-d')?.value || 0);
         const wrong = Number(row?.querySelector('.ne-input-w')?.value || 0);
         if (correct < 0 || wrong < 0) { notify('Doğru ve yanlış negatif olamaz.'); return; }
@@ -3020,7 +3043,7 @@
           subject: row.querySelector('[data-m="subject"]').value,
           topic,
           type: row.querySelector('[data-m="type"]').value,
-          count: Math.max(1, Number(row.querySelector('[data-m="count"]').value) || 1)
+          count: Math.max(1, Math.round(Number(row.querySelector('[data-m="count"]').value) || 1))
         });
       });
 
@@ -3478,7 +3501,7 @@
       $('#neBranchMaxQ')?.addEventListener('input', () => {
         if (neState.type !== 'BRANS') return;
         const row = $('#neSubjectsContainer .st-ne-subject-row');
-        const max = Math.max(1, Math.min(80, Number($('#neBranchMaxQ').value) || 40));
+        const max = getNeBranchMaxQ(40);
         if (row) {
           row.dataset.max = String(max);
           const maxEl = row.querySelector('.st-ne-subj-max');
@@ -3988,13 +4011,12 @@
         }
       }
 
-      // Kayıtlı model seçimini koru
+      // Kayıtlı model seçimini koru (canlı modeller henüz yüklenmediyse localStorage'ı ezme)
       const savedModel = localStorage.getItem(MODEL_STORE);
       const modelSel = $('#geminiModelSelect');
-      const targetModel = (savedModel && modelSel && [...modelSel.options].some(o => o.value === savedModel))
-        ? savedModel
-        : DEFAULT_GEMINI_MODEL;
-      setModelValue(targetModel);
+      const hasSavedOption = Boolean(savedModel && modelSel && [...modelSel.options].some(o => o.value === savedModel));
+      const targetModel = hasSavedOption ? savedModel : DEFAULT_GEMINI_MODEL;
+      setModelValue(targetModel, { persist: hasSavedOption || !savedModel });
 
       // Yalnızca aktif görünümü render et (gizli görünümler dirty kalır)
       initCustomSelects();
