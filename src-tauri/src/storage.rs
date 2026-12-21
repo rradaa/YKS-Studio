@@ -323,4 +323,20 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn import_rejects_invalid_backup_records() {
+        let dir = std::env::temp_dir().join(format!("yks_studio_bad_{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let bad_json = dir.join("bad.json");
+        fs::write(&bad_json, "not valid json").unwrap();
+        assert!(import_backup_file(&bad_json).is_err());
+
+        let missing_date = dir.join("missing_date.json");
+        fs::write(&missing_date, r#"{"exams":[{"id":"1","name":"Deneme 1"}]}"#).unwrap();
+        assert!(import_backup_file(&missing_date).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

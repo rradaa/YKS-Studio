@@ -11,13 +11,7 @@ use uuid::Uuid;
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-flash-lite-latest";
 pub const FALLBACK_GEMINI_MODEL: &str = "gemini-flash-latest";
 const FLUX_COOLDOWN_SECS: u64 = 60;
-const AI_HORDE_ANON_KEY: &str = "0000000000";
 const USER_AGENT: &str = concat!("YKS-Studio/", env!("CARGO_PKG_VERSION"));
-const HORDE_CLIENT_AGENT: &str = concat!(
-    "YKSStudio:",
-    env!("CARGO_PKG_VERSION"),
-    ":https://github.com/rradaa/YKS-Studio"
-);
 static LAST_FLUX_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 static HTTP_CLIENT: OnceLock<Client> = OnceLock::new();
 static INVALID_KEY_RE: OnceLock<Regex> = OnceLock::new();
@@ -115,6 +109,8 @@ pub struct ChatPayload {
 pub struct ImagePayload {
     pub prompt: Option<String>,
     pub model: Option<String>,
+    #[serde(default)]
+    pub translate_to_en: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -132,6 +128,16 @@ pub struct ImageResponse {
     pub text: Option<String>,
     pub model: String,
     pub provider: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub translated_prompt: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslateResponse {
+    pub text: String,
+    pub original: String,
+    pub translated: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -182,13 +188,6 @@ pub fn default_models() -> Vec<ModelInfo> {
             kind: "image".to_string(),
             free: true,
             badge: "Ücretsiz".to_string(),
-        },
-        ModelInfo {
-            id: "free-horde".to_string(),
-            label: "Ücretsiz Görsel (AI Horde)".to_string(),
-            kind: "image".to_string(),
-            free: true,
-            badge: "Ücretsiz · Sıralı".to_string(),
         },
     ]
 }
@@ -404,7 +403,7 @@ async fn generate_pollinations_image(
     }
     if status == 401 || status == 402 || status == 429 || status >= 500 {
         return Err(format!(
-            "Ücretsiz görsel servisi ({label}) şu an limit/yoğunluk nedeniyle bekletiyor (durum {status}). Biraz bekleyip tekrar dene veya AI Horde seçeneğini dene."
+            "Ücretsiz görsel servisi ({label}) şu an limit/yoğunluk nedeniyle bekletiyor (durum {status}). Biraz bekleyip tekrar dene."
         ));
     }
     if !resp.status().is_success() {
@@ -442,172 +441,162 @@ async fn generate_pollinations_image(
         text: Some(format!("Ücretsiz {label} ile oluşturuldu: \"{prompt}\"")),
         model: response_model_id.to_string(),
         provider: "pollinations".to_string(),
+        translated_prompt: None,
     })
 }
 
-async fn cancel_horde_job(client: &Client, id: &str) {
-    let url = format!("https://aihorde.net/api/v2/generate/status/{id}");
-    let _ = client
-        .delete(&url)
-        .timeout(Duration::from_secs(6))
-        .header("Client-Agent", HORDE_CLIENT_AGENT)
-        .send()
-        .await;
+const TRANSLATE_BROWSER_UA: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+fn parse_google_translate_response(v: &Value) -> Option<String> {
+    let arr = v.as_array()?;
+    let first = arr.first()?;
+
+    // Shape 1: clients5.google.com -> ["Hello"] or ["Part 1", "Part 2"]
+    if first.is_string() {
+        let joined: String = arr
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join("");
+        let trimmed = joined.trim();
+        return if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        };
+    }
+
+    // Shape 2: clients5.google.com with sl=auto -> [["Hello", "tr"]]
+    if let Some(inner) = first.as_array() {
+        if inner.first().and_then(Value::as_str).is_some() {
+            let joined: String = arr
+                .iter()
+                .filter_map(|seg| seg.get(0).and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("");
+            let trimmed = joined.trim();
+            return if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            };
+        }
+
+        // Shape 3: translate.googleapis.com gtx -> [[["Hello ", "Merhaba ", ...], ...]]
+        let mut out = String::new();
+        for seg in inner {
+            if let Some(part) = seg.get(0).and_then(Value::as_str) {
+                out.push_str(part);
+            }
+        }
+        let trimmed = out.trim();
+        return if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        };
+    }
+
+    None
 }
 
-async fn generate_free_horde_image(client: &Client, prompt: &str) -> Result<ImageResponse, String> {
-    let payload = json!({
-        "prompt": prompt,
-        "params": {
-            "width": 512,
-            "height": 512,
-            "steps": 20,
-            "n": 1,
-            "sampler_name": "k_euler",
-            "cfg_scale": 6.5
-        },
-        "nsfw": false,
-        "r2": true,
-        "models": ["Deliberate", "Dreamshaper", "stable_diffusion"]
-    });
-
-    let submit_resp = client
-        .post("https://aihorde.net/api/v2/generate/async")
-        .timeout(Duration::from_secs(20))
-        .header("Content-Type", "application/json")
-        .header("apikey", AI_HORDE_ANON_KEY)
-        .header("Client-Agent", HORDE_CLIENT_AGENT)
-        .json(&payload)
+async fn translate_prompt_to_english(client: &Client, text: &str) -> Option<String> {
+    // Primary: clients5.google.com (reliable, keyless)
+    if let Ok(resp) = client
+        .get("https://clients5.google.com/translate_a/t")
+        .query(&[
+            ("client", "dict-chrome-ex"),
+            ("sl", "tr"),
+            ("tl", "en"),
+            ("q", text),
+        ])
+        .timeout(Duration::from_secs(8))
+        .header("User-Agent", TRANSLATE_BROWSER_UA)
         .send()
         .await
-        .map_err(|_| "AI Horde ücretsiz görsel servisine ulaşılamadı. İnternetini kontrol et.".to_string())?;
-
-    let submit_status = submit_resp.status().as_u16();
-    let submit_data: Value = submit_resp.json().await.unwrap_or_else(|_| json!({}));
-    if !(200..300).contains(&submit_status) {
-        let msg = submit_data
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("İstek kabul edilmedi.");
-        return Err(format!("AI Horde hatası ({submit_status}): {msg}"));
-    }
-
-    let Some(job_id) = submit_data.get("id").and_then(Value::as_str) else {
-        return Err("AI Horde iş kimliği döndürmedi.".to_string());
-    };
-
-    let check_url = format!("https://aihorde.net/api/v2/generate/check/{job_id}");
-    let deadline = Instant::now() + Duration::from_secs(90);
-
-    loop {
-        if Instant::now() >= deadline {
-            cancel_horde_job(client, job_id).await;
-            return Err("AI Horde ücretsiz sırası şu an yoğun ve 90 saniyede tamamlanmadı. Pollinations modelini deneyebilirsin.".to_string());
-        }
-
-        tokio::time::sleep(Duration::from_secs(4)).await;
-
-        let check_resp = match client.get(&check_url).timeout(Duration::from_secs(12)).send().await {
-            Ok(r) => r,
-            Err(_) => continue,
-        };
-        let check_status = check_resp.status().as_u16();
-        if check_status == 404 {
-            return Err("AI Horde görevi zaman aşımına uğradı veya sunucudan kaldırıldı. Tekrar dene.".to_string());
-        }
-        if !(200..300).contains(&check_status) {
-            continue;
-        }
-        let check_data: Value = check_resp.json().await.unwrap_or_else(|_| json!({}));
-
-        if check_data.get("faulted").and_then(Value::as_bool) == Some(true) {
-            return Err("AI Horde görsel oluşturma sırasında hata bildirdi. Tekrar dene.".to_string());
-        }
-        if check_data.get("is_possible").and_then(Value::as_bool) == Some(false) {
-            cancel_horde_job(client, job_id).await;
-            return Err("AI Horde üzerinde şu an uygun ücretsiz worker yok. Daha sonra tekrar dene.".to_string());
-        }
-        if check_data.get("done").and_then(Value::as_bool) == Some(true) {
-            break;
-        }
-    }
-
-    let status_url = format!("https://aihorde.net/api/v2/generate/status/{job_id}");
-    let status_resp = client
-        .get(&status_url)
-        .timeout(Duration::from_secs(20))
-        .send()
-        .await
-        .map_err(|e| format!("AI Horde sonucu alınamadı: {e}"))?;
-    if !status_resp.status().is_success() {
-        return Err(format!(
-            "AI Horde sonucu alınamadı (durum {}). Tekrar dene.",
-            status_resp.status().as_u16()
-        ));
-    }
-    let status_data: Value = status_resp.json().await.unwrap_or_else(|_| json!({}));
-
-    let Some(gen) = status_data
-        .get("generations")
-        .and_then(Value::as_array)
-        .and_then(|arr| arr.first())
-    else {
-        return Err("AI Horde boş görsel yanıtı döndürdü.".to_string());
-    };
-
-    let Some(img_val) = gen.get("img").and_then(Value::as_str).filter(|s| !s.is_empty()) else {
-        return Err("AI Horde görsel verisi bulunamadı.".to_string());
-    };
-    let used_model = gen
-        .get("model")
-        .and_then(Value::as_str)
-        .unwrap_or("AI Horde");
-
-    let data_url = if img_val.starts_with("http://") || img_val.starts_with("https://") {
-        let img_resp = client
-            .get(img_val)
-            .timeout(Duration::from_secs(30))
-            .send()
-            .await
-            .map_err(|e| format!("AI Horde görseli indirilemedi: {e}"))?;
-        if !img_resp.status().is_success() {
-            return Err(format!(
-                "AI Horde görseli indirilemedi (durum {}). Tekrar dene.",
-                img_resp.status().as_u16()
-            ));
-        }
-        let content_type = img_resp
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .map(|s| s.split(';').next().unwrap_or("").trim().to_lowercase());
-        let mime = match content_type.as_deref() {
-            Some(ct) if ct.starts_with("image/") => ct.to_string(),
-            Some(ct) if !ct.is_empty() && ct != "application/octet-stream" => {
-                return Err("AI Horde geçersiz bir görsel yanıtı döndürdü. Tekrar dene.".to_string());
+    {
+        if resp.status().is_success() {
+            if let Ok(json) = resp.json::<Value>().await {
+                if let Some(tr) = parse_google_translate_response(&json) {
+                    return Some(tr);
+                }
             }
-            _ => "image/webp".to_string(),
-        };
-        let bytes = img_resp
-            .bytes()
-            .await
-            .map_err(|e| format!("AI Horde görsel verisi okunamadı: {e}"))?;
-        if bytes.len() <= 512 {
-            return Err("AI Horde boş görüntü döndürdü.".to_string());
         }
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-        format!("data:{mime};base64,{b64}")
-    } else if img_val.starts_with("data:image/") {
-        img_val.to_string()
-    } else {
-        format!("data:image/webp;base64,{img_val}")
-    };
+    }
 
-    Ok(ImageResponse {
-        data_url,
-        text: Some(format!("Ücretsiz AI Horde ({used_model}) ile oluşturuldu: \"{prompt}\"")),
-        model: "free-horde".to_string(),
-        provider: "aihorde".to_string(),
+    // Fallback 1: translate.googleapis.com gtx
+    if let Ok(resp) = client
+        .get("https://translate.googleapis.com/translate_a/single")
+        .query(&[
+            ("client", "gtx"),
+            ("sl", "tr"),
+            ("tl", "en"),
+            ("dt", "t"),
+            ("q", text),
+        ])
+        .timeout(Duration::from_secs(8))
+        .header("User-Agent", TRANSLATE_BROWSER_UA)
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(json) = resp.json::<Value>().await {
+                if let Some(tr) = parse_google_translate_response(&json) {
+                    return Some(tr);
+                }
+            }
+        }
+    }
+
+    // Fallback 2: MyMemory public API
+    if let Ok(resp) = client
+        .get("https://api.mymemory.translated.net/get")
+        .query(&[("q", text), ("langpair", "tr|en")])
+        .timeout(Duration::from_secs(8))
+        .header("User-Agent", TRANSLATE_BROWSER_UA)
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(json) = resp.json::<Value>().await {
+                if let Some(tr) = json
+                    .pointer("/responseData/translatedText")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case(text))
+                {
+                    return Some(tr.to_string());
+                }
+            }
+        }
+    }
+
+    None
+}
+
+pub async fn translate_to_english(text: &str) -> Result<TranslateResponse, String> {
+    let original = text.trim();
+    if original.is_empty() {
+        return Ok(TranslateResponse {
+            text: String::new(),
+            original: String::new(),
+            translated: false,
+        });
+    }
+    let client = http_client()?;
+    if let Some(tr) = translate_prompt_to_english(client, original).await {
+        let changed = !tr.eq_ignore_ascii_case(original);
+        return Ok(TranslateResponse {
+            text: tr,
+            original: original.to_string(),
+            translated: changed,
+        });
+    }
+    Ok(TranslateResponse {
+        text: original.to_string(),
+        original: original.to_string(),
+        translated: false,
     })
 }
 
@@ -633,20 +622,38 @@ pub async fn generate_image(
 
     let client = http_client()?;
 
-    if model == "free-flux" || model == "free-sana" || model.starts_with("pollinations") {
-        return generate_pollinations_image(client, prompt, "flux", "free-flux", "Pollinations")
-            .await;
-    }
+    let mut translated_out: Option<String> = None;
+    let effective_prompt: String = if payload.translate_to_en.unwrap_or(false) {
+        if let Some(tr) = translate_prompt_to_english(client, prompt).await {
+            if !tr.eq_ignore_ascii_case(prompt) {
+                translated_out = Some(tr.clone());
+            }
+            tr
+        } else {
+            prompt.to_string()
+        }
+    } else {
+        prompt.to_string()
+    };
 
-    if model == "free-horde" || model == "aihorde" {
-        return generate_free_horde_image(client, prompt).await;
+    if model == "free-flux" || model == "free-sana" || model.starts_with("pollinations") {
+        let mut res = generate_pollinations_image(
+            client,
+            &effective_prompt,
+            "flux",
+            "free-flux",
+            "Pollinations",
+        )
+        .await?;
+        res.translated_prompt = translated_out;
+        return Ok(res);
     }
 
     // Gemini Native Image Generation
     let key = api_key
         .filter(|k| !k.trim().is_empty())
         .ok_or_else(|| {
-            "Gemini görsel modeli için API anahtarı gerekli. Ücretsiz ve anahtarsız çizim için 'Ücretsiz Görsel (Pollinations)' veya 'AI Horde' modelini seçebilirsin."
+            "Gemini görsel modeli için API anahtarı gerekli. Ücretsiz ve anahtarsız çizim için 'Ücretsiz Görsel (Pollinations)' modelini seçebilirsin."
                 .to_string()
         })?;
 
@@ -655,7 +662,7 @@ pub async fn generate_image(
     let body = json!({
         "contents": [{
             "role": "user",
-            "parts": [{ "text": prompt }]
+            "parts": [{ "text": effective_prompt }]
         }],
         "generationConfig": {
             "responseModalities": ["TEXT", "IMAGE"]
@@ -683,10 +690,11 @@ pub async fn generate_image(
                 text: caption,
                 model: model.to_string(),
                 provider: "gemini".to_string(),
+                translated_prompt: translated_out,
             });
         }
         return Err(
-            "Gemini yanıt döndürdü ancak görsel verisi bulunamadı. Model seçiciden 'Ücretsiz Görsel (Pollinations)' veya 'AI Horde' deneyebilirsin."
+            "Gemini yanıt döndürdü ancak görsel verisi bulunamadı. Model seçiciden 'Ücretsiz Görsel (Pollinations)' deneyebilirsin."
                 .to_string(),
         );
     }
@@ -698,7 +706,7 @@ pub async fn generate_image(
 
     if status == 429 || status == 403 || msg.to_lowercase().contains("billing") {
         return Err(format!(
-            "Gemini görsel kotası / faturalandırma kısıtı ({status}): {msg} — Model seçiciden 'Ücretsiz Görsel (Pollinations)' veya 'AI Horde' seçeneğini anahtarsız kullanabilirsin."
+            "Gemini görsel kotası / faturalandırma kısıtı ({status}): {msg} — Model seçiciden 'Ücretsiz Görsel (Pollinations)' seçeneğini anahtarsız kullanabilirsin."
         ));
     }
 
@@ -1390,9 +1398,38 @@ mod tests {
         assert!(!list.iter().any(|m| m.id.to_lowercase().contains("omni")));
         assert!(!list.iter().any(|m| m.id == "free-sana"));
         assert!(list.iter().any(|m| m.id == "free-flux" && m.kind == "image"));
-        assert!(list.iter().any(|m| m.id == "free-horde" && m.kind == "image"));
+        assert!(!list.iter().any(|m| m.id == "free-horde"));
         assert!(!list.iter().any(|m| m.id == "gemini-3.1-flash-image"));
         assert!(!list.iter().any(|m| m.id.contains("embedding")));
+    }
+
+    #[test]
+    fn parse_google_translate_response_joins_segments() {
+        // clients5 flat string array
+        assert_eq!(
+            parse_google_translate_response(&json!(["Hello"])),
+            Some("Hello".to_string())
+        );
+        // clients5 nested array (sl=auto)
+        assert_eq!(
+            parse_google_translate_response(&json!([["Hello", "tr"]])),
+            Some("Hello".to_string())
+        );
+        // gtx nested segments
+        let sample = json!([
+            [
+                ["A quiet study desk ", "Sakin bir çalışma masası ", null, null, 1],
+                ["at night.", "gece.", null, null, 1]
+            ],
+            null,
+            "tr"
+        ]);
+        assert_eq!(
+            parse_google_translate_response(&sample),
+            Some("A quiet study desk at night.".to_string())
+        );
+        assert_eq!(parse_google_translate_response(&json!([])), None);
+        assert_eq!(parse_google_translate_response(&json!([[]])), None);
     }
 
     #[test]
@@ -1434,5 +1471,70 @@ mod tests {
         assert!(invalid_key_re().is_match("API_KEY_INVALID"));
         assert!(mentions_interactions_re().is_match("Please use Interactions API"));
         assert!(suggested_model_re().is_match("use models/gemini-2.5-flash"));
+    }
+
+    #[test]
+    fn parse_google_translate_multi_segment_clients5() {
+        assert_eq!(
+            parse_google_translate_response(&json!(["Calm study ", "desk at night."])),
+            Some("Calm study desk at night.".to_string())
+        );
+        assert_eq!(
+            parse_google_translate_response(&json!([["Calm study ", "tr"], ["desk.", "tr"]])),
+            Some("Calm study desk.".to_string())
+        );
+        assert_eq!(parse_google_translate_response(&json!(["   "])), None);
+    }
+
+    #[test]
+    fn async_edge_cases_reject_empty_inputs_without_network() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let tr = translate_to_english("   ").await.unwrap();
+            assert!(!tr.translated);
+            assert!(tr.text.is_empty());
+
+            let img_err = generate_image(
+                None,
+                ImagePayload {
+                    prompt: Some("   ".to_string()),
+                    model: Some("free-flux".to_string()),
+                    translate_to_en: Some(true),
+                },
+            )
+            .await;
+            assert!(img_err.is_err());
+
+            let chat_err = request_chat(
+                "dummy",
+                ChatPayload {
+                    message: Some("   ".to_string()),
+                    history: vec![],
+                    exams: vec![],
+                    branches: vec![],
+                    field: None,
+                    target_rank: None,
+                    model: None,
+                },
+            )
+            .await;
+            assert!(chat_err.is_err());
+
+            let analyze_err = request_analysis(
+                "dummy",
+                AnalyzePayload {
+                    exams: vec![],
+                    branches: vec![],
+                    field: None,
+                    target_rank: None,
+                    model: None,
+                },
+            )
+            .await;
+            assert!(analyze_err.is_err());
+        });
     }
 }

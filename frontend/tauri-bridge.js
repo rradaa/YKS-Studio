@@ -24,6 +24,8 @@
       invoke('ai_chat', { payload }).catch((e) => wrapError(e, 'AI sohbet isteği başarısız oldu.')),
     generateImage: (payload) =>
       invoke('ai_generate_image', { payload }).catch((e) => wrapError(e, 'Görsel oluşturulamadı.')),
+    translatePrompt: (text) =>
+      invoke('ai_translate_prompt', { text: String(text ?? '') }),
     saveImage: (dataUrl, defaultName) =>
       invoke('save_image_file', { dataUrl, defaultName: defaultName || null })
   };
@@ -35,33 +37,50 @@
   let pendingSavePayload = null;
   let saveTimer = null;
   let saveInFlight = false;
+  let inFlightPromise = null;
 
   const flushSave = (immediate = false) => {
     if (saveTimer && (immediate || !saveInFlight)) {
       clearTimeout(saveTimer);
       saveTimer = null;
     }
-    if (!pendingSavePayload || saveInFlight) {
+    if (saveInFlight) {
+      if (immediate && inFlightPromise) {
+        return inFlightPromise.then(() => (pendingSavePayload ? flushSave(true) : true));
+      }
+      return inFlightPromise || Promise.resolve(true);
+    }
+    if (!pendingSavePayload) {
       return Promise.resolve(true);
     }
     const payload = pendingSavePayload;
     pendingSavePayload = null;
     saveInFlight = true;
-    return invoke('storage_save', { data: payload })
+    inFlightPromise = invoke('storage_save', { data: payload })
       .catch((err) => {
         console.error('Disk depolama kaydı başarısız:', err);
         return false;
       })
       .finally(() => {
         saveInFlight = false;
+        inFlightPromise = null;
         if (pendingSavePayload) {
           flushSave(true);
         }
       });
+    return inFlightPromise;
   };
 
-  window.addEventListener('pagehide', () => flushSave(true));
-  window.addEventListener('beforeunload', () => flushSave(true));
+  let unloading = false;
+  const flushOnUnload = () => {
+    if (unloading) return;
+    unloading = true;
+    if (pendingSavePayload && !saveInFlight) {
+      flushSave(true);
+    }
+  };
+  window.addEventListener('pagehide', flushOnUnload);
+  window.addEventListener('beforeunload', flushOnUnload);
 
   window.desktopStorage = {
     load: () => invoke('storage_load'),
@@ -110,8 +129,17 @@
         ? tauri.window.getCurrentWindow()
         : null;
       if (win && typeof win.show === 'function') {
-        win.show().catch(() => {});
-        if (typeof win.setFocus === 'function') win.setFocus().catch(() => {});
+        const showAndFocus = () => {
+          win.show().catch(() => {});
+          if (typeof win.setFocus === 'function') win.setFocus().catch(() => {});
+        };
+        if (typeof win.isVisible === 'function') {
+          win.isVisible().then((visible) => {
+            if (!visible) showAndFocus();
+          }).catch(showAndFocus);
+        } else {
+          showAndFocus();
+        }
       }
     } catch {}
   };

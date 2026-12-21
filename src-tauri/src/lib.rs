@@ -21,6 +21,7 @@ pub fn run() {
             commands::ai_list_models,
             commands::ai_analyze,
             commands::ai_chat,
+            commands::ai_translate_prompt,
             commands::ai_generate_image,
             commands::save_image_file,
             commands::storage_load,

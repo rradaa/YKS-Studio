@@ -1,5 +1,5 @@
 use crate::dpapi;
-use crate::gemini::{self, AiResponse, AnalyzePayload, ChatPayload, ImagePayload, ImageResponse, ModelInfo};
+use crate::gemini::{self, AiResponse, AnalyzePayload, ChatPayload, ImagePayload, ImageResponse, ModelInfo, TranslateResponse};
 use crate::state::AppState;
 use crate::storage::{self, StudioData, StudioDataLoad};
 use base64::Engine;
@@ -210,6 +210,11 @@ pub async fn ai_chat(
         .get_api_key(&dir)
         .ok_or_else(|| "Önce Google Gemini API anahtarını ayarla.".to_string())?;
     gemini::request_chat(&api_key, payload).await
+}
+
+#[tauri::command]
+pub async fn ai_translate_prompt(text: String) -> Result<TranslateResponse, String> {
+    gemini::translate_to_english(&text).await
 }
 
 #[tauri::command]

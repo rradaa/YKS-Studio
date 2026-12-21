@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="description" content="TYT ve AYT denemelerini kaydet, konu eksiklerini analiz et ve gelişimini takip et."/>
   <title>YKS Studio — Deneme Takip</title>
+  <script>document.documentElement.classList.add('st-booting');</script>
   <link rel="stylesheet" href="vendor/stitch-theme.css"/>
   <script src="tauri-bridge.js"></script>
   <script defer src="vendor/chart.umd.min.js"></script>
@@ -81,7 +82,7 @@
       <!-- ============================================================== -->
       <!-- EKRAN 1: DENEMELERİM (#view-general)                           -->
       <!-- ============================================================== -->
-      <section id="view-general" class="st-view">
+      <section id="view-general" class="st-view" hidden>
         <div class="st-view-head">
           <div>
             <h1 class="st-h1">Denemelerim</h1>
@@ -283,6 +284,7 @@
                 </div>
 
                 <div class="st-toolbar-group" style="gap:8px">
+                  <button id="heroTranslateToggle" type="button" class="st-tr-toggle" hidden aria-pressed="true" title="Promptu İngilizceye çevir (Google Translate)">TR→EN</button>
                   <div class="st-model-wrap">
                     <select id="geminiModelSelect" class="st-model-select" title="Model seç">
                       <optgroup label="Sohbet">
@@ -290,7 +292,6 @@
                       </optgroup>
                       <optgroup label="Görsel">
                         <option value="free-flux">Ücretsiz Görsel (Pollinations · 1/dk)</option>
-                        <option value="free-horde">Ücretsiz Görsel (AI Horde)</option>
                       </optgroup>
                     </select>
                     <span class="st-model-chevron" aria-hidden="true">
@@ -396,180 +397,298 @@
           </div>
         </div>
       </section>
+
+      <!-- ============================================================== -->
+      <!-- EKRAN 5: YENİ / DÜZENLE DENEME (#view-new-exam, Task Flow)     -->
+      <!-- ============================================================== -->
+      <section id="view-new-exam" class="st-task-view" hidden aria-label="Deneme kayıt formu">
+        <!-- Bağlamsal Üst Bar -->
+        <header class="st-task-header">
+          <div class="st-task-header-inner">
+            <div class="st-task-header-left">
+              <button type="button" id="neBackBtn" class="st-task-back-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                <span id="neBackLabel">Denemeler</span>
+              </button>
+              <div class="st-task-brand">
+                <img src="logo.png" alt="YKS Studio Logo" class="st-task-logo"/>
+                <span id="neHeaderTitle" class="st-task-brand-title">Yeni deneme ekle</span>
+              </div>
+            </div>
+
+            <div class="st-task-header-right">
+              <button type="button" id="neResetBtn" class="st-task-ghost-pill">Temizle</button>
+              <button type="button" id="neSaveTopBtn" class="st-task-primary-pill">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span id="neSaveTopLabel">Denemeyi kaydet</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Ana Form İçeriği -->
+        <div class="st-ne-main">
+          <div class="st-ne-head">
+            <div>
+              <h1 id="nePageTitle" class="st-ne-title">Yeni deneme kaydı</h1>
+              <p class="st-ne-subtitle">Sınav türünü seç, doğru ve yanlışlarını gir; netlerin anında hesaplansın.</p>
+            </div>
+
+            <div role="tablist" aria-label="Deneme türü" class="st-ne-seg">
+              <button type="button" role="tab" aria-selected="true" data-ne-type="TYT" class="st-ne-seg-btn is-active">TYT Genel</button>
+              <button type="button" role="tab" aria-selected="false" data-ne-type="AYT" class="st-ne-seg-btn">AYT</button>
+              <button type="button" role="tab" aria-selected="false" data-ne-type="BRANS" class="st-ne-seg-btn">Branş</button>
+            </div>
+          </div>
+
+          <div class="st-ne-grid">
+            <!-- Sol Kolon -->
+            <div class="st-ne-left">
+              <!-- 1. Genel bilgiler -->
+              <div class="st-ne-card">
+                <div class="st-ne-card-head">
+                  <h2 class="st-ne-card-title">Genel bilgiler</h2>
+                  <span id="neExamBadge" class="st-badge is-indigo">TYT · 120 Soru</span>
+                </div>
+
+                <div class="st-ne-meta-grid">
+                  <label class="st-ne-field st-ne-col-6">
+                    <span class="st-ne-label">Deneme adı / yayıncı</span>
+                    <input id="neName" type="text" autocomplete="off" spellcheck="false" placeholder="Örn. 3D TYT Genel Deneme" class="st-ne-input"/>
+                  </label>
+
+                  <label class="st-ne-field st-ne-col-3">
+                    <span class="st-ne-label">Tarih</span>
+                    <input id="neDate" type="date" autocomplete="off" class="st-ne-input is-mono"/>
+                  </label>
+
+                  <label class="st-ne-field st-ne-col-3">
+                    <span class="st-ne-label">Süre (dk)</span>
+                    <input id="neDuration" type="number" min="1" max="600" autocomplete="off" placeholder="165" class="st-ne-input is-mono"/>
+                  </label>
+                </div>
+
+                <!-- AYT Alan Seçici -->
+                <div id="neAytFieldWrap" hidden class="st-ne-cond-wrap" style="grid-template-columns:1fr">
+                  <div class="st-ne-field">
+                    <span class="st-ne-label">AYT alanı</span>
+                    <div role="radiogroup" aria-label="AYT alanı" class="st-ne-field-pills">
+                      <button type="button" class="st-ne-field-pill is-active" data-ne-field="say" aria-checked="true">Sayısal (SAY)</button>
+                      <button type="button" class="st-ne-field-pill" data-ne-field="ea" aria-checked="false">Eşit Ağırlık (EA)</button>
+                      <button type="button" class="st-ne-field-pill" data-ne-field="soz" aria-checked="false">Sözel (SÖZ)</button>
+                      <button type="button" class="st-ne-field-pill" data-ne-field="dil" aria-checked="false">Yabancı Dil (DİL)</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Branş Seçici -->
+                <div id="neBranchWrap" hidden class="st-ne-cond-wrap is-3">
+                  <label class="st-ne-field">
+                    <span class="st-ne-label">Oturum</span>
+                    <select id="neBranchExamType" class="st-select">
+                      <option value="tyt">TYT</option>
+                      <option value="ayt">AYT</option>
+                    </select>
+                  </label>
+
+                  <label class="st-ne-field">
+                    <span class="st-ne-label">Branş dersi</span>
+                    <select id="neBranchSubject" class="st-select"></select>
+                  </label>
+
+                  <label class="st-ne-field">
+                    <span class="st-ne-label">Soru sayısı</span>
+                    <input id="neBranchMaxQ" type="number" min="1" max="80" value="40" autocomplete="off" class="st-ne-input is-mono"/>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 2. Ders netleri -->
+              <div class="st-ne-card is-table">
+                <div class="st-ne-card-head is-table">
+                  <div>
+                    <h2 class="st-ne-card-title">Ders netleri</h2>
+                    <p class="st-ne-card-desc">4 yanlış 1 doğruyu götürür; boş sayısı otomatik hesaplanır.</p>
+                  </div>
+                  <span class="font-mono" style="font-size:12px;font-weight:600;color:var(--text-muted);white-space:nowrap">Net = D − Y / 4</span>
+                </div>
+
+                <!-- Hızlı net girişi -->
+                <div class="st-ne-quick-strip">
+                  <div class="st-ne-quick-top">
+                    <strong style="color:var(--indigo-light)">Hızlı net girişi</strong>
+                    <span id="neQuickOrderHint" style="color:var(--text-muted)">Sıra: Türkçe · Sosyal · Mat · Fen</span>
+                  </div>
+                  <input id="neQuickInput" type="text" autocomplete="off" spellcheck="false" class="st-ne-input is-mono" placeholder="Örn: 33 5 15 3 30 4 14 4"/>
+                  <div id="neQuickPreview" class="st-quick-chips"></div>
+                </div>
+
+                <!-- Tablo başlığı -->
+                <div class="st-ne-table-head">
+                  <span class="st-ne-col-5" style="grid-column:span 5 / span 5">Ders</span>
+                  <span style="grid-column:span 2 / span 2;text-align:center">Doğru</span>
+                  <span style="grid-column:span 2 / span 2;text-align:center">Yanlış</span>
+                  <span style="grid-column:span 1 / span 1;text-align:center">Boş</span>
+                  <span style="grid-column:span 2 / span 2;text-align:right">Net</span>
+                </div>
+
+                <div id="neSubjectsContainer"></div>
+
+                <div id="neValidationBanner" hidden role="alert" class="st-ne-validation">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                  <span id="neValidationText">Doğru ve yanlış toplamı dersin soru sayısını aşamaz.</span>
+                </div>
+              </div>
+
+              <!-- 3. Yanlış / boş soru konuları (TYT & AYT) -->
+              <div id="neMistakesCard" class="st-ne-card">
+                <div class="st-ne-card-head">
+                  <div>
+                    <h2 class="st-ne-card-title">Yanlış / boş soru konuları</h2>
+                    <p class="st-ne-card-desc">Hata Defteri ile otomatik eşitlenir (isteğe bağlı).</p>
+                  </div>
+                  <button type="button" id="neAddMistakeBtn" class="st-btn st-btn-secondary st-btn-sm">+ Konu ekle</button>
+                </div>
+                <div id="neMistakeRows" style="display:flex;flex-direction:column;gap:8px"></div>
+              </div>
+            </div>
+
+            <!-- Sağ Kolon: Canlı Özet & Not -->
+            <aside class="st-ne-aside">
+              <div class="st-ne-card">
+                <div class="st-ne-card-head">
+                  <span style="font-size:12px;font-weight:700;color:var(--text-muted)">Toplam Net</span>
+                  <span id="neAccuracyBadge" class="st-badge is-success font-mono">%0.0 isabet</span>
+                </div>
+
+                <div>
+                  <p id="neTotalNet" class="st-ne-total-num">0.00</p>
+                  <p id="neTotalQuestionsSub" style="margin:4px 0 0;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums">120 soru üzerinden net</p>
+                </div>
+
+                <div class="st-ne-stat-grid">
+                  <div class="st-ne-stat-tile">
+                    <p class="st-ne-stat-lbl">Doğru</p>
+                    <p id="neTotalCorrect" class="st-ne-stat-val">0</p>
+                  </div>
+                  <div class="st-ne-stat-tile">
+                    <p class="st-ne-stat-lbl">Yanlış</p>
+                    <p id="neTotalWrong" class="st-ne-stat-val is-err">0</p>
+                  </div>
+                  <div class="st-ne-stat-tile">
+                    <p class="st-ne-stat-lbl">Boş</p>
+                    <p id="neTotalEmpty" class="st-ne-stat-val is-muted">120</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="st-ne-card" style="gap:12px">
+                <label for="neNotes" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                  <span style="font-size:12px;font-weight:600;color:var(--text)">Deneme notu</span>
+                  <span style="font-size:12px;color:var(--text-muted)">İsteğe bağlı</span>
+                </label>
+                <textarea id="neNotes" rows="3" placeholder="Zorlandığın konular, süre yönetimi veya dikkat hataları..." class="st-ne-notes"></textarea>
+              </div>
+
+              <button type="button" id="neSaveSideBtn" class="st-task-primary-pill is-lg">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span id="neSaveSideLabel">Denemeyi kaydet</span>
+              </button>
+            </aside>
+          </div>
+        </div>
+      </section>
     </main>
 
-    <!-- Alt Liquid-Glass Navigasyon Dock -->
-    <nav class="st-dock-nav" aria-label="Alt gezinme çubuğu">
-      <div class="st-dock" role="tablist" aria-label="Ana çalışma alanları">
-        <button type="button" role="tab" class="st-dock-item is-active" data-view="general" id="dockGeneral" aria-selected="true" title="Denemeler (Alt+1)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
-          <span class="st-dock-label">Denemeler</span>
-        </button>
+    <!-- Alt 2 Adalı Liquid-Glass Bar (Gezinme Dock + Animasyonlu AI Sohbet Yazma Adası) -->
+    <div class="st-bottom-bar">
+      <div class="st-bottom-bar-inner">
+        <nav class="st-dock-nav" aria-label="Alt gezinme çubuğu">
+          <div class="st-dock" role="tablist" aria-label="Ana çalışma alanları">
+            <button type="button" role="tab" class="st-dock-item" data-view="general" id="dockGeneral" aria-selected="false" title="Denemeler (Alt+1)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
+              <span class="st-dock-label">Denemeler</span>
+            </button>
 
-        <button type="button" role="tab" class="st-dock-item" data-view="branches" id="dockBranches" aria-selected="false" title="Branşlar (Alt+2)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-          <span class="st-dock-label">Branşlar</span>
-        </button>
+            <button type="button" role="tab" class="st-dock-item" data-view="branches" id="dockBranches" aria-selected="false" title="Branşlar (Alt+2)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+              <span class="st-dock-label">Branşlar</span>
+            </button>
 
-        <button type="button" role="tab" class="st-dock-item" data-view="mistakes" id="dockMistakes" aria-selected="false" title="Hata Defteri (Alt+3)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-          <span class="st-dock-label">Hata Defteri</span>
-        </button>
+            <button type="button" role="tab" class="st-dock-item" data-view="mistakes" id="dockMistakes" aria-selected="false" title="Hata Defteri (Alt+3)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+              <span class="st-dock-label">Hata Defteri</span>
+            </button>
 
-        <span class="st-dock-divider" aria-hidden="true"></span>
+            <span class="st-dock-divider" aria-hidden="true"></span>
 
-        <button type="button" role="tab" class="st-dock-item" data-view="ai" id="dockAI" aria-selected="false" title="AI Stüdyo (Alt+4)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 7.2L21.6 12l-7.2 2.8L12 22l-2.4-7.2L2.4 12l7.2-2.8L12 2z"/></svg>
-          <span class="st-dock-label">AI Stüdyo</span>
-        </button>
-      </div>
-    </nav>
-  </div>
+            <button type="button" role="tab" class="st-dock-item" data-view="ai" id="dockAI" aria-selected="false" title="AI Stüdyo (Alt+4)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 7.2L21.6 12l-7.2 2.8L12 22l-2.4-7.2L2.4 12l7.2-2.8L12 2z"/></svg>
+              <span class="st-dock-label">AI Stüdyo</span>
+            </button>
+          </div>
+        </nav>
 
-  <!-- ============================================================== -->
-  <!-- MODAL 1: YENİ / DÜZENLE DENEME (#modal)                        -->
-  <!-- ============================================================== -->
-  <div id="modal" class="st-modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <form id="examForm" class="st-modal-card is-wide" autocomplete="off">
-      <div class="st-modal-head">
-        <div>
-          <p id="modalKicker" class="st-kicker">Yeni kayıt</p>
-          <h2 id="modalTitle" class="st-modal-title" style="margin-top:3px">Deneme ekle</h2>
-        </div>
-        <button id="closeModal" type="button" class="st-btn-circle is-ghost" aria-label="Kapat">×</button>
-      </div>
+        <!-- Ada 2: Cam Mesaj Yazma Çubuğu (İlk mesajdan sonra animasyonlu açılır) -->
+        <div id="aiGlassComposer" class="st-glass-composer glass-bar">
+          <button id="glassNewChatBtn" type="button" class="st-btn-circle is-ghost st-glass-btn-circle" aria-label="Yeni sohbet" title="Yeni sohbet">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
 
-      <div class="st-modal-body">
-        <input id="editId" type="hidden"/>
-        <div class="st-form-grid">
-          <label class="st-span-2">
-            <span class="st-field-label">Deneme adı / yayıncı</span>
-            <input id="name" autocomplete="off" spellcheck="false" class="st-input" required placeholder="Örn. 3D TYT Türkiye Geneli"/>
-          </label>
-          <label>
-            <span class="st-field-label">Sınav oturumu</span>
-            <select id="examType" class="st-select">
-              <option value="tyt">TYT</option>
-              <option value="ayt">AYT</option>
+          <label for="aiGlassInput" hidden>Bir şey sor</label>
+          <input id="aiGlassInput" type="text" class="st-glass-input" autocomplete="off" spellcheck="false" placeholder="Bir şey sor…" maxlength="1500"/>
+
+          <button id="glassTranslateToggle" type="button" class="st-tr-toggle is-compact" hidden aria-pressed="true" title="Promptu İngilizceye çevir (Google Translate)">TR→EN</button>
+
+          <div class="st-glass-model-wrap">
+            <select id="aiGlassModelSelect" class="st-model-select" title="Model seç">
+              <optgroup label="Sohbet">
+                <option value="gemini-flash-lite-latest">Gemini</option>
+              </optgroup>
+              <optgroup label="Görsel">
+                <option value="free-flux">Ücretsiz Görsel (Pollinations · 1/dk)</option>
+              </optgroup>
             </select>
-          </label>
-          <label id="fieldWrap" hidden>
-            <span class="st-field-label">AYT alanı</span>
-            <select id="examField" class="st-select">
-              <option value="say">Sayısal (SAY)</option>
-              <option value="ea">Eşit Ağırlık (EA)</option>
-              <option value="soz">Sözel (SÖZ)</option>
-              <option value="dil">Yabancı Dil (DİL / YDT)</option>
-            </select>
-          </label>
-          <label>
-            <span class="st-field-label">Tarih</span>
-            <input id="date" type="date" autocomplete="off" class="st-input" required/>
-          </label>
-          <label>
-            <span class="st-field-label">Çözüm süresi (dakika)</span>
-            <input id="duration" type="number" autocomplete="off" min="1" max="600" class="st-input" required placeholder="165"/>
-          </label>
-        </div>
-
-        <div class="st-quick-box">
-          <div class="st-quick-head">
-            <strong style="color:var(--indigo-light)">Hızlı net girişi (D Y çiftleri)</strong>
-            <span id="quickOrderHint" style="color:var(--text-muted)">Sıra: Türkçe · Sosyal · Mat · Fen</span>
           </div>
-          <input id="quickExamInput" type="text" autocomplete="off" spellcheck="false" class="st-input is-mono" placeholder="Örn: 30 2 18 2 32 4 17 2"/>
-          <div id="quickExamPreview" class="st-quick-chips"></div>
+
+          <button id="aiGlassSend" type="button" class="st-btn-circle is-primary st-glass-btn-circle" aria-label="Gönder" title="Gönder">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+          </button>
         </div>
-
-        <div id="sectionCaption" class="st-divider-label">TYT ders netleri</div>
-        <div id="subjectFields" class="st-form-grid"></div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px">
-          <div>
-            <p style="margin:0;font-size:13.5px;font-weight:700;color:var(--text)">Yanlış / boş soru konuları</p>
-          </div>
-          <button id="addMistake" type="button" class="st-btn st-btn-secondary st-btn-sm">+ Konu ekle</button>
-        </div>
-        <div id="mistakeRows" style="display:flex;flex-direction:column;gap:8px"></div>
       </div>
+    </div>
 
-      <div class="st-modal-foot is-end">
-        <button id="cancelModal" type="button" class="st-btn st-btn-ghost">Vazgeç</button>
-        <button type="submit" class="st-btn st-btn-primary">Kaydet</button>
-      </div>
-    </form>
-  </div>
-
-  <!-- ============================================================== -->
-  <!-- MODAL 2: YENİ / DÜZENLE BRANŞ (#branchModal)                   -->
-  <!-- ============================================================== -->
-  <div id="branchModal" class="st-modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="branchModalTitle">
-    <form id="branchForm" class="st-modal-card" autocomplete="off">
-      <div class="st-modal-head">
-        <div>
-          <p id="branchModalKicker" class="st-kicker is-indigo">Yeni kayıt</p>
-          <h2 id="branchModalTitle" class="st-modal-title" style="margin-top:3px">Branş denemesi ekle</h2>
-        </div>
-        <button id="closeBranchModal" type="button" class="st-btn-circle is-ghost" aria-label="Kapat">×</button>
-      </div>
-
-      <div class="st-modal-body">
-        <div class="st-quick-box">
-          <div class="st-quick-head">
-            <strong style="color:var(--indigo-light)">Hızlı giriş</strong>
-            <span id="branchQuickPreview" style="color:var(--text-muted)">Örn: 32 4 veya 32 4 45 (D Y Süre)</span>
-          </div>
-          <input id="branchQuickInput" type="text" autocomplete="off" spellcheck="false" class="st-input is-mono" placeholder="32 4  veya  32 4 45"/>
-        </div>
-
-        <label>
-          <span class="st-field-label">Deneme adı / yayıncı</span>
-          <input id="branchName" autocomplete="off" spellcheck="false" class="st-input" required placeholder="Örn. 3D AYT Matematik"/>
-        </label>
-
-        <div class="st-form-grid">
-          <label>
-            <span class="st-field-label">Oturum</span>
-            <select id="branchExamType" class="st-select">
-              <option value="tyt">TYT</option>
-              <option value="ayt">AYT</option>
-            </select>
-          </label>
-          <label>
-            <span class="st-field-label">Branş</span>
-            <select id="branchSubject" class="st-select"></select>
-          </label>
-          <label>
-            <span class="st-field-label">Tarih</span>
-            <input id="branchDate" type="date" autocomplete="off" class="st-input" required/>
-          </label>
-          <label>
-            <span class="st-field-label">Soru sayısı</span>
-            <input id="branchQuestions" type="number" autocomplete="off" min="1" max="80" value="40" class="st-input" required/>
-          </label>
-          <label>
-            <span class="st-field-label">Süre (dakika)</span>
-            <input id="branchDuration" type="number" autocomplete="off" min="1" max="300" class="st-input" placeholder="40"/>
-          </label>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-            <label>
-              <span class="st-field-label">Doğru</span>
-              <input id="branchCorrect" type="number" autocomplete="off" min="0" value="0" class="st-input" required/>
-            </label>
-            <label>
-              <span class="st-field-label">Yanlış</span>
-              <input id="branchWrong" type="number" autocomplete="off" min="0" value="0" class="st-input" required/>
-            </label>
-          </div>
-        </div>
-        <p style="margin:0;font-size:12px;color:var(--text-muted)">Net otomatik hesaplanır: doğru − (yanlış ÷ 4).</p>
-      </div>
-
-      <div class="st-modal-foot is-end">
-        <button id="branchCancel" type="button" class="st-btn st-btn-ghost">Vazgeç</button>
-        <button type="submit" class="st-btn st-btn-primary">Kaydet</button>
-      </div>
-    </form>
+    <script>
+      (function () {
+        try {
+          var allowed = ['general', 'branches', 'mistakes', 'ai'];
+          var v = localStorage.getItem('tyt-studio-view') || 'general';
+          if (allowed.indexOf(v) === -1) v = 'general';
+          var viewEl = document.getElementById('view-' + v);
+          if (viewEl) viewEl.hidden = false;
+          var dockBtns = document.querySelectorAll('.st-dock-item');
+          for (var i = 0; i < dockBtns.length; i++) {
+            var b = dockBtns[i];
+            var active = b.getAttribute('data-view') === v;
+            if (active) b.classList.add('is-active');
+            b.setAttribute('aria-selected', String(active));
+          }
+          if (v === 'ai') {
+            var rawChat = localStorage.getItem('tyt-studio-chat-v2');
+            if (rawChat) {
+              var parsed = JSON.parse(rawChat);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                var subChat = document.getElementById('aiSubChat');
+                var greet = document.getElementById('gemWelcome');
+                if (subChat) subChat.classList.remove('is-empty');
+                if (greet) greet.hidden = true;
+                document.body.classList.add('is-ai-glass-chat');
+              }
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
   </div>
 
   <!-- ============================================================== -->
@@ -753,6 +872,7 @@
     const MISTAKES_META_STORE = 'tyt-studio-mistakes-meta-v1';
     const CHAT_STORE = 'tyt-studio-chat-v2';
     const MODEL_STORE = 'tyt-studio-gemini-model';
+    const TRANSLATE_STORE = 'tyt-studio-img-translate';
     const VIEW_STORE = 'tyt-studio-view';
     const DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest';
     const DEFAULT_IMAGE_MODEL = 'free-flux';
@@ -835,6 +955,7 @@
     const SVG_SPARK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L21.6 12l-7.2 2.8L12 22l-2.4-7.2L2.4 12l7.2-2.8L12 2z"/></svg>';
     const SVG_EYE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
     const SVG_EYE_OFF = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+    const SVG_TRANSLATE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>';
 
     // --- Yardımcılar (Singleton Intl + O(1) Lookup Önbellekleri) ---
     const $ = s => document.querySelector(s);
@@ -911,7 +1032,24 @@
     let examRange = 'all';
     let branchFilter = 'all';
     let mistakeFilter = 'all';
-    let branchEditingId = '';
+    let activeAiTab = 'chat';
+    let chatIsEmpty = true;
+    let chatSessionId = 0;
+    let isReloading = false;
+    let imgTranslateEnabled = localStorage.getItem(TRANSLATE_STORE) !== '0';
+    const neState = {
+      previousView: 'general',
+      type: 'TYT',
+      field: 'say',
+      editingId: '',
+      editingCollection: ''
+    };
+    const VIEW_LABELS = {
+      general: 'Denemeler',
+      branches: 'Branşlar',
+      mistakes: 'Hata Defteri',
+      ai: 'AI Stüdyo'
+    };
     let gChart = null, aChart = null, sChart = null;
     let chatHistory = [];
     let chatBusy = false;
@@ -969,6 +1107,7 @@
     }
 
     function renderActiveView() {
+      if (document.body.classList.contains('is-task-flow')) return;
       if (currentView === 'general' && dirty.general) renderGeneral();
       else if (currentView === 'general' && dirty.charts) renderCharts();
       else if (currentView === 'branches' && dirty.branches) renderBranches();
@@ -1012,13 +1151,24 @@
       return true;
     }
 
+    function syncAiGlassMode() {
+      const inTask = document.body.classList.contains('is-task-flow');
+      const active = currentView === 'ai' && activeAiTab === 'chat' && !chatIsEmpty && !inTask;
+      document.body.classList.toggle('is-ai-glass-chat', active);
+    }
+
     // --- Görünüm & Dock Yönetimi (Tembel / Dirty-Flag Render) ---
     function showView(view) {
+      if (document.body.classList.contains('is-task-flow')) {
+        closeNewExamPage(false);
+      }
       currentView = ['general', 'branches', 'mistakes', 'ai'].includes(view) ? view : 'general';
       ['general', 'branches', 'mistakes', 'ai'].forEach(v => {
         const el = $(`#view-${v}`);
         if (el) el.hidden = v !== currentView;
       });
+      const neView = $('#view-new-exam');
+      if (neView) neView.hidden = true;
       $$('.st-dock-item').forEach(btn => {
         const active = btn.dataset.view === currentView;
         btn.classList.toggle('is-active', active);
@@ -1041,24 +1191,27 @@
         refreshAiStatus(false);
       }
       safeSetStorage(VIEW_STORE, currentView);
+      syncAiGlassMode();
       window.scrollTo(0, 0);
       syncHeaderScroll();
     }
     window.showView = showView;
 
     function switchAiSubTab(tab) {
+      activeAiTab = ['chat', 'report', 'forecast'].includes(tab) ? tab : 'chat';
       $$('.ai-subtab').forEach(b => {
-        const active = b.dataset.aiTab === tab;
+        const active = b.dataset.aiTab === activeAiTab;
         b.classList.toggle('is-active', active);
         b.setAttribute('aria-selected', String(active));
       });
       const subChat = $('#aiSubChat');
       const subReport = $('#aiSubReport');
       const subForecast = $('#aiSubForecast');
-      if (subChat) subChat.hidden = tab !== 'chat';
-      if (subReport) subReport.hidden = tab !== 'report';
-      if (subForecast) subForecast.hidden = tab !== 'forecast';
-      if (tab === 'forecast' && dirty.forecast) renderForecast();
+      if (subChat) subChat.hidden = activeAiTab !== 'chat';
+      if (subReport) subReport.hidden = activeAiTab !== 'report';
+      if (subForecast) subForecast.hidden = activeAiTab !== 'forecast';
+      if (activeAiTab === 'forecast' && dirty.forecast) renderForecast();
+      syncAiGlassMode();
     }
 
     function askAiFromContext(promptText) {
@@ -1069,9 +1222,7 @@
       const modelSelect = $('#geminiModelSelect');
       if (modelSelect && isImageModel(modelSelect.value)) {
         const firstChat = availableModels.find(m => m.kind !== 'image')?.id || DEFAULT_GEMINI_MODEL;
-        modelSelect.value = firstChat;
-        syncCustomSelect(modelSelect);
-        updatePromptModeUI();
+        setModelValue(firstChat);
       }
       setTimeout(() => sendMessage(prompt), 60);
     }
@@ -1106,11 +1257,13 @@
           subjects: subjectsFor(x).map(([id, label]) => ({
             subject: label, net: x[id]?.net || 0, correct: x[id]?.correct || 0, wrong: x[id]?.wrong || 0
           })),
-          mistakes: x.mistakes || []
+          mistakes: x.mistakes || [],
+          ...(x.notes ? { notes: x.notes } : {})
         })),
         branches: branches.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-80).map(x => ({
           name: x.name, date: x.date, examType: x.examType, subject: branchSubjectLabel(x),
-          net: x.net, questions: x.questions, correct: x.correct, wrong: x.wrong, duration: x.duration
+          net: x.net, questions: x.questions, correct: x.correct, wrong: x.wrong, duration: x.duration,
+          ...(x.notes ? { notes: x.notes } : {})
         }))
       };
     }
@@ -1226,6 +1379,7 @@
                 <p class="st-row-title">${esc(x.name)}</p>
                 <p class="st-row-meta">${dateText(x.date)} · ${totals.d} Doğru · ${totals.w} Yanlış · ${totals.b} Boş · ${x.duration || 0} dk</p>
                 <div class="st-chip-row">${chips}</div>
+                ${x.notes ? `<p class="st-row-note" title="${esc(x.notes)}">${esc(x.notes)}</p>` : ''}
               </div>
             </div>
             <div class="st-list-right">
@@ -1473,6 +1627,7 @@
               <div class="st-list-col">
                 <p class="st-row-title">${esc(x.name)}</p>
                 <p class="st-row-meta">${esc(label)} · ${dateText(x.date)} · ${x.correct} Doğru · ${x.wrong} Yanlış · ${empty} Boş${x.duration ? ' · ' + x.duration + ' dk' : ''}</p>
+                ${x.notes ? `<p class="st-row-note" title="${esc(x.notes)}">${esc(x.notes)}</p>` : ''}
               </div>
             </div>
             <div class="st-list-right">
@@ -1674,32 +1829,64 @@
       if (!id) return false;
       const found = availableModels.find(m => m.id === id);
       if (found) return found.kind === 'image';
-      return id === 'free-sana' || id === 'free-flux' || id === 'free-horde' || id === 'aihorde' || id.includes('image') || id.startsWith('pollinations');
+      return id === 'free-sana' || id === 'free-flux' || id.includes('image') || id.startsWith('pollinations');
     }
 
-    function updatePromptModeUI() {
+    function syncTranslateToggleUI(imgMode) {
+      const tip = imgTranslateEnabled
+        ? 'TR→EN çeviri açık (Google Translate) — kapatmak için tıkla'
+        : 'TR→EN çeviri kapalı — açmak için tıkla';
+      [$('#heroTranslateToggle'), $('#glassTranslateToggle')].forEach(btn => {
+        if (!btn) return;
+        btn.hidden = !imgMode;
+        btn.classList.toggle('is-active', imgTranslateEnabled);
+        btn.setAttribute('aria-pressed', String(imgTranslateEnabled));
+        btn.title = tip;
+      });
+    }
+
+    function setModelValue(id) {
+      const heroSel = $('#geminiModelSelect');
+      const glassSel = $('#aiGlassModelSelect');
+      if (heroSel && [...heroSel.options].some(o => o.value === id)) {
+        heroSel.value = id;
+        syncCustomSelect(heroSel);
+      }
+      if (glassSel && [...glassSel.options].some(o => o.value === id)) {
+        glassSel.value = id;
+        syncCustomSelect(glassSel);
+      }
+      updatePromptModeUI(id);
+    }
+
+    function updatePromptModeUI(forcedId = '') {
       const modelSelect = $('#geminiModelSelect');
-      const chatSend = $('#aiChatSend');
-      const chatInput = $('#aiChatInput');
-      const id = modelSelect?.value || DEFAULT_GEMINI_MODEL;
+      const glassSelect = $('#aiGlassModelSelect');
+      const id = forcedId || modelSelect?.value || glassSelect?.value || DEFAULT_GEMINI_MODEL;
       const imgMode = isImageModel(id);
-      if (chatSend) {
-        chatSend.classList.toggle('is-image', imgMode);
-        chatSend.innerHTML = imgMode ? SVG_IMAGE : SVG_ARROW_UP;
-        chatSend.title = imgMode ? 'Görsel oluştur' : 'Gönder';
-        chatSend.setAttribute('aria-label', imgMode ? 'Görsel oluştur' : 'Gönder');
-      }
-      if (chatInput) {
-        chatInput.placeholder = imgMode ? 'Oluşturmak istediğin görseli tarif et…' : 'Bir şey sor…';
-      }
+
+      [$('#aiChatSend'), $('#aiGlassSend')].forEach(btn => {
+        if (!btn) return;
+        btn.classList.toggle('is-image', imgMode);
+        btn.innerHTML = imgMode ? SVG_IMAGE : SVG_ARROW_UP;
+        btn.title = imgMode ? 'Görsel oluştur' : 'Gönder';
+        btn.setAttribute('aria-label', imgMode ? 'Görsel oluştur' : 'Gönder');
+      });
+
+      const placeholder = imgMode ? 'Oluşturmak istediğin görseli tarif et…' : 'Bir şey sor…';
+      if ($('#aiChatInput')) $('#aiChatInput').placeholder = placeholder;
+      if ($('#aiGlassInput')) $('#aiGlassInput').placeholder = placeholder;
+
+      syncTranslateToggleUI(imgMode);
       safeSetStorage(MODEL_STORE, id);
     }
 
     function renderModelSelect(models, live) {
-      const modelSelect = $('#geminiModelSelect');
-      if (!modelSelect || !Array.isArray(models) || !models.length) return;
+      const heroSel = $('#geminiModelSelect');
+      const glassSel = $('#aiGlassModelSelect');
+      if ((!heroSel && !glassSel) || !Array.isArray(models) || !models.length) return;
       availableModels = models;
-      const prev = localStorage.getItem(MODEL_STORE) || modelSelect.value || DEFAULT_GEMINI_MODEL;
+      const prev = localStorage.getItem(MODEL_STORE) || heroSel?.value || DEFAULT_GEMINI_MODEL;
       const chatModels = models.filter(m => m.kind !== 'image');
       const imgModels = models.filter(m => m.kind === 'image');
       let opts = '';
@@ -1713,11 +1900,14 @@
           imgModels.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('') +
           '</optgroup>';
       }
-      modelSelect.innerHTML = opts;
-      if (models.some(m => m.id === prev)) modelSelect.value = prev;
-      else if (chatModels.length) modelSelect.value = chatModels[0].id;
-      syncCustomSelect(modelSelect);
-      updatePromptModeUI();
+      const nextVal = models.some(m => m.id === prev) ? prev : (chatModels[0]?.id || models[0].id);
+      [heroSel, glassSel].forEach(sel => {
+        if (!sel) return;
+        sel.innerHTML = opts;
+        sel.value = nextVal;
+        syncCustomSelect(sel);
+      });
+      updatePromptModeUI(nextVal);
     }
 
     async function syncActiveModels(silent = true, force = false) {
@@ -1759,20 +1949,53 @@
     }
 
     function setChatEmpty(isEmpty) {
-      $('#aiSubChat')?.classList.toggle('is-empty', isEmpty);
+      chatIsEmpty = !!isEmpty;
+      $('#aiSubChat')?.classList.toggle('is-empty', chatIsEmpty);
       const greet = $('#gemWelcome');
-      if (greet) greet.hidden = !isEmpty;
-      if (isEmpty && currentView === 'ai') {
+      if (greet) greet.hidden = !chatIsEmpty;
+      syncAiGlassMode();
+      if (chatIsEmpty && currentView === 'ai') {
         window.scrollTo(0, 0);
         syncHeaderScroll();
       }
     }
 
-    function appendUserRow(text) {
+    function startNewChat() {
+      chatSessionId++;
+      chatBusy = false;
+      if ($('#aiChatSend')) $('#aiChatSend').disabled = false;
+      if ($('#aiGlassSend')) $('#aiGlassSend').disabled = false;
+      chatHistory = [];
+      localStorage.removeItem(CHAT_STORE);
+      const stream = $('#aiChatMessages');
+      if (stream) stream.innerHTML = '';
+      if ($('#aiChatInput')) { $('#aiChatInput').value = ''; $('#aiChatInput').style.height = 'auto'; }
+      if ($('#aiGlassInput')) $('#aiGlassInput').value = '';
+      setChatEmpty(true);
+      setTimeout(() => $('#aiChatInput')?.focus(), 80);
+      notify('Yeni sohbet başlatıldı.');
+    }
+
+    function appendUserRow(text, originalTr = '') {
       setChatEmpty(false);
       const row = document.createElement('div');
       row.className = 'st-msg-row user';
-      row.innerHTML = `<div class="st-bubble-user">${esc(text)}</div>`;
+      if (originalTr) {
+        row.innerHTML = `
+          <div class="st-bubble-user has-orig">
+            <div class="st-bubble-main">
+              <span class="st-bubble-text">${esc(text)}</span>
+              <button type="button" class="st-bubble-orig-btn" aria-expanded="false" title="Orijinal Türkçe metni göster" aria-label="Orijinal metni göster">${SVG_TRANSLATE}</button>
+            </div>
+            <div class="st-bubble-orig" hidden>
+              <span class="st-bubble-orig-tag">TR</span>
+              <span>${esc(originalTr)}</span>
+            </div>
+          </div>
+        `;
+      } else {
+        row.innerHTML = `<div class="st-bubble-user">${esc(text)}</div>`;
+      }
       $('#aiChatMessages').appendChild(row);
       window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     }
@@ -1814,7 +2037,8 @@
       const bar = document.createElement('div');
       bar.className = 'st-img-bar';
       const lbl = document.createElement('span');
-      lbl.textContent = res.model || 'Görsel';
+      lbl.textContent = (res.model || 'Görsel') + (res.translatedPrompt ? ' · TR→EN' : '');
+      if (res.translatedPrompt) lbl.title = `EN: ${res.translatedPrompt}`;
       const saveBtn = document.createElement('button');
       saveBtn.type = 'button';
       saveBtn.className = 'st-btn st-btn-secondary st-btn-sm';
@@ -1833,13 +2057,14 @@
       window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     }
 
-    function showLoadingRow(imgMode) {
+    function showLoadingRow(imgMode, customText = '') {
       setChatEmpty(false);
       const row = document.createElement('div');
       row.className = 'st-msg-row';
       row.id = 'stLoadingRow';
+      const label = customText || 'Görsel oluşturuluyor…';
       row.innerHTML = imgMode
-        ? `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-img-shimmer">Görsel oluşturuluyor…</div>`
+        ? `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-img-shimmer">${esc(label)}</div>`
         : `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-typing"><span></span><span></span><span></span></div>`;
       $('#aiChatMessages').appendChild(row);
       window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
@@ -1857,23 +2082,53 @@
 
       const modelSelect = $('#geminiModelSelect');
       const chatInput = $('#aiChatInput');
+      const glassInput = $('#aiGlassInput');
       const chatSend = $('#aiChatSend');
+      const glassSend = $('#aiGlassSend');
       const selectedModel = modelSelect?.value || DEFAULT_GEMINI_MODEL;
       const imgMode = isImageModel(selectedModel);
+      const wasEmpty = chatIsEmpty;
+      const sessionId = chatSessionId;
 
       chatBusy = true;
       if (chatInput) { chatInput.value = ''; chatInput.style.height = 'auto'; }
+      if (glassInput) glassInput.value = '';
       if (chatSend) chatSend.disabled = true;
-
-      appendUserRow(text);
-      showLoadingRow(imgMode);
+      if (glassSend) glassSend.disabled = true;
 
       try {
         if (imgMode) {
-          const res = await ai.generateImage({ prompt: text, model: selectedModel });
+          let finalPrompt = text;
+          let wasTranslated = false;
+
+          if (imgTranslateEnabled && typeof ai.translatePrompt === 'function') {
+            showLoadingRow(true, 'İngilizceye çevriliyor…');
+            const tr = await ai.translatePrompt(text).catch(() => null);
+            if (sessionId !== chatSessionId) return;
+            $('#stLoadingRow')?.remove();
+            finalPrompt = (tr?.text || text).trim() || text;
+            wasTranslated = Boolean(tr?.translated && finalPrompt.toLowerCase() !== text.toLowerCase());
+            appendUserRow(finalPrompt, wasTranslated ? text : '');
+            showLoadingRow(true, 'Görsel oluşturuluyor…');
+          } else {
+            appendUserRow(text);
+            showLoadingRow(true, 'Görsel oluşturuluyor…');
+          }
+
+          const res = await ai.generateImage({
+            prompt: finalPrompt,
+            model: selectedModel,
+            translateToEn: false
+          });
+          if (sessionId !== chatSessionId) return;
           $('#stLoadingRow')?.remove();
-          appendImageResultRow(res, text);
+          if (wasTranslated && !res.translatedPrompt) {
+            res.translatedPrompt = finalPrompt;
+          }
+          appendImageResultRow(res, finalPrompt);
         } else {
+          appendUserRow(text);
+          showLoadingRow(false);
           // Geçmişi yeni mesajı eklemeden önce gönder (aksi halde kullanıcı mesajı 2 kez gidiyor)
           const historySnapshot = chatHistory.slice(-16);
           const snap = aiSnapshot();
@@ -1887,6 +2142,7 @@
             field: $('#forecastField')?.value || 'say',
             targetRank: Number($('#targetRank')?.value) || null
           });
+          if (sessionId !== chatSessionId) return;
           $('#stLoadingRow')?.remove();
           const reply = result?.text || 'Yanıt boş döndü.';
           appendAiRow(formatMd(reply), result?.model || selectedModel);
@@ -1896,12 +2152,20 @@
           safeSetStorage(CHAT_STORE, JSON.stringify(chatHistory.slice(-30)));
         }
       } catch (err) {
+        if (sessionId !== chatSessionId) return;
         $('#stLoadingRow')?.remove();
         appendAiRow(esc(err?.message || 'Bir hata oluştu.'));
       } finally {
-        chatBusy = false;
-        if (chatSend) chatSend.disabled = false;
-        chatInput?.focus();
+        if (sessionId === chatSessionId) {
+          chatBusy = false;
+          if (chatSend) chatSend.disabled = false;
+          if (glassSend) glassSend.disabled = false;
+          const focusTarget = (document.body.classList.contains('is-ai-glass-chat') || wasEmpty)
+            ? glassInput
+            : chatInput;
+          if (wasEmpty) setTimeout(() => focusTarget?.focus(), 220);
+          else focusTarget?.focus();
+        }
       }
     }
 
@@ -2284,38 +2548,204 @@
     function openBackdrop(el) { el?.classList.remove('is-hidden'); }
     function closeBackdrop(el) { el?.classList.add('is-hidden'); }
 
-    // Deneme Modalı
-    function updateQuickOrderHint() {
-      const list = $('#examType').value === 'ayt' ? AYT[$('#examField').value] : TYT;
-      $('#quickOrderHint').textContent = 'Sıra: ' + list.map(([, label]) => label.replace(' Bilimleri', '').replace('Türk Dili ve ', '').split(' ')[0]).join(' · ');
+    // --- Tam Sayfa Yeni / Düzenle Deneme Akışı (#view-new-exam) ---
+    function getNeSubjectCatalog() {
+      if (neState.type === 'BRANS') {
+        const bType = $('#neBranchExamType')?.value || 'tyt';
+        const bSub = $('#neBranchSubject')?.value || 'matematik';
+        const info = branchSubjectInfo(bType, bSub);
+        const max = Math.max(1, Math.min(80, Number($('#neBranchMaxQ')?.value) || info[2] || 40));
+        return [[bSub, info[1], max]];
+      }
+      return neState.type === 'AYT' ? (AYT[neState.field] || AYT.say) : TYT;
     }
 
-    function renderExamSubjectFields(values = {}) {
-      const list = $('#examType').value === 'ayt' ? AYT[$('#examField').value] : TYT;
-      $('#sectionCaption').textContent = $('#examType').value === 'ayt' ? `AYT · ${FIELD_NAMES[$('#examField').value]} ders netleri` : 'TYT ders netleri';
-      $('#subjectFields').innerHTML = list.map(([id, label, max]) => `
-        <div class="st-subject-card">
-          <div class="st-subject-card-head">
-            <div>
-              <p style="margin:0;font-size:13.5px;font-weight:700;color:var(--text)">${esc(label)}</p>
-              <p style="margin:2px 0 0;font-size:11px;color:var(--text-muted)">${max} soru</p>
+    function updateNeBadgeAndHint() {
+      const badge = $('#neExamBadge');
+      const hint = $('#neQuickOrderHint');
+      const quickInp = $('#neQuickInput');
+      if (neState.type === 'TYT') {
+        if (badge) badge.textContent = 'TYT · 120 Soru';
+        if (hint) hint.textContent = 'Sıra: Türkçe · Sosyal · Mat · Fen';
+        if (quickInp) quickInp.placeholder = 'Örn: 33 5 15 3 30 4 14 4';
+      } else if (neState.type === 'AYT') {
+        const list = AYT[neState.field] || AYT.say;
+        const totalQ = list.reduce((s, x) => s + x[2], 0);
+        if (badge) badge.textContent = `AYT ${FIELD_NAMES[neState.field] || 'SAY'} · ${totalQ} Soru`;
+        if (hint) hint.textContent = 'Sıra: ' + list.map(([, label]) => label.replace(' Bilimleri', '').replace('Türk Dili ve ', '').split(' ')[0]).join(' · ');
+        if (quickInp) quickInp.placeholder = 'Örn: ' + list.map(() => '10 2').join(' ');
+      } else {
+        const max = Math.max(1, Math.min(80, Number($('#neBranchMaxQ')?.value) || 40));
+        if (badge) badge.textContent = `Branş · ${max} Soru`;
+        if (hint) hint.textContent = 'Format: D Y  veya  D Y Süre';
+        if (quickInp) quickInp.placeholder = 'Örn: 32 4  veya  32 4 45';
+      }
+    }
+
+    function renderNeBranchSubjects(selected = '') {
+      const type = $('#neBranchExamType')?.value || 'tyt';
+      const sel = $('#neBranchSubject');
+      if (!sel) return;
+      const opts = BRANCH_SUBJECTS[type] || [];
+      sel.innerHTML = opts.map(([id, label, count]) =>
+        `<option value="${esc(id)}" data-count="${count}">${esc(label)} (${count} soru)</option>`
+      ).join('');
+      if (selected && opts.some(x => x[0] === selected)) sel.value = selected;
+      syncCustomSelect(sel);
+      const activeOpt = sel.selectedOptions[0];
+      if (!neState.editingId && activeOpt?.dataset.count && $('#neBranchMaxQ')) {
+        $('#neBranchMaxQ').value = activeOpt.dataset.count;
+      }
+    }
+
+    function renderNeSubjects(values = {}) {
+      const container = $('#neSubjectsContainer');
+      if (!container) return;
+      const list = getNeSubjectCatalog();
+      container.innerHTML = list.map(([id, label, max]) => {
+        const rawD = values[id]?.correct ?? '';
+        const rawW = values[id]?.wrong ?? '';
+        const dNum = rawD === '' ? 0 : Number(rawD);
+        const wNum = rawW === '' ? 0 : Number(rawW);
+        const empty = Math.max(0, max - (dNum + wNum));
+        const net = calcNet(dNum, wNum).toFixed(2);
+        return `
+          <div class="st-ne-subject-row" data-sid="${esc(id)}" data-max="${max}">
+            <div style="grid-column:span 5 / span 5;min-width:0">
+              <p class="st-ne-subj-name">${esc(label)}</p>
+              <p class="st-ne-subj-max">${max} soru</p>
             </div>
-            <span id="net_${id}" class="st-badge is-indigo font-mono">${nfmt(values[id]?.net)} net</span>
+            <div style="grid-column:span 2 / span 2">
+              <input type="number" min="0" max="${max}" value="${esc(rawD)}" placeholder="0" data-ne-k="correct" aria-label="${esc(label)} doğru sayısı" class="st-ne-input is-mono is-center ne-input-d"/>
+            </div>
+            <div style="grid-column:span 2 / span 2">
+              <input type="number" min="0" max="${max}" value="${esc(rawW)}" placeholder="0" data-ne-k="wrong" aria-label="${esc(label)} yanlış sayısı" class="st-ne-input is-mono is-center ne-input-w"/>
+            </div>
+            <div class="st-ne-cell-empty ne-cell-empty" style="grid-column:span 1 / span 1">${empty}</div>
+            <div class="st-ne-cell-net ne-cell-net" style="grid-column:span 2 / span 2">${net}</div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-            <label><span class="st-field-label">Doğru</span><input data-s="${id}" data-k="correct" type="number" autocomplete="off" min="0" max="${max}" required class="st-input scoreInput" value="${values[id]?.correct ?? ''}" placeholder="0"/></label>
-            <label><span class="st-field-label">Yanlış</span><input data-s="${id}" data-k="wrong" type="number" autocomplete="off" min="0" max="${max}" required class="st-input scoreInput" value="${values[id]?.wrong ?? ''}" placeholder="0"/></label>
-          </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
+      recalcNe();
     }
 
-    function addMistakeEditorRow(m = {}) {
-      const catalog = $('#examType').value === 'ayt' ? AYT[$('#examField').value] : TYT;
+    function recalcNe() {
+      const rows = $$('#neSubjectsContainer .st-ne-subject-row');
+      let totalD = 0, totalW = 0, totalMax = 0;
+      let hasError = false;
+      let errMsg = 'Doğru ve yanlış toplamı dersin soru sayısını aşamaz.';
+
+      rows.forEach(row => {
+        const max = Number(row.dataset.max) || 0;
+        const dInp = row.querySelector('.ne-input-d');
+        const wInp = row.querySelector('.ne-input-w');
+        const emptyCell = row.querySelector('.ne-cell-empty');
+        const netCell = row.querySelector('.ne-cell-net');
+
+        const dRaw = Number(dInp?.value || 0);
+        const wRaw = Number(wInp?.value || 0);
+        const nonInt = !Number.isFinite(dRaw) || !Number.isFinite(wRaw) || !Number.isInteger(dRaw) || !Number.isInteger(wRaw);
+        const invalid = nonInt || dRaw < 0 || wRaw < 0 || (dRaw + wRaw > max);
+        if (invalid) {
+          hasError = true;
+          if (nonInt) errMsg = 'Doğru ve yanlış sayıları tam sayı olmalıdır.';
+          else if (dRaw < 0 || wRaw < 0) errMsg = 'Doğru ve yanlış sayıları negatif olamaz.';
+          dInp?.classList.add('is-invalid');
+          wInp?.classList.add('is-invalid');
+        } else {
+          dInp?.classList.remove('is-invalid');
+          wInp?.classList.remove('is-invalid');
+        }
+
+        const d = Math.max(0, dRaw);
+        const w = Math.max(0, wRaw);
+        const empty = Math.max(0, max - (d + w));
+        const net = calcNet(d, w);
+
+        if (emptyCell) emptyCell.textContent = String(empty);
+        if (netCell) netCell.textContent = net.toFixed(2);
+
+        totalD += d;
+        totalW += w;
+        totalMax += max;
+      });
+
+      const banner = $('#neValidationBanner');
+      if (banner) {
+        banner.hidden = !hasError;
+        const txt = $('#neValidationText');
+        if (txt) txt.textContent = errMsg;
+      }
+
+      const totalEmpty = Math.max(0, totalMax - (totalD + totalW));
+      const totalNet = calcNet(totalD, totalW);
+      const accuracy = totalMax > 0 ? Math.max(0, (totalNet / totalMax) * 100) : 0;
+
+      if ($('#neTotalNet')) $('#neTotalNet').textContent = totalNet.toFixed(2);
+      if ($('#neTotalQuestionsSub')) $('#neTotalQuestionsSub').textContent = `${totalMax} soru üzerinden net`;
+      if ($('#neTotalCorrect')) $('#neTotalCorrect').textContent = String(totalD);
+      if ($('#neTotalWrong')) $('#neTotalWrong').textContent = String(totalW);
+      if ($('#neTotalEmpty')) $('#neTotalEmpty').textContent = String(totalEmpty);
+      if ($('#neAccuracyBadge')) $('#neAccuracyBadge').textContent = `%${accuracy.toFixed(1)} isabet`;
+      return !hasError;
+    }
+
+    function applyNeQuick() {
+      const nums = parseNums($('#neQuickInput')?.value);
+      const preview = $('#neQuickPreview');
+      if (!preview) return;
+      if (!nums.length) { preview.innerHTML = ''; return; }
+
+      if (neState.type === 'BRANS') {
+        const row = $('#neSubjectsContainer .st-ne-subject-row');
+        if (!row) return;
+        const max = Number(row.dataset.max) || 40;
+        const c = nums[0] || 0;
+        const w = nums.length > 1 ? (nums[1] || 0) : 0;
+        const dur = nums.length > 2 ? nums[2] : null;
+        const dInp = row.querySelector('.ne-input-d');
+        const wInp = row.querySelector('.ne-input-w');
+        if (dInp) dInp.value = c;
+        if (wInp) wInp.value = w;
+        if (dur !== null && $('#neDuration')) $('#neDuration').value = dur;
+        const over = c + w > max;
+        const net = calcNet(c, w);
+        preview.innerHTML = `<span class="st-quick-chip ${over ? 'is-err' : ''}">${c}D ${w}Y → ${nfmt(net)} net${dur !== null ? ' · ' + dur + ' dk' : ''}${over ? ' (max ' + max + ')' : ''}</span>`;
+        recalcNe();
+        return;
+      }
+
+      const list = getNeSubjectCatalog();
+      const chips = [];
+      for (let i = 0; i < list.length; i++) {
+        const dIdx = i * 2;
+        if (dIdx >= nums.length) break;
+        const [sid, label, max] = list[i];
+        const c = nums[dIdx] || 0;
+        const w = (dIdx + 1 < nums.length) ? (nums[dIdx + 1] || 0) : 0;
+        const row = $(`#neSubjectsContainer .st-ne-subject-row[data-sid="${sid}"]`);
+        if (row) {
+          const dInp = row.querySelector('.ne-input-d');
+          const wInp = row.querySelector('.ne-input-w');
+          if (dInp) dInp.value = c;
+          if (wInp) wInp.value = w;
+        }
+        const net = calcNet(c, w);
+        const over = c + w > max;
+        chips.push(`<span class="st-quick-chip ${over ? 'is-err' : ''}">${esc(label.split(' ')[0])}: ${c}D ${w}Y (${nfmt(net)})${over ? ' max ' + max : ''}</span>`);
+      }
+      preview.innerHTML = chips.join('');
+      recalcNe();
+    }
+
+    function addNeMistakeRow(m = {}) {
+      const container = $('#neMistakeRows');
+      if (!container) return;
+      const catalog = neState.type === 'AYT' ? (AYT[neState.field] || AYT.say) : TYT;
       const row = document.createElement('div');
       row.className = 'st-mistake-editor-row mistake-row';
       row.innerHTML = `
-        <select data-m="subject" class="st-select">${catalog.map(([id, label]) => `<option value="${id}" ${m.subject === id ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+        <select data-m="subject" class="st-select">${catalog.map(([id, label]) => `<option value="${esc(id)}" ${m.subject === id ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
         <select data-m="topic" class="st-select"></select>
         <select data-m="type" class="st-select">${ERROR_TYPES.map(t => `<option ${m.type === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
         <input data-m="count" type="number" autocomplete="off" min="1" max="80" value="${m.count || 1}" class="st-input" aria-label="Soru sayısı"/>
@@ -2334,7 +2764,9 @@
             inp.className = 'st-input';
             inp.placeholder = 'Konu adı...';
             inp.setAttribute('data-m', 'topic');
-            sel.replaceWith(inp);
+            const wrap = sel.closest('.st-cselect-wrap');
+            if (wrap) wrap.replaceWith(inp);
+            else sel.replaceWith(inp);
             topicEl = inp;
             inp.focus();
           } else {
@@ -2352,97 +2784,252 @@
         }
         const arr = TOPICS[sub.value] || ['Diğer'];
         topicEl.innerHTML = arr.map(t => `<option ${selectedTopic === t ? 'selected' : ''}>${esc(t)}</option>`).join('') + '<option value="__other">Özel konu…</option>';
-        if (selectedTopic && !arr.includes(selectedTopic)) topicEl.insertAdjacentHTML('beforeend', `<option selected>${esc(selectedTopic)}</option>`);
+        if (selectedTopic && !arr.includes(selectedTopic)) {
+          topicEl.insertAdjacentHTML('beforeend', `<option selected>${esc(selectedTopic)}</option>`);
+        }
+        syncCustomSelect(topicEl);
         bindTopicSelect(topicEl);
       };
       sub.onchange = () => { selectedTopic = ''; fillTopics(); };
       fillTopics();
       row.querySelector('.removeMistake').onclick = () => row.remove();
-      $('#mistakeRows').appendChild(row);
+      container.appendChild(row);
     }
 
-    function applyQuickExam() {
-      const nums = parseNums($('#quickExamInput')?.value);
-      const preview = $('#quickExamPreview');
-      if (!nums.length) { preview.innerHTML = ''; return; }
-      const list = $('#examType').value === 'ayt' ? AYT[$('#examField').value] : TYT;
-      const chips = [];
-      for (let i = 0; i < list.length; i++) {
-        const dIdx = i * 2;
-        if (dIdx >= nums.length) break;
-        const [sid, label, max] = list[i];
-        const c = nums[dIdx] || 0;
-        const w = (dIdx + 1 < nums.length) ? (nums[dIdx + 1] || 0) : 0;
-        const cEl = $(`[data-s="${sid}"][data-k="correct"]`);
-        const wEl = $(`[data-s="${sid}"][data-k="wrong"]`);
-        if (cEl) cEl.value = c;
-        if (wEl) wEl.value = w;
-        const net = calcNet(c, w);
-        const netEl = $(`#net_${sid}`);
-        if (netEl) netEl.textContent = `${nfmt(net)} net`;
-        const over = c + w > max;
-        chips.push(`<span class="st-quick-chip ${over ? 'is-err' : ''}">${esc(label.split(' ')[0])}: ${c}D ${w}Y (${nfmt(net)})${over ? ' max ' + max : ''}</span>`);
+    function setNeType(nextType, opts = {}) {
+      neState.type = ['TYT', 'AYT', 'BRANS'].includes(nextType) ? nextType : 'TYT';
+      $$('.st-ne-seg-btn').forEach(btn => {
+        const t = btn.dataset.neType;
+        const active = t === neState.type;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', String(active));
+        if (neState.editingId) {
+          btn.disabled = neState.editingCollection === 'branches' ? t !== 'BRANS' : t === 'BRANS';
+        } else {
+          btn.disabled = false;
+        }
+      });
+
+      if ($('#neAytFieldWrap')) $('#neAytFieldWrap').hidden = neState.type !== 'AYT';
+      if ($('#neBranchWrap')) $('#neBranchWrap').hidden = neState.type !== 'BRANS';
+      if ($('#neMistakesCard')) $('#neMistakesCard').hidden = neState.type === 'BRANS';
+
+      if (!opts.keepDuration && $('#neDuration')) {
+        $('#neDuration').value = neState.type === 'AYT' ? '180' : (neState.type === 'BRANS' ? '40' : '165');
       }
-      preview.innerHTML = chips.join('');
+      if (!opts.keepQuick) {
+        if ($('#neQuickInput')) $('#neQuickInput').value = '';
+        if ($('#neQuickPreview')) $('#neQuickPreview').innerHTML = '';
+      }
+      if (!opts.keepMistakes && $('#neMistakeRows')) {
+        $('#neMistakeRows').innerHTML = '';
+      }
+
+      if (neState.type === 'BRANS' && !opts.skipBranchInit) {
+        renderBranchOptionsForNe(opts.branchSubject || '');
+      }
+      updateNeBadgeAndHint();
+      renderNeSubjects(opts.values || {});
     }
 
-    function openExamModal(item = null) {
-      $('#examForm').reset();
-      $('#editId').value = item?.id || '';
-      $('#name').value = item?.name || '';
-      $('#date').value = item?.date || today();
-      $('#examType').value = item?.examType || 'tyt';
-      $('#examField').value = item?.field || 'say';
-      syncCustomSelect($('#examType'));
-      syncCustomSelect($('#examField'));
-      $('#fieldWrap').hidden = $('#examType').value !== 'ayt';
-      $('#duration').value = item?.duration ?? ($('#examType').value === 'ayt' ? '180' : '165');
-      $('#modalTitle').textContent = item ? 'Denemeyi düzenle' : 'Deneme ekle';
-      $('#modalKicker').textContent = item ? 'Kayıt düzenle' : 'Yeni kayıt';
-      $('#quickExamInput').value = '';
-      $('#quickExamPreview').innerHTML = '';
-      updateQuickOrderHint();
-      renderExamSubjectFields(item || {});
-      $('#mistakeRows').innerHTML = '';
-      (item?.mistakes || []).forEach(m => addMistakeEditorRow(m));
-      openBackdrop($('#modal'));
-      setTimeout(() => $('#name').focus(), 40);
+    function renderBranchOptionsForNe(selected = '') {
+      renderNeBranchSubjects(selected);
     }
 
-    // Branş Modalı (data-count hatası düzeltilmiş)
-    function renderBranchSubjectOptions(selected = '') {
-      const type = $('#branchExamType').value;
-      const opts = BRANCH_SUBJECTS[type] || [];
-      $('#branchSubject').innerHTML = opts.map(([id, label, count]) =>
-        `<option value="${esc(id)}" data-count="${count}">${esc(label)} (${count} Soru)</option>`
-      ).join('');
-      if (opts.some(x => x[0] === selected)) $('#branchSubject').value = selected;
-      syncCustomSelect($('#branchSubject'));
-      const activeOpt = $('#branchSubject').selectedOptions[0];
-      if (!branchEditingId && activeOpt?.dataset.count) {
-        $('#branchQuestions').value = activeOpt.dataset.count;
+    function syncNeFieldPills() {
+      $$('[data-ne-field]').forEach(btn => {
+        const active = btn.dataset.neField === neState.field;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+      });
+    }
+
+    function openNewExamPage({ type = 'TYT', item = null } = {}) {
+      closeCustomSelect();
+      neState.previousView = currentView || 'general';
+      neState.editingId = item?.id || '';
+      neState.editingCollection = item ? (type === 'BRANS' ? 'branches' : 'exams') : '';
+      neState.field = item?.field || 'say';
+
+      const backLbl = $('#neBackLabel');
+      if (backLbl) backLbl.textContent = VIEW_LABELS[neState.previousView] || 'Denemeler';
+
+      const isEdit = !!item;
+      const headerTitle = isEdit
+        ? (type === 'BRANS' ? 'Branş denemesini düzenle' : 'Denemeyi düzenle')
+        : 'Yeni deneme ekle';
+      const pageTitle = isEdit
+        ? (type === 'BRANS' ? 'Branş kaydını düzenle' : 'Deneme kaydını düzenle')
+        : 'Yeni deneme kaydı';
+      const saveLabel = isEdit ? 'Değişiklikleri kaydet' : 'Denemeyi kaydet';
+
+      if ($('#neHeaderTitle')) $('#neHeaderTitle').textContent = headerTitle;
+      if ($('#nePageTitle')) $('#nePageTitle').textContent = pageTitle;
+      if ($('#neSaveTopLabel')) $('#neSaveTopLabel').textContent = saveLabel;
+      if ($('#neSaveSideLabel')) $('#neSaveSideLabel').textContent = saveLabel;
+
+      if ($('#neName')) $('#neName').value = item?.name || '';
+      if ($('#neDate')) $('#neDate').value = item?.date || today();
+      if ($('#neNotes')) $('#neNotes').value = item?.notes || '';
+      if ($('#neQuickInput')) $('#neQuickInput').value = '';
+      if ($('#neQuickPreview')) $('#neQuickPreview').innerHTML = '';
+
+      syncNeFieldPills();
+
+      const values = {};
+      if (type === 'BRANS') {
+        const bType = item?.examType || 'tyt';
+        if ($('#neBranchExamType')) {
+          $('#neBranchExamType').value = bType;
+          syncCustomSelect($('#neBranchExamType'));
+        }
+        renderNeBranchSubjects(item?.subject || '');
+        if (item?.questions && $('#neBranchMaxQ')) $('#neBranchMaxQ').value = item.questions;
+        const activeSub = $('#neBranchSubject')?.value || item?.subject || 'matematik';
+        if (item) {
+          values[activeSub] = { correct: item.correct ?? 0, wrong: item.wrong ?? 0 };
+        }
+        if ($('#neDuration')) $('#neDuration').value = item?.duration ?? '40';
+        setNeType('BRANS', { keepDuration: true, skipBranchInit: true, values });
+      } else {
+        const resolvedType = item ? (item.examType === 'ayt' ? 'AYT' : 'TYT') : type;
+        if (item) {
+          const list = resolvedType === 'AYT' ? (AYT[neState.field] || AYT.say) : TYT;
+          list.forEach(([sid]) => {
+            if (item[sid]) values[sid] = { correct: item[sid].correct ?? 0, wrong: item[sid].wrong ?? 0 };
+          });
+        }
+        if ($('#neDuration')) $('#neDuration').value = item?.duration ?? (resolvedType === 'AYT' ? '180' : '165');
+        setNeType(resolvedType, { keepDuration: true, values });
+        if ($('#neMistakeRows')) {
+          $('#neMistakeRows').innerHTML = '';
+          (item?.mistakes || []).forEach(m => addNeMistakeRow(m));
+        }
+      }
+
+      ['general', 'branches', 'mistakes', 'ai'].forEach(v => {
+        const el = $(`#view-${v}`);
+        if (el) el.hidden = true;
+      });
+      const neView = $('#view-new-exam');
+      if (neView) neView.hidden = false;
+      document.body.classList.add('is-task-flow');
+      syncAiGlassMode();
+      window.scrollTo(0, 0);
+      setTimeout(() => $('#neName')?.focus(), 40);
+    }
+
+    function closeNewExamPage(restoreView = true) {
+      closeCustomSelect();
+      document.body.classList.remove('is-task-flow');
+      const neView = $('#view-new-exam');
+      if (neView) neView.hidden = true;
+      neState.editingId = '';
+      neState.editingCollection = '';
+      if (restoreView) {
+        showView(neState.previousView || 'general');
+      } else {
+        syncAiGlassMode();
       }
     }
 
-    function openBranchModal(item = null) {
-      branchEditingId = item?.id || '';
-      $('#branchForm').reset();
-      $('#branchExamType').value = item?.examType || 'tyt';
-      syncCustomSelect($('#branchExamType'));
-      renderBranchSubjectOptions(item?.subject || '');
-      $('#branchDate').value = item?.date || today();
-      $('#branchName').value = item?.name || '';
-      if (item?.questions) $('#branchQuestions').value = item.questions;
-      $('#branchDuration').value = item?.duration || '';
-      $('#branchCorrect').value = item?.correct ?? '';
-      $('#branchWrong').value = item?.wrong ?? '';
-      $('#branchQuickInput').value = '';
-      $('#branchQuickPreview').textContent = 'Örn: 32 4 veya 32 4 45 (D Y Süre)';
-      $('#branchQuickPreview').style.color = 'var(--text-muted)';
-      $('#branchModalTitle').textContent = item ? 'Branş denemesini düzenle' : 'Branş denemesi ekle';
-      $('#branchModalKicker').textContent = item ? 'Kayıt düzenle' : 'Yeni kayıt';
-      openBackdrop($('#branchModal'));
-      setTimeout(() => $('#branchName').focus(), 40);
+    function resetNeForm() {
+      $$('#neSubjectsContainer .ne-input-d, #neSubjectsContainer .ne-input-w').forEach(inp => {
+        inp.value = '';
+      });
+      if ($('#neQuickInput')) $('#neQuickInput').value = '';
+      if ($('#neQuickPreview')) $('#neQuickPreview').innerHTML = '';
+      recalcNe();
+      notify('Net alanları temizlendi.');
+    }
+
+    function handleNeSave() {
+      const name = ($('#neName')?.value || '').trim();
+      if (!name) {
+        notify('Deneme adı boş olamaz.');
+        $('#neName')?.focus();
+        return;
+      }
+      const date = $('#neDate')?.value || today();
+      const duration = Math.max(0, Number($('#neDuration')?.value) || 0);
+      const notes = ($('#neNotes')?.value || '').trim();
+
+      if (!recalcNe()) {
+        notify('Lütfen hatalı doğru/yanlış değerlerini düzelt.');
+        return;
+      }
+
+      if (neState.type === 'BRANS') {
+        const row = $('#neSubjectsContainer .st-ne-subject-row');
+        const questions = Math.max(1, Math.min(80, Number($('#neBranchMaxQ')?.value) || 40));
+        const correct = Number(row?.querySelector('.ne-input-d')?.value || 0);
+        const wrong = Number(row?.querySelector('.ne-input-w')?.value || 0);
+        if (correct < 0 || wrong < 0) { notify('Doğru ve yanlış negatif olamaz.'); return; }
+        if (correct + wrong > questions) { notify('Doğru + yanlış soru sayısını aşamaz.'); return; }
+
+        const item = {
+          id: neState.editingId || makeId(),
+          name,
+          examType: $('#neBranchExamType')?.value || 'tyt',
+          subject: $('#neBranchSubject')?.value || 'matematik',
+          date,
+          questions,
+          duration,
+          correct,
+          wrong,
+          net: +calcNet(correct, wrong).toFixed(2),
+          ...(notes ? { notes } : {})
+        };
+        const idx = branches.findIndex(x => x.id === item.id);
+        if (idx < 0) branches.push(item); else branches[idx] = item;
+        persistBranches();
+        closeNewExamPage(false);
+        showView('branches');
+        notify(idx < 0 ? 'Branş denemesi kaydedildi.' : 'Branş denemesi güncellendi.');
+        return;
+      }
+
+      const examType = neState.type === 'AYT' ? 'ayt' : 'tyt';
+      const exam = {
+        id: neState.editingId || makeId(),
+        name,
+        date,
+        duration,
+        examType,
+        field: neState.field || 'say',
+        mistakes: [],
+        ...(notes ? { notes } : {})
+      };
+      const list = subjectsFor(exam);
+      let total = 0;
+      for (const [sid, label, max] of list) {
+        const row = $(`#neSubjectsContainer .st-ne-subject-row[data-sid="${sid}"]`);
+        const correct = Number(row?.querySelector('.ne-input-d')?.value || 0);
+        const wrong = Number(row?.querySelector('.ne-input-w')?.value || 0);
+        if (correct < 0 || wrong < 0) { notify(`${label}: doğru ve yanlış negatif olamaz.`); return; }
+        if (correct + wrong > max) { notify(`${label}: doğru + yanlış ${max} soruyu aşamaz.`); return; }
+        exam[sid] = { correct, wrong, net: calcNet(correct, wrong) };
+        total += exam[sid].net;
+      }
+      exam.total = +total.toFixed(2);
+      $$('#neMistakeRows .mistake-row').forEach(row => {
+        const topicEl = row.querySelector('[data-m="topic"]');
+        const topic = String(topicEl?.value || '').trim();
+        if (!topic || topic === '__other') return;
+        exam.mistakes.push({
+          subject: row.querySelector('[data-m="subject"]').value,
+          topic,
+          type: row.querySelector('[data-m="type"]').value,
+          count: Math.max(1, Number(row.querySelector('[data-m="count"]').value) || 1)
+        });
+      });
+
+      const idx = data.findIndex(x => x.id === exam.id);
+      if (idx < 0) data.push(exam); else data[idx] = exam;
+      persistExams();
+      closeNewExamPage(false);
+      showView('general');
+      notify(idx < 0 ? 'Deneme kaydedildi.' : 'Deneme güncellendi.');
     }
 
     // Lightbox (Tam donanımlı, sade yüzer cam arayüz)
@@ -2651,7 +3238,7 @@
         const editBtn = e.target.closest('[data-exam-edit]');
         if (editBtn) {
           const item = data.find(x => x.id === editBtn.dataset.examEdit);
-          if (item) openExamModal(item);
+          if (item) openNewExamPage({ type: item.examType === 'ayt' ? 'AYT' : 'TYT', item });
           return;
         }
         const delBtn = e.target.closest('[data-exam-del]');
@@ -2674,7 +3261,7 @@
         const editBtn = e.target.closest('[data-br-edit]');
         if (editBtn) {
           const item = branches.find(b => b.id === editBtn.dataset.brEdit);
-          if (item) openBranchModal(item);
+          if (item) openNewExamPage({ type: 'BRANS', item });
           return;
         }
         const delBtn = e.target.closest('[data-br-del]');
@@ -2710,17 +3297,6 @@
           persistMistakesMeta();
           notify('Hata notu silindi.');
         }
-      });
-
-      $('#subjectFields')?.addEventListener('input', e => {
-        const inp = e.target.closest('.scoreInput');
-        if (!inp) return;
-        const sid = inp.dataset.s;
-        if (!sid) return;
-        const c = Number($(`[data-s="${sid}"][data-k="correct"]`)?.value || 0);
-        const w = Number($(`[data-s="${sid}"][data-k="wrong"]`)?.value || 0);
-        const netEl = $(`#net_${sid}`);
-        if (netEl) netEl.textContent = `${nfmt(calcNet(c, w))} net`;
       });
 
       // Branş filtresi
@@ -2759,8 +3335,8 @@
       });
 
       // Header butonları
-      $('#addBtn')?.addEventListener('click', () => openExamModal());
-      $('#addBranchBtn')?.addEventListener('click', () => openBranchModal());
+      $('#addBtn')?.addEventListener('click', () => openNewExamPage({ type: 'TYT' }));
+      $('#addBranchBtn')?.addEventListener('click', () => openNewExamPage({ type: 'BRANS' }));
 
       // Yedekle / Yükle (Tauri native öncelikli, çakışma bug'ı giderildi)
       $('#exportBtn')?.addEventListener('click', async () => {
@@ -2843,153 +3419,127 @@
         e.target.value = '';
       });
 
-      // Deneme modal olayları
-      $('#closeModal')?.addEventListener('click', () => closeBackdrop($('#modal')));
-      $('#cancelModal')?.addEventListener('click', () => closeBackdrop($('#modal')));
-      $('#modal')?.addEventListener('click', e => { if (e.target.id === 'modal') closeBackdrop($('#modal')); });
-      $('#addMistake')?.addEventListener('click', () => addMistakeEditorRow());
-      $('#quickExamInput')?.addEventListener('input', applyQuickExam);
-      $('#examType')?.addEventListener('change', () => {
-        $('#fieldWrap').hidden = $('#examType').value !== 'ayt';
-        $('#duration').value = $('#examType').value === 'ayt' ? '180' : '165';
-        updateQuickOrderHint();
-        $('#mistakeRows').innerHTML = '';
-        renderExamSubjectFields();
-        applyQuickExam();
+      // Tam Sayfa Yeni Deneme Akışı (#view-new-exam)
+      $('#neBackBtn')?.addEventListener('click', () => closeNewExamPage(true));
+      $('#neResetBtn')?.addEventListener('click', resetNeForm);
+      $('#neSaveTopBtn')?.addEventListener('click', handleNeSave);
+      $('#neSaveSideBtn')?.addEventListener('click', handleNeSave);
+      $('#neAddMistakeBtn')?.addEventListener('click', () => addNeMistakeRow());
+      $('#neQuickInput')?.addEventListener('input', applyNeQuick);
+      $('#neSubjectsContainer')?.addEventListener('input', e => {
+        if (e.target.closest('.ne-input-d, .ne-input-w')) recalcNe();
       });
-      $('#examField')?.addEventListener('change', () => {
-        updateQuickOrderHint();
-        $('#mistakeRows').innerHTML = '';
-        renderExamSubjectFields();
-        applyQuickExam();
-      });
-      $('#examForm')?.addEventListener('submit', e => {
-        e.preventDefault();
-        const name = $('#name').value.trim();
-        if (!name) { notify('Deneme adı boş olamaz.'); $('#name').focus(); return; }
-        const id = $('#editId').value || makeId();
-        const exam = {
-          id, name, date: $('#date').value,
-          duration: Number($('#duration').value) || 0,
-          examType: $('#examType').value, field: $('#examField').value, mistakes: []
-        };
-        const list = subjectsFor(exam);
-        let total = 0;
-        for (const [sid, label, max] of list) {
-          const correct = Number($(`[data-s="${sid}"][data-k="correct"]`)?.value || 0);
-          const wrong = Number($(`[data-s="${sid}"][data-k="wrong"]`)?.value || 0);
-          if (correct < 0 || wrong < 0) { notify(`${label}: doğru ve yanlış negatif olamaz.`); return; }
-          if (correct + wrong > max) { notify(`${label}: doğru + yanlış ${max} soruyu aşamaz.`); return; }
-          exam[sid] = { correct, wrong, net: calcNet(correct, wrong) };
-          total += exam[sid].net;
+      $$('.st-ne-seg-btn').forEach(btn => btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        const nextType = btn.dataset.neType;
+        if (nextType === neState.type) return;
+        setNeType(nextType);
+      }));
+      $$('[data-ne-field]').forEach(btn => btn.addEventListener('click', () => {
+        neState.field = btn.dataset.neField || 'say';
+        syncNeFieldPills();
+        if (neState.type === 'AYT') {
+          if ($('#neMistakeRows')) $('#neMistakeRows').innerHTML = '';
+          updateNeBadgeAndHint();
+          renderNeSubjects();
+          applyNeQuick();
         }
-        exam.total = +total.toFixed(2);
-        $$('.mistake-row').forEach(row => {
-          const topic = String(row.querySelector('[data-m="topic"]').value || '').trim();
-          if (!topic || topic === '__other') return;
-          exam.mistakes.push({
-            subject: row.querySelector('[data-m="subject"]').value,
-            topic,
-            type: row.querySelector('[data-m="type"]').value,
-            count: Math.max(1, Number(row.querySelector('[data-m="count"]').value) || 1)
-          });
-        });
-        const idx = data.findIndex(x => x.id === id);
-        if (idx < 0) data.push(exam); else data[idx] = exam;
-        persistExams();
-        closeBackdrop($('#modal'));
-        notify(idx < 0 ? 'Deneme kaydedildi.' : 'Deneme güncellendi.');
+      }));
+      const readCurrentBranchVals = () => {
+        const row = $('#neSubjectsContainer .st-ne-subject-row');
+        if (!row) return {};
+        const dVal = row.querySelector('.ne-input-d')?.value ?? '';
+        const wVal = row.querySelector('.ne-input-w')?.value ?? '';
+        if (dVal === '' && wVal === '') return {};
+        const bSub = $('#neBranchSubject')?.value || 'matematik';
+        return { [bSub]: { correct: dVal, wrong: wVal } };
+      };
+      $('#neBranchExamType')?.addEventListener('change', () => {
+        const prevRow = $('#neSubjectsContainer .st-ne-subject-row');
+        const prevD = prevRow?.querySelector('.ne-input-d')?.value ?? '';
+        const prevW = prevRow?.querySelector('.ne-input-w')?.value ?? '';
+        renderNeBranchSubjects();
+        const nextSub = $('#neBranchSubject')?.value || 'matematik';
+        const preserved = (prevD !== '' || prevW !== '') ? { [nextSub]: { correct: prevD, wrong: prevW } } : {};
+        updateNeBadgeAndHint();
+        renderNeSubjects(preserved);
+        applyNeQuick();
       });
-
-      // Branş modal olayları
-      $('#closeBranchModal')?.addEventListener('click', () => closeBackdrop($('#branchModal')));
-      $('#branchCancel')?.addEventListener('click', () => closeBackdrop($('#branchModal')));
-      $('#branchModal')?.addEventListener('click', e => { if (e.target.id === 'branchModal') closeBackdrop($('#branchModal')); });
-      $('#branchExamType')?.addEventListener('change', () => renderBranchSubjectOptions());
-      $('#branchSubject')?.addEventListener('change', () => {
-        const opt = $('#branchSubject').selectedOptions[0];
-        if (!branchEditingId && opt?.dataset.count) $('#branchQuestions').value = opt.dataset.count;
-      });
-      $('#branchQuickInput')?.addEventListener('input', e => {
-        const nums = parseNums(e.target.value);
-        const prev = $('#branchQuickPreview');
-        if (!nums.length) {
-          prev.textContent = 'Örn: 32 4 veya 32 4 45 (D Y Süre)';
-          prev.style.color = 'var(--text-muted)';
-          return;
+      $('#neBranchSubject')?.addEventListener('change', () => {
+        const preserved = readCurrentBranchVals();
+        const opt = $('#neBranchSubject').selectedOptions[0];
+        if (!neState.editingId && opt?.dataset.count && $('#neBranchMaxQ')) {
+          $('#neBranchMaxQ').value = opt.dataset.count;
         }
-        const c = nums[0] || 0;
-        const w = nums.length > 1 ? (nums[1] || 0) : 0;
-        const dur = nums.length > 2 ? nums[2] : null;
-        $('#branchCorrect').value = c;
-        $('#branchWrong').value = w;
-        if (dur !== null) $('#branchDuration').value = dur;
-        const qMax = Number($('#branchQuestions').value) || 40;
-        const over = c + w > qMax;
-        prev.textContent = over ? `${c}D + ${w}Y > ${qMax} soru!` : `${c}D ${w}Y → ${nfmt(calcNet(c, w))} net${dur !== null ? ' · ' + dur + ' dk' : ''}`;
-        prev.style.color = over ? 'var(--danger)' : 'var(--success)';
+        updateNeBadgeAndHint();
+        renderNeSubjects(preserved);
+        applyNeQuick();
       });
-      $('#branchForm')?.addEventListener('submit', e => {
-        e.preventDefault();
-        const name = $('#branchName').value.trim();
-        if (!name) { notify('Deneme adı boş olamaz.'); $('#branchName').focus(); return; }
-        const questions = Number($('#branchQuestions').value) || 40;
-        const correct = Number($('#branchCorrect').value) || 0;
-        const wrong = Number($('#branchWrong').value) || 0;
-        if (correct < 0 || wrong < 0) { notify('Doğru ve yanlış negatif olamaz.'); return; }
-        if (correct + wrong > questions) { notify('Doğru + yanlış soru sayısı toplamı aşamaz.'); return; }
-        const item = {
-          id: branchEditingId || makeId(),
-          name,
-          examType: $('#branchExamType').value,
-          subject: $('#branchSubject').value,
-          date: $('#branchDate').value,
-          questions,
-          duration: Number($('#branchDuration').value) || 0,
-          correct, wrong,
-          net: +calcNet(correct, wrong).toFixed(2)
-        };
-        const idx = branches.findIndex(x => x.id === item.id);
-        if (idx < 0) branches.push(item); else branches[idx] = item;
-        persistBranches();
-        closeBackdrop($('#branchModal'));
-        notify(idx < 0 ? 'Branş denemesi kaydedildi.' : 'Branş denemesi güncellendi.');
+      $('#neBranchMaxQ')?.addEventListener('input', () => {
+        if (neState.type !== 'BRANS') return;
+        const row = $('#neSubjectsContainer .st-ne-subject-row');
+        const max = Math.max(1, Math.min(80, Number($('#neBranchMaxQ').value) || 40));
+        if (row) {
+          row.dataset.max = String(max);
+          const maxEl = row.querySelector('.st-ne-subj-max');
+          if (maxEl) maxEl.textContent = `${max} soru`;
+          row.querySelectorAll('.ne-input-d, .ne-input-w').forEach(inp => inp.max = String(max));
+        }
+        updateNeBadgeAndHint();
+        recalcNe();
       });
 
       // AI alt sekmeleri & sohbet olayları
       $$('.ai-subtab').forEach(btn => btn.addEventListener('click', () => switchAiSubTab(btn.dataset.aiTab)));
       $('#aiChatSend')?.addEventListener('click', () => sendMessage($('#aiChatInput').value));
-      $('#geminiModelSelect')?.addEventListener('change', updatePromptModeUI);
+      $('#aiGlassSend')?.addEventListener('click', () => sendMessage($('#aiGlassInput').value));
+      $('#geminiModelSelect')?.addEventListener('change', e => setModelValue(e.target.value));
+      $('#aiGlassModelSelect')?.addEventListener('change', e => setModelValue(e.target.value));
+      const toggleImgTranslate = () => {
+        imgTranslateEnabled = !imgTranslateEnabled;
+        safeSetStorage(TRANSLATE_STORE, imgTranslateEnabled ? '1' : '0');
+        syncTranslateToggleUI(true);
+        notify(imgTranslateEnabled ? 'TR→EN çeviri açıldı.' : 'TR→EN çeviri kapatıldı.');
+      };
+      $('#heroTranslateToggle')?.addEventListener('click', toggleImgTranslate);
+      $('#glassTranslateToggle')?.addEventListener('click', toggleImgTranslate);
       $('#refreshModelsBtn')?.addEventListener('click', () => syncActiveModels(false, true));
-      $('#newChatBtn')?.addEventListener('click', () => {
-        chatHistory = [];
-        localStorage.removeItem(CHAT_STORE);
-        $('#aiChatMessages').innerHTML = '';
-        setChatEmpty(true);
-        notify('Yeni sohbet başlatıldı.');
-      });
+      $('#newChatBtn')?.addEventListener('click', startNewChat);
+      $('#glassNewChatBtn')?.addEventListener('click', startNewChat);
       $('#aiChatInput')?.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage($('#aiChatInput').value); }
+      });
+      $('#aiGlassInput')?.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage($('#aiGlassInput').value); }
       });
       $('#aiChatInput')?.addEventListener('input', () => {
         const inp = $('#aiChatInput');
         inp.style.height = 'auto';
         inp.style.height = Math.min(inp.scrollHeight, 160) + 'px';
       });
+      $('#aiChatMessages')?.addEventListener('click', e => {
+        const origBtn = e.target.closest('.st-bubble-orig-btn');
+        if (!origBtn) return;
+        const origBox = origBtn.closest('.st-bubble-user')?.querySelector('.st-bubble-orig');
+        if (!origBox) return;
+        const opening = origBox.hidden;
+        origBox.hidden = !opening;
+        origBtn.classList.toggle('is-open', opening);
+        origBtn.setAttribute('aria-expanded', String(opening));
+        origBtn.title = opening ? 'Orijinal metni gizle' : 'Orijinal Türkçe metni göster';
+      });
       $$('.ai-quick-chip').forEach(chip => chip.addEventListener('click', () => {
         const modelSelect = $('#geminiModelSelect');
         if (chip.dataset.imgQ) {
           if (modelSelect && !isImageModel(modelSelect.value)) {
             const firstImg = availableModels.find(m => m.kind === 'image')?.id || DEFAULT_IMAGE_MODEL;
-            modelSelect.value = firstImg;
-            syncCustomSelect(modelSelect);
-            updatePromptModeUI();
+            setModelValue(firstImg);
           }
           sendMessage(chip.dataset.imgQ);
         } else if (chip.dataset.q) {
           if (isImageModel(modelSelect?.value)) {
             const firstChat = availableModels.find(m => m.kind !== 'image')?.id || DEFAULT_GEMINI_MODEL;
-            if (modelSelect) { modelSelect.value = firstChat; syncCustomSelect(modelSelect); updatePromptModeUI(); }
+            setModelValue(firstChat);
           }
           sendMessage(chip.dataset.q);
         }
@@ -3263,7 +3813,7 @@
         cropRectEl.style.width = `${w}px`;
         cropRectEl.style.height = `${h}px`;
       });
-      cropOv?.addEventListener('pointerup', () => { lbState.cropStart = null; });
+      window.addEventListener('pointerup', () => { lbState.cropStart = null; });
       $('#lbCropApply')?.addEventListener('click', () => {
         const cr = lbState.cropRect;
         if (!cr || cr.w < 12 || cr.h < 12) { notify('Önce kırpılacak alanı seç.'); return; }
@@ -3291,6 +3841,23 @@
 
       // Klavye kısayolları
       document.addEventListener('keydown', e => {
+        // Güvenli yeniden yükleme (Ctrl+R / Cmd+R / F5)
+        if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r') || e.key === 'F5') {
+          e.preventDefault();
+          if (isReloading) return;
+          isReloading = true;
+          try { closeCustomSelect(); } catch {}
+          try {
+            if (gChart) { gChart.destroy(); gChart = null; }
+            if (aChart) { aChart.destroy(); aChart = null; }
+            if (sChart) { sChart.destroy(); sChart = null; }
+          } catch {}
+          const flushPromise = (window.desktopStorage?.flush?.() || Promise.resolve()).catch(() => {});
+          Promise.race([flushPromise, new Promise(r => setTimeout(r, 400))]).finally(() => {
+            window.location.reload();
+          });
+          return;
+        }
         if (!$('#imgLightbox').classList.contains('is-hidden')) {
           if (e.key === 'ArrowLeft' && lbState.index > 0) { renderLbAt(lbState.index - 1); return; }
           if (e.key === 'ArrowRight' && lbState.index < chatGallery.length - 1) { renderLbAt(lbState.index + 1); return; }
@@ -3298,12 +3865,12 @@
         }
         if (e.key === 'Escape') {
           if (!$('#keyModal').classList.contains('is-hidden')) { closeKey(); return; }
-          if (!$('#branchModal').classList.contains('is-hidden')) { closeBackdrop($('#branchModal')); return; }
-          if (!$('#modal').classList.contains('is-hidden')) { closeBackdrop($('#modal')); return; }
+          if (document.body.classList.contains('is-task-flow')) { closeNewExamPage(true); return; }
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+          if (!$('#imgLightbox').classList.contains('is-hidden') || !$('#keyModal').classList.contains('is-hidden')) return;
           e.preventDefault();
-          if (currentView === 'branches') openBranchModal(); else openExamModal();
+          openNewExamPage({ type: currentView === 'branches' ? 'BRANS' : 'TYT' });
         }
         if (e.altKey && ['1', '2', '3', '4'].includes(e.key)) {
           e.preventDefault();
@@ -3424,20 +3991,20 @@
       // Kayıtlı model seçimini koru
       const savedModel = localStorage.getItem(MODEL_STORE);
       const modelSel = $('#geminiModelSelect');
-      if (savedModel && modelSel && [...modelSel.options].some(o => o.value === savedModel)) {
-        modelSel.value = savedModel;
-      } else if (modelSel) {
-        modelSel.value = DEFAULT_GEMINI_MODEL;
-      }
-      syncCustomSelect(modelSel);
-      updatePromptModeUI();
+      const targetModel = (savedModel && modelSel && [...modelSel.options].some(o => o.value === savedModel))
+        ? savedModel
+        : DEFAULT_GEMINI_MODEL;
+      setModelValue(targetModel);
 
       // Yalnızca aktif görünümü render et (gizli görünümler dirty kalır)
       initCustomSelects();
       const initialView = localStorage.getItem(VIEW_STORE) || 'general';
       showView(initialView);
-      if (initialView !== 'ai') refreshAiStatus(false);
+      if (initialView !== 'ai') setTimeout(() => refreshAiStatus(false), 150);
       initUpdater();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.documentElement.classList.remove('st-booting');
+      }));
 
       // Tauri disk verilerini yükle (yalnızca fark varsa yeniden render et)
       if (window.desktopStorage?.load) {
