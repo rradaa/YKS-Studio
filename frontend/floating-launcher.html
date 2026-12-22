@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="tr" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>YKS Studio — Yüzen Çizim Başlatıcı</title>
+  <link rel="stylesheet" href="vendor/fonts/fonts.css"/>
+  <link rel="stylesheet" href="floating-launcher.css"/>
+</head>
+<body>
+  <div id="launcherRoot" class="fl-root is-collapsed" data-passthrough="false" data-overlay-open="false">
+
+    <!-- 1. Kompakt Yüzen Düğme (64x64) -->
+    <button
+      id="pillBtn"
+      type="button"
+      class="fl-pill"
+      aria-label="Ekran Çizimini Aç"
+      title="Ekran Çizimini Aç (Sürükleyerek taşı)"
+    >
+      <img id="pillIconImg" class="fl-pill-icon" src="icons/classic.png" alt="YKS Studio" draggable="false"/>
+      <span class="fl-pill-pen-badge" aria-hidden="true">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"/>
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+        </svg>
+      </span>
+      <span id="pillStatusDot" class="fl-pill-status" aria-hidden="true"></span>
+    </button>
+
+    <!-- 2. Genişletilmiş Fatih Kalem Yüzen Araç Çubuğu -->
+    <section id="dockPanel" class="fl-dock" aria-label="Fatih Kalem Ekran Çizim Araç Çubuğu" hidden>
+      <!-- Üst Satır: Sürükle + Araçlar + Geçiş Modu + Küçült/Kapat -->
+      <div class="fl-row fl-row-top">
+        <div id="dragGrip" class="fl-grip" title="Araç çubuğunu sürükle" aria-label="Araç çubuğunu taşı">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="9" cy="6" r="1.75"/>
+            <circle cx="15" cy="6" r="1.75"/>
+            <circle cx="9" cy="12" r="1.75"/>
+            <circle cx="15" cy="12" r="1.75"/>
+            <circle cx="9" cy="18" r="1.75"/>
+            <circle cx="15" cy="18" r="1.75"/>
+          </svg>
+        </div>
+
+        <div class="fl-group" role="group" aria-label="Çizim araçları">
+          <button type="button" class="fl-tool-btn is-active" data-tool="pen" title="Kalem" aria-label="Kalem">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+          </button>
+          <button type="button" class="fl-tool-btn" data-tool="highlighter" title="Fosforlu Kalem" aria-label="Fosforlu Kalem">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+          </button>
+          <button type="button" class="fl-tool-btn" data-tool="laser" title="Lazer İşaretçi" aria-label="Lazer İşaretçi">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4"/><path d="M12 18v4"/><path d="m4.93 4.93 2.83 2.83"/><path d="m16.24 16.24 2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="m4.93 19.07 2.83-2.83"/><path d="m16.24 7.76 2.83-2.83"/></svg>
+          </button>
+          <button type="button" class="fl-tool-btn" data-tool="line" title="Düz Çizgi" aria-label="Düz Çizgi">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="4"/></svg>
+          </button>
+          <button type="button" class="fl-tool-btn" data-tool="arrow" title="Ok" aria-label="Ok">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="10 5 19 5 19 14"/></svg>
+          </button>
+          <button type="button" class="fl-tool-btn" data-tool="rect" title="Dikdörtgen" aria-label="Dikdörtgen">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
+          </button>
+          <button type="button" class="fl-tool-btn" data-tool="ellipse" title="Elips / Çember" aria-label="Elips">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="8.5" ry="6.5"/></svg>
+          </button>
+          <button type="button" class="fl-tool-btn" data-tool="axes" title="Koordinat Ekseni" aria-label="Koordinat Ekseni">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M3 12h18"/><polyline points="9 6 12 3 15 6"/><polyline points="18 9 21 12 18 15"/></svg>
+          </button>
+          <button type="button" class="fl-tool-btn" data-tool="text" title="Metin Ekle" aria-label="Metin">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+          </button>
+          <button type="button" class="fl-tool-btn" data-tool="eraser" title="Silgi" aria-label="Silgi">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+          </button>
+        </div>
+
+        <span class="fl-sep" aria-hidden="true"></span>
+
+        <button
+          id="passthroughBtn"
+          type="button"
+          class="fl-mode-btn"
+          aria-pressed="false"
+          title="Fare Geçiş Modu (Alttaki uygulamalara tıklamak için aç)"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 4l7.07 17 2.51-7.39L21 11.07z"/>
+          </svg>
+          <span id="passthroughLabel">Fare Modu</span>
+        </button>
+
+        <div class="fl-win-actions">
+          <button id="collapseBtn" type="button" class="fl-icon-btn" title="Küçült (Düğmeye dön)" aria-label="Küçült">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
+          <button id="closeBtn" type="button" class="fl-icon-btn is-danger" title="Ekran Çizimini Kapat" aria-label="Kapat">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Alt Satır: Tahta Modları + Renkler + Kalınlık + Geri Al/Yinele/Temizle/Kaydet -->
+      <div class="fl-row fl-row-bottom">
+        <div class="fl-group" role="group" aria-label="Tahta modları">
+          <button type="button" class="fl-board-btn is-active" data-board="transparent" title="Şeffaf Ekran">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Şeffaf</span>
+          </button>
+          <button type="button" class="fl-board-btn" data-board="whiteboard" title="Beyaz Tahta">
+            <span class="fl-board-chip is-white" aria-hidden="true"></span>
+            <span>Beyaz</span>
+          </button>
+          <button type="button" class="fl-board-btn" data-board="blackboard" title="Siyah Tahta">
+            <span class="fl-board-chip is-black" aria-hidden="true"></span>
+            <span>Siyah</span>
+          </button>
+          <button type="button" class="fl-board-btn" data-board="grid" title="Kareli Tahta">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
+            <span>Kareli</span>
+          </button>
+          <button type="button" class="fl-board-btn" data-board="lined" title="Çizgili Tahta">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+            <span>Çizgili</span>
+          </button>
+        </div>
+
+        <span class="fl-sep" aria-hidden="true"></span>
+
+        <div class="fl-colors" role="group" aria-label="Renkler">
+          <button type="button" class="fl-swatch is-active" data-color="#10b981" style="--sw:#10b981" title="Zümrüt Yeşili" aria-label="Zümrüt Yeşili"></button>
+          <button type="button" class="fl-swatch" data-color="#f59e0b" style="--sw:#f59e0b" title="Kehribar Sarısı" aria-label="Kehribar Sarısı"></button>
+          <button type="button" class="fl-swatch" data-color="#ef4444" style="--sw:#ef4444" title="Kırmızı" aria-label="Kırmızı"></button>
+          <button type="button" class="fl-swatch" data-color="#3b82f6" style="--sw:#3b82f6" title="Mavi" aria-label="Mavi"></button>
+          <button type="button" class="fl-swatch" data-color="#fafafa" style="--sw:#fafafa" title="Beyaz" aria-label="Beyaz"></button>
+          <button type="button" class="fl-swatch" data-color="#18181b" style="--sw:#18181b" title="Siyah" aria-label="Siyah"></button>
+          <label class="fl-color-picker" title="Özel Renk Seç">
+            <input id="customColorInput" type="color" value="#10b981" aria-label="Özel renk"/>
+            <span class="fl-color-wheel" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <span class="fl-sep" aria-hidden="true"></span>
+
+        <div class="fl-stroke-wrap" role="group" aria-label="Kalem kalınlığı">
+          <button type="button" class="fl-size-dot" data-size="2" title="İnce (2 px)" aria-label="2 px"><span style="width:4px;height:4px"></span></button>
+          <button type="button" class="fl-size-dot is-active" data-size="4" title="Orta (4 px)" aria-label="4 px"><span style="width:7px;height:7px"></span></button>
+          <button type="button" class="fl-size-dot" data-size="10" title="Kalın (10 px)" aria-label="10 px"><span style="width:11px;height:11px"></span></button>
+          <input id="sizeSlider" class="fl-slider" type="range" min="2" max="48" step="1" value="4" aria-label="Kalınlık değeri"/>
+          <span id="sizeReadout" class="fl-size-readout">4px</span>
+        </div>
+
+        <span class="fl-sep" aria-hidden="true"></span>
+
+        <div class="fl-group" role="group" aria-label="İşlemler">
+          <button id="undoBtn" type="button" class="fl-icon-btn" title="Geri Al (Ctrl+Z)" aria-label="Geri Al" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          </button>
+          <button id="redoBtn" type="button" class="fl-icon-btn" title="Yinele (Ctrl+Y)" aria-label="Yinele" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+          </button>
+          <button id="clearBtn" type="button" class="fl-icon-btn is-danger" title="Tahtayı Temizle" aria-label="Temizle">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          </button>
+          <button id="saveBtn" type="button" class="fl-icon-btn is-accent" title="PNG Olarak Kaydet" aria-label="Kaydet">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script src="floating-launcher.js"></script>
+</body>
+</html>

@@ -9,41 +9,51 @@
     const msg = typeof err === 'string' ? err : (err && err.message) ? err.message : fallback;
     throw new Error(msg);
   };
+  const callInvoke = (cmd, args, fallback) =>
+    invoke(cmd, args).catch((e) => wrapError(e, fallback));
 
   const api = {
-    status: () => invoke('ai_status'),
-    saveKey: (key, _provider) => invoke('ai_save_key', { key: String(key ?? '') }),
-    deleteKey: (_provider) => invoke('ai_delete_key'),
-    testKey: (key) => invoke('ai_test_key', { key: key ? String(key) : null }),
-    listModels: (force = false) => invoke('ai_list_models', { force: !!force }),
+    status: () => callInvoke('ai_status', undefined, 'AI durumu okunamadı.'),
+    saveKey: (key, _provider) =>
+      callInvoke('ai_save_key', { key: String(key ?? '') }, 'API anahtarı kaydedilemedi.'),
+    deleteKey: (_provider) =>
+      callInvoke('ai_delete_key', undefined, 'API anahtarı silinemedi.'),
+    testKey: (key) =>
+      callInvoke('ai_test_key', { key: key ? String(key) : null }, 'API anahtarı test edilemedi.'),
+    listModels: (force = false) =>
+      callInvoke('ai_list_models', { force: !!force }, 'Model listesi alınamadı.'),
     analyze: (payload) =>
-      invoke('ai_analyze', { payload }).catch((e) => wrapError(e, 'AI analizi başarısız oldu.')),
+      callInvoke('ai_analyze', { payload }, 'AI analizi başarısız oldu.'),
     chat: (payload) =>
-      invoke('ai_chat', { payload }).catch((e) => wrapError(e, 'AI sohbet isteği başarısız oldu.')),
+      callInvoke('ai_chat', { payload }, 'AI sohbet isteği başarısız oldu.'),
     requestChat: (payload) =>
-      invoke('ai_chat', { payload }).catch((e) => wrapError(e, 'AI sohbet isteği başarısız oldu.')),
+      callInvoke('ai_chat', { payload }, 'AI sohbet isteği başarısız oldu.'),
     generateImage: (payload) =>
-      invoke('ai_generate_image', { payload }).catch((e) => wrapError(e, 'Görsel oluşturulamadı.')),
+      callInvoke('ai_generate_image', { payload }, 'Görsel oluşturulamadı.'),
     imageCooldown: () =>
       invoke('ai_image_cooldown').catch(() => ({ remainingSecs: 0, totalSecs: 0 })),
     enhancePrompt: (payload) =>
-      invoke('ai_enhance_prompt', { payload }).catch((e) => wrapError(e, 'Prompt zenginleştirilemedi.')),
+      callInvoke('ai_enhance_prompt', { payload }, 'Prompt zenginleştirilemedi.'),
     galleryList: () =>
       invoke('gallery_list').catch(() => []),
     galleryListMeta: () =>
       invoke('gallery_list_meta').catch(() => null),
     galleryRead: (id) =>
-      invoke('gallery_read', { id: String(id ?? '') }),
+      callInvoke('gallery_read', { id: String(id ?? '') }, 'Galeri görseli okunamadı.'),
     gallerySave: ({ dataUrl, prompt, originalPrompt, model }) =>
-      invoke('gallery_save', { dataUrl, prompt, originalPrompt: originalPrompt || null, model: model || 'Görsel' }),
+      callInvoke(
+        'gallery_save',
+        { dataUrl, prompt, originalPrompt: originalPrompt || null, model: model || 'Görsel' },
+        'Görsel galeriye kaydedilemedi.'
+      ),
     galleryDelete: (id) =>
-      invoke('gallery_delete', { id: String(id ?? '') }),
+      callInvoke('gallery_delete', { id: String(id ?? '') }, 'Görsel galeriden silinemedi.'),
     galleryClear: () =>
-      invoke('gallery_clear'),
+      callInvoke('gallery_clear', undefined, 'Galeri temizlenemedi.'),
     translatePrompt: (text) =>
-      invoke('ai_translate_prompt', { text: String(text ?? '') }),
+      callInvoke('ai_translate_prompt', { text: String(text ?? '') }, 'Prompt çevrilemedi.'),
     saveImage: (dataUrl, defaultName) =>
-      invoke('save_image_file', { dataUrl, defaultName: defaultName || null })
+      callInvoke('save_image_file', { dataUrl, defaultName: defaultName || null }, 'Görsel kaydedilemedi.')
   };
 
   window.desktopAI = api;
@@ -99,7 +109,7 @@
   window.addEventListener('beforeunload', flushOnUnload);
 
   window.desktopStorage = {
-    load: () => invoke('storage_load'),
+    load: () => callInvoke('storage_load', undefined, 'Disk verileri yüklenemedi.'),
     save: (exams, branches, mistakesMeta) => {
       pendingSavePayload = {
         exams: Array.isArray(exams) ? exams : [],
@@ -112,21 +122,72 @@
     },
     flush: () => flushSave(true),
     exportBackup: (exams, branches, mistakesMeta) =>
-      invoke('backup_export', {
-        data: {
-          exams: Array.isArray(exams) ? exams : [],
-          branches: Array.isArray(branches) ? branches : [],
-          ...(mistakesMeta && typeof mistakesMeta === 'object' ? { mistakesMeta } : {})
-        }
-      }),
-    importBackup: () => invoke('backup_import')
+      callInvoke(
+        'backup_export',
+        {
+          data: {
+            exams: Array.isArray(exams) ? exams : [],
+            branches: Array.isArray(branches) ? branches : [],
+            ...(mistakesMeta && typeof mistakesMeta === 'object' ? { mistakesMeta } : {})
+          }
+        },
+        'Yedek dışa aktarılamadı.'
+      ),
+    importBackup: () =>
+      callInvoke('backup_import', undefined, 'Yedek içe aktarılamadı.')
+  };
+
+  window.desktopSettings = {
+    load: () => callInvoke('settings_load', undefined, 'Ayarlar yüklenemedi.'),
+    save: (settings) => callInvoke('settings_save', { settings }, 'Ayarlar kaydedilemedi.'),
+    setAppIcon: (variant) =>
+      callInvoke('set_app_icon', { variant: String(variant || 'classic') }, 'Uygulama simgesi değiştirilemedi.')
+  };
+
+  window.desktopChatHistory = {
+    load: () => callInvoke('chat_history_load', undefined, 'Sohbet geçmişi yüklenemedi.'),
+    saveSession: (session, setActive = true) =>
+      callInvoke('chat_history_save_session', { session, setActive: !!setActive }, 'Sohbet oturumu kaydedilemedi.'),
+    setActive: (id) =>
+      callInvoke('chat_history_set_active', { id: id ? String(id) : null }, 'Aktif sohbet oturumu güncellenemedi.'),
+    deleteSession: (id) =>
+      callInvoke('chat_history_delete_session', { id: String(id ?? '') }, 'Sohbet oturumu silinemedi.'),
+    clear: () =>
+      callInvoke('chat_history_clear', undefined, 'Sohbet geçmişi temizlenemedi.')
+  };
+
+  window.desktopOverlay = {
+    open: () => callInvoke('overlay_open', undefined, 'Ekran çizim katmanı açılamadı.'),
+    close: () => callInvoke('overlay_close', undefined, 'Ekran çizim katmanı kapatılamadı.'),
+    toggle: () => callInvoke('overlay_toggle', undefined, 'Ekran çizim katmanı değiştirilemedi.'),
+    setPassthrough: (passthrough) =>
+      callInvoke('overlay_set_passthrough', { passthrough: !!passthrough }, 'Fare geçiş modu ayarlanamadı.'),
+    setLauncherVisible: (visible) =>
+      callInvoke('launcher_set_visible', { visible: !!visible }, 'Yüzen çizim düğmesi güncellenemedi.'),
+    resetLauncherPosition: () =>
+      callInvoke('launcher_reset_position', undefined, 'Yüzen çizim düğmesi konumu sıfırlanamadı.'),
+    getState: () => callInvoke('overlay_get_state', undefined, 'Ekran çizim durumu alınamadı.')
+  };
+
+  window.desktopEvents = {
+    emit: (eventName, payload) => {
+      if (tauri.event && typeof tauri.event.emit === 'function') {
+        return tauri.event.emit(eventName, payload).catch((e) => wrapError(e, 'Olay gönderilemedi.'));
+      }
+      return Promise.resolve();
+    },
+    listen: (eventName, cb) => {
+      if (tauri.event && typeof tauri.event.listen === 'function') {
+        return tauri.event.listen(eventName, (ev) => cb && cb(ev.payload, ev));
+      }
+      return Promise.resolve(() => {});
+    }
   };
 
   window.desktopUpdater = {
-    version: () => invoke('app_version'),
-    check: () => invoke('update_check'),
-    install: () =>
-      invoke('update_install').catch((e) => wrapError(e, 'Güncelleme yüklenemedi.')),
+    version: () => callInvoke('app_version', undefined, 'Sürüm bilgisi alınamadı.'),
+    check: () => callInvoke('update_check', undefined, 'Güncelleme kontrolü başarısız oldu.'),
+    install: () => callInvoke('update_install', undefined, 'Güncelleme yüklenemedi.'),
     onProgress: (cb) => {
       if (tauri.event && typeof tauri.event.listen === 'function') {
         return tauri.event.listen('update-progress', (ev) => cb && cb(ev.payload));
@@ -135,16 +196,27 @@
     }
   };
 
-  // Pencereyi DOM + statik CSS hazır olduğu an göster (sıfır boş ekran / HTML beklemesi)
+  // Pencereyi DOM + statik CSS hazır olduğu an göster (yalnızca 'main' penceresi için!)
   let shown = false;
+  const getCurrentWin = () => {
+    try {
+      if (tauri.webviewWindow && typeof tauri.webviewWindow.getCurrentWebviewWindow === 'function') {
+        return tauri.webviewWindow.getCurrentWebviewWindow();
+      }
+      if (tauri.window && typeof tauri.window.getCurrentWindow === 'function') {
+        return tauri.window.getCurrentWindow();
+      }
+    } catch {}
+    return null;
+  };
+
   const revealWindow = () => {
     if (shown) return;
     shown = true;
     try {
-      const win = tauri.window && typeof tauri.window.getCurrentWindow === 'function'
-        ? tauri.window.getCurrentWindow()
-        : null;
-      if (win && typeof win.show === 'function') {
+      const win = getCurrentWin();
+      if (!win || win.label !== 'main') return;
+      if (typeof win.show === 'function') {
         const showAndFocus = () => {
           win.show().catch(() => {});
           if (typeof win.setFocus === 'function') win.setFocus().catch(() => {});

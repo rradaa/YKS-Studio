@@ -7,9 +7,120 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 const DATA_FILE_NAME: &str = "data.json";
+const SETTINGS_FILE_NAME: &str = "settings.json";
+const CHAT_HISTORY_FILE_NAME: &str = "chat_history.json";
+const CHAT_HISTORY_MAX_SESSIONS: usize = 200;
 const GALLERY_DIR_NAME: &str = "gallery";
 const GALLERY_INDEX_NAME: &str = "index.json";
 const GALLERY_MAX_ITEMS: usize = 100;
+
+fn default_theme() -> String {
+    "obsidian".to_string()
+}
+
+fn default_icon_variant() -> String {
+    "classic".to_string()
+}
+
+fn default_greeting_style() -> String {
+    "dinamik".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_message_kind() -> String {
+    "text".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    #[serde(default = "default_icon_variant")]
+    pub icon_variant: String,
+    #[serde(default = "default_greeting_style")]
+    pub greeting_style: String,
+    #[serde(default = "default_true")]
+    pub dynamic_greeting: bool,
+    #[serde(default = "default_true")]
+    pub launcher_visible: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launcher_x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launcher_y: Option<f64>,
+    #[serde(default = "default_true")]
+    pub save_chat_history: bool,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, Value>,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: default_theme(),
+            icon_variant: default_icon_variant(),
+            greeting_style: default_greeting_style(),
+            dynamic_greeting: true,
+            launcher_visible: true,
+            launcher_x: None,
+            launcher_y: None,
+            save_chat_history: true,
+            extra: serde_json::Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMessage {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_content: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default = "default_message_kind")]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gallery_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translated_prompt: Option<String>,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSession {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub messages: Vec<ChatMessage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatHistoryStore {
+    #[serde(default)]
+    pub active_session_id: Option<String>,
+    #[serde(default)]
+    pub sessions: Vec<ChatSession>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -450,6 +561,170 @@ pub fn gallery_clear(app_data_dir: &Path) -> Result<usize, String> {
         write_gallery_index(app_data_dir, &[])?;
     }
     Ok(count)
+}
+
+fn write_json_atomic<T: Serialize>(
+    app_data_dir: &Path,
+    target: &Path,
+    tmp_prefix: &str,
+    value: &T,
+    err_label: &str,
+) -> Result<(), String> {
+    fs::create_dir_all(app_data_dir)
+        .map_err(|e| format!("Uygulama veri klasörü oluşturulamadı: {e}"))?;
+
+    let tmp = app_data_dir.join(format!("{tmp_prefix}.{}.tmp", Uuid::new_v4()));
+    let write_res = (|| -> Result<(), String> {
+        let file =
+            File::create(&tmp).map_err(|e| format!("Geçici {err_label} dosyası oluşturulamadı: {e}"))?;
+        let mut writer = BufWriter::new(file);
+        serde_json::to_writer_pretty(&mut writer, value)
+            .map_err(|e| format!("{err_label} JSON formatına dönüştürülemedi: {e}"))?;
+        writer
+            .flush()
+            .map_err(|e| format!("Geçici {err_label} dosyası yazılamadı: {e}"))?;
+        let inner = writer
+            .into_inner()
+            .map_err(|e| format!("Geçici {err_label} dosyası kapatılamadı: {e}"))?;
+        let _ = inner.sync_all();
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+
+    atomic_replace(&tmp, target).map_err(|e| format!("{err_label} dosyası güncellenemedi: {e}"))
+}
+
+pub fn settings_file_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join(SETTINGS_FILE_NAME)
+}
+
+pub fn settings_load(app_data_dir: &Path) -> AppSettings {
+    let path = settings_file_path(app_data_dir);
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return AppSettings::default();
+    };
+    if raw.trim().is_empty() {
+        return AppSettings::default();
+    }
+    match serde_json::from_str::<AppSettings>(&raw) {
+        Ok(settings) => settings,
+        Err(err) => {
+            eprintln!("settings.json bozuk, varsayılan ayarlara dönülüyor: {err}");
+            AppSettings::default()
+        }
+    }
+}
+
+pub fn settings_save(app_data_dir: &Path, settings: &AppSettings) -> Result<(), String> {
+    let target = settings_file_path(app_data_dir);
+    write_json_atomic(app_data_dir, &target, "settings", settings, "Ayarlar")
+}
+
+pub fn chat_history_file_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join(CHAT_HISTORY_FILE_NAME)
+}
+
+pub fn chat_history_load(app_data_dir: &Path) -> ChatHistoryStore {
+    let path = chat_history_file_path(app_data_dir);
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return ChatHistoryStore::default();
+    };
+    if raw.trim().is_empty() {
+        return ChatHistoryStore::default();
+    }
+    match serde_json::from_str::<ChatHistoryStore>(&raw) {
+        Ok(mut store) => {
+            store.sessions.retain(|s| !s.id.trim().is_empty());
+            store
+        }
+        Err(err) => {
+            eprintln!("chat_history.json bozuk, boş geçmişle devam ediliyor: {err}");
+            ChatHistoryStore::default()
+        }
+    }
+}
+
+fn write_chat_history(app_data_dir: &Path, store: &ChatHistoryStore) -> Result<(), String> {
+    let target = chat_history_file_path(app_data_dir);
+    write_json_atomic(app_data_dir, &target, "chat_history", store, "Sohbet geçmişi")
+}
+
+pub fn chat_history_save_session(
+    app_data_dir: &Path,
+    mut session: ChatSession,
+    set_active: bool,
+) -> Result<(), String> {
+    let now = Utc::now().to_rfc3339();
+    if session.id.trim().is_empty() {
+        session.id = Uuid::new_v4().to_string();
+    }
+    if session.created_at.trim().is_empty() {
+        session.created_at = now.clone();
+    }
+    if session.updated_at.trim().is_empty() {
+        session.updated_at = now;
+    }
+
+    let mut store = chat_history_load(app_data_dir);
+    let session_id = session.id.clone();
+
+    if let Some(existing) = store.sessions.iter_mut().find(|s| s.id == session_id) {
+        *existing = session;
+    } else {
+        store.sessions.insert(0, session);
+    }
+
+    store.sessions.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    if store.sessions.len() > CHAT_HISTORY_MAX_SESSIONS {
+        store.sessions.truncate(CHAT_HISTORY_MAX_SESSIONS);
+    }
+
+    if set_active {
+        store.active_session_id = Some(session_id);
+    }
+
+    write_chat_history(app_data_dir, &store)
+}
+
+pub fn chat_history_set_active(
+    app_data_dir: &Path,
+    id: Option<String>,
+) -> Result<(), String> {
+    let mut store = chat_history_load(app_data_dir);
+    store.active_session_id = match id {
+        Some(target) if !target.trim().is_empty() => {
+            if store.sessions.iter().any(|s| s.id == target) {
+                Some(target)
+            } else {
+                store.active_session_id
+            }
+        }
+        _ => None,
+    };
+    write_chat_history(app_data_dir, &store)
+}
+
+pub fn chat_history_delete_session(app_data_dir: &Path, id: &str) -> Result<bool, String> {
+    let mut store = chat_history_load(app_data_dir);
+    let before = store.sessions.len();
+    store.sessions.retain(|s| s.id != id);
+    if store.sessions.len() == before {
+        return Ok(false);
+    }
+    if store.active_session_id.as_deref() == Some(id) {
+        store.active_session_id = store.sessions.first().map(|s| s.id.clone());
+    }
+    write_chat_history(app_data_dir, &store)?;
+    Ok(true)
+}
+
+pub fn chat_history_clear(app_data_dir: &Path) -> Result<(), String> {
+    let empty = ChatHistoryStore::default();
+    write_chat_history(app_data_dir, &empty)
 }
 
 #[cfg(test)]

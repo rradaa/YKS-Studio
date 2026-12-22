@@ -5,7 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="description" content="TYT ve AYT denemelerini kaydet, konu eksiklerini analiz et ve gelişimini takip et."/>
   <title>YKS Studio — Deneme Takip</title>
-  <script>document.documentElement.classList.add('st-booting');</script>
+  <script>
+    (function () {
+      var html = document.documentElement;
+      html.classList.add('st-booting');
+      try {
+        var allowedThemes = ['obsidian', 'midnight-emerald', 'amber-academia', 'crimson-focus', 'arctic-light'];
+        var raw = localStorage.getItem('yks-studio-settings-v1');
+        var parsed = raw ? JSON.parse(raw) : null;
+        var theme = parsed && allowedThemes.indexOf(parsed.theme) !== -1 ? parsed.theme : 'obsidian';
+        html.dataset.theme = theme;
+        var isLight = theme === 'arctic-light';
+        html.classList.toggle('dark', !isLight);
+        html.style.colorScheme = isLight ? 'light' : 'dark';
+      } catch (e) {
+        html.dataset.theme = 'obsidian';
+        html.classList.add('dark');
+        html.style.colorScheme = 'dark';
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="vendor/stitch-theme.css"/>
   <link rel="stylesheet" href="vendor/photo-studio.css"/>
   <script src="tauri-bridge.js"></script>
@@ -42,7 +61,7 @@
     <header class="st-header">
       <div class="st-container st-header-inner">
         <div class="st-brand">
-          <img class="st-brand-logo" src="logo.png" alt="YKS Studio Logo"/>
+          <img class="st-brand-logo" src="icons/classic.png" alt="YKS Studio Logo"/>
           <span class="st-brand-name">YKS Studio</span>
         </div>
 
@@ -69,6 +88,12 @@
               <span>Yükle</span>
             </button>
           </div>
+          <button id="drawToolBtn" type="button" class="st-header-icon-btn" aria-label="Ekran Çizimi (Fatih Kalem)" title="Ekran Çizimi">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
+          </button>
+          <button id="settingsBtn" type="button" class="st-header-icon-btn" aria-label="Ayarlar" title="Ayarlar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
           <input id="fileInput" type="file" accept="application/json" hidden/>
           <button id="addBtn" type="button" class="st-header-cta" title="Yeni deneme ekle (Ctrl+N)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -248,11 +273,18 @@
       <!-- ============================================================== -->
       <section id="view-ai" class="st-view" hidden style="gap:16px">
         <div class="st-ai-topbar">
-          <div role="tablist" aria-label="AI Stüdyo sekmeleri" class="st-pills">
-            <button role="tab" type="button" class="st-pill ai-subtab is-active" data-ai-tab="chat" aria-selected="true">Sohbet</button>
-            <button role="tab" type="button" class="st-pill ai-subtab" data-ai-tab="report" aria-selected="false">Rapor</button>
-            <button role="tab" type="button" class="st-pill ai-subtab" data-ai-tab="forecast" aria-selected="false">Puan &amp; Hedef</button>
-            <button role="tab" type="button" class="st-pill ai-subtab" data-ai-tab="gallery" aria-selected="false">Galeri<span id="galleryTabBadge" class="st-tab-badge" hidden>0</span></button>
+          <div class="st-ai-topbar-left">
+            <button id="historyToggleBtn" type="button" class="st-history-toggle-btn" aria-expanded="false" aria-controls="chatHistoryDrawer" title="Sohbet geçmişi">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+              <span>Geçmiş</span>
+              <span id="historyCountBadge" class="st-history-count-pill" hidden>0</span>
+            </button>
+            <div role="tablist" aria-label="AI Stüdyo sekmeleri" class="st-pills">
+              <button role="tab" type="button" class="st-pill ai-subtab is-active" data-ai-tab="chat" aria-selected="true">Sohbet</button>
+              <button role="tab" type="button" class="st-pill ai-subtab" data-ai-tab="report" aria-selected="false">Rapor</button>
+              <button role="tab" type="button" class="st-pill ai-subtab" data-ai-tab="forecast" aria-selected="false">Puan &amp; Hedef</button>
+              <button role="tab" type="button" class="st-pill ai-subtab" data-ai-tab="gallery" aria-selected="false">Galeri<span id="galleryTabBadge" class="st-tab-badge" hidden>0</span></button>
+            </div>
           </div>
 
           <div class="st-ai-status-wrap">
@@ -264,11 +296,47 @@
           </div>
         </div>
 
-        <!-- ALT SEKME 1: SOHBET -->
-        <div id="aiSubChat" class="st-ai-shell is-empty">
-          <div id="gemWelcome" class="st-chat-greeting">
-            <h1>Nereden başlayalım?</h1>
-          </div>
+        <!-- ALT SEKME 1: SOHBET (Geçmiş Paneli + Ana Sahne) -->
+        <div id="aiChatWorkspace" class="st-ai-chat-layout">
+          <aside id="chatHistoryDrawer" class="st-history-drawer" hidden aria-label="Sohbet geçmişi paneli">
+            <div class="st-history-head">
+              <span class="st-history-title">Yerel Sohbet Geçmişi</span>
+              <span id="historyDrawerCount" class="font-mono" style="font-size:11px;color:var(--text-muted)">0</span>
+            </div>
+            <button id="historyNewChatBtn" type="button" class="st-btn st-btn-primary st-btn-sm st-history-new-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Yeni sohbet</span>
+            </button>
+            <label class="st-search-wrap" style="width:100%">
+              <span class="st-search-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </span>
+              <input id="historySearchInput" type="search" autocomplete="off" spellcheck="false" class="st-input has-icon" style="padding-top:7px;padding-bottom:7px;font-size:12px" placeholder="Oturumlarda ara…"/>
+            </label>
+            <nav id="historySessionList" class="st-history-list" aria-label="Sohbet oturumları"></nav>
+            <div class="st-history-foot">
+              <span style="display:inline-flex;align-items:center;gap:5px">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--success)" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>Cihazda yerel saklanır</span>
+              </span>
+              <button id="historyClearAllBtn" type="button" class="st-history-clear-link" hidden>Temizle</button>
+            </div>
+          </aside>
+
+          <div id="aiSubChat" class="st-ai-shell is-empty">
+            <div id="gemWelcome" class="st-chat-greeting">
+              <div class="st-welcome-bar">
+                <span class="st-welcome-time">
+                  <span class="st-welcome-dot" aria-hidden="true"></span>
+                  <span id="welcomeTimeBand">Bugün</span>
+                </span>
+                <button id="welcomeCycleBtn" type="button" class="st-welcome-cycle" title="Karşılama cümlesini değiştir" aria-label="Karşılama cümlesini değiştir">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+              </div>
+              <h1 id="welcomeHeading">Nereden başlayalım?</h1>
+              <p id="welcomeSub" class="st-welcome-sub"></p>
+            </div>
 
           <div id="aiChatMessages" class="st-chat-stream"></div>
 
@@ -333,6 +401,7 @@
               <span>Görsel oluştur</span>
             </button>
           </div>
+        </div>
         </div>
 
         <!-- ALT SEKME 2: RAPOR -->
@@ -438,7 +507,7 @@
                 <span id="neBackLabel">Denemeler</span>
               </button>
               <div class="st-task-brand">
-                <img src="logo.png" alt="YKS Studio Logo" class="st-task-logo"/>
+                <img src="icons/classic.png" alt="YKS Studio Logo" class="st-task-logo"/>
                 <span id="neHeaderTitle" class="st-task-brand-title">Yeni deneme ekle</span>
               </div>
             </div>
@@ -663,7 +732,7 @@
           </button>
 
           <label for="aiGlassInput" hidden>Bir şey sor</label>
-          <input id="aiGlassInput" type="text" class="st-glass-input" autocomplete="off" spellcheck="false" placeholder="Bir şey sor…" maxlength="1500"/>
+          <textarea id="aiGlassInput" rows="1" class="st-glass-input" autocomplete="off" spellcheck="false" placeholder="Bir şey sor…" maxlength="1500"></textarea>
 
           <span id="glassCooldownBadge" class="st-img-cooldown is-compact" hidden aria-live="polite" title="Sunucu bekleme süresi bildirdiğinde geri sayım başlar"><span class="st-img-cooldown-dot" aria-hidden="true"></span><span id="glassCooldownText">45s</span></span>
           <button id="glassEnhanceBtn" type="button" class="st-img-enhance-btn is-compact" hidden title="Kısa isteğini detaylı görsel promptuna dönüştür" aria-label="Promptu zenginleştir">
@@ -692,6 +761,14 @@
     <script>
       (function () {
         try {
+          var allowedIcons = ['classic', 'emerald', 'amber', 'crimson', 'mono-light'];
+          var rawSet = localStorage.getItem('yks-studio-settings-v1');
+          var setObj = rawSet ? JSON.parse(rawSet) : null;
+          var iconVar = setObj && allowedIcons.indexOf(setObj.iconVariant) !== -1 ? setObj.iconVariant : 'classic';
+          var iconSrc = 'icons/' + iconVar + '.png';
+          var logos = document.querySelectorAll('.st-brand-logo, .st-task-logo, .lb-brand-logo');
+          for (var li = 0; li < logos.length; li++) logos[li].setAttribute('src', iconSrc);
+
           var allowed = ['general', 'branches', 'mistakes', 'ai'];
           var v = localStorage.getItem('tyt-studio-view') || 'general';
           if (allowed.indexOf(v) === -1) v = 'general';
@@ -705,21 +782,276 @@
             b.setAttribute('aria-selected', String(active));
           }
           if (v === 'ai') {
-            var rawChat = localStorage.getItem('tyt-studio-chat-v2');
-            if (rawChat) {
-              var parsed = JSON.parse(rawChat);
-              if (Array.isArray(parsed) && parsed.length > 0) {
-                var subChat = document.getElementById('aiSubChat');
-                var greet = document.getElementById('gemWelcome');
-                if (subChat) subChat.classList.remove('is-empty');
-                if (greet) greet.hidden = true;
-                document.body.classList.add('is-ai-glass-chat');
+            var hasActiveChat = localStorage.getItem('tyt-studio-chat-active') === '1';
+            if (!hasActiveChat) {
+              var rawChat = localStorage.getItem('tyt-studio-chat-v2');
+              if (rawChat) {
+                var parsed = JSON.parse(rawChat);
+                if (Array.isArray(parsed) && parsed.length > 0) hasActiveChat = true;
               }
+            }
+            if (hasActiveChat) {
+              var subChat = document.getElementById('aiSubChat');
+              var greet = document.getElementById('gemWelcome');
+              if (subChat) subChat.classList.remove('is-empty');
+              if (greet) greet.hidden = true;
+              document.body.classList.add('is-ai-glass-chat');
             }
           }
         } catch (e) {}
       })();
     </script>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 1: AYARLAR (#settingsModal)                              -->
+  <!-- ============================================================== -->
+  <div id="settingsModal" class="st-modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="st-modal-card is-settings">
+      <div class="st-modal-head st-settings-head">
+        <div class="st-settings-head-left">
+          <span class="st-settings-head-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+          <div>
+            <h2 id="settingsModalTitle" class="st-modal-title">Ayarlar</h2>
+            <p class="st-modal-desc" style="margin-top:2px">Görünüm, simge, karşılama, ekran çizim aracı ve yerel sohbet verilerini yönet.</p>
+          </div>
+        </div>
+        <button id="settingsModalClose" type="button" class="st-btn-circle is-ghost" aria-label="Ayarları kapat">×</button>
+      </div>
+
+      <div class="st-settings-grid">
+        <nav class="st-settings-nav" aria-label="Ayar kategorileri">
+          <div class="st-settings-nav-list">
+            <button type="button" class="st-settings-nav-btn is-active" data-set-nav="sec-tema">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+              <span>Tema ve Simge</span>
+            </button>
+            <button type="button" class="st-settings-nav-btn" data-set-nav="sec-karsilama">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+              <span>Karşılama Ekranı</span>
+            </button>
+            <button type="button" class="st-settings-nav-btn" data-set-nav="sec-cizim">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+              <span>Ekran Çizim Aracı</span>
+            </button>
+            <button type="button" class="st-settings-nav-btn" data-set-nav="sec-ai">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>AI &amp; Sohbet</span>
+            </button>
+            <button type="button" class="st-settings-nav-btn" data-set-nav="sec-hakkinda">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span>Hakkında</span>
+            </button>
+          </div>
+
+          <div class="st-settings-version-card">
+            <div class="st-settings-version-top">
+              <span style="font-size:12.5px;font-weight:700;color:var(--text)">YKS Studio</span>
+              <span id="settingsSidebarVer" class="st-badge is-indigo font-mono">v1.4.0</span>
+            </div>
+            <span style="font-size:11.5px;color:var(--text-muted)">Yerel Masaüstü Çalışma Stüdyosu</span>
+          </div>
+        </nav>
+
+        <div id="settingsScrollArea" class="st-settings-content">
+          <!-- 1. Tema & Uygulama Simgesi -->
+          <section id="sec-tema" class="st-settings-section">
+            <h3 class="st-settings-sec-title">Tema</h3>
+            <div class="st-theme-grid" role="radiogroup" aria-label="Tema seçimi">
+              <button type="button" class="st-theme-card" data-theme-opt="obsidian">
+                <div class="st-theme-preview" style="background:#09090b;border-color:#27272a">
+                  <div class="st-theme-bar" style="background:#6366f1"></div>
+                  <div class="st-theme-dots"><span style="background:#27272a"></span><span style="background:#818cf8"></span></div>
+                </div>
+                <div class="st-theme-name-row"><span>Obsidyen</span></div>
+              </button>
+              <button type="button" class="st-theme-card" data-theme-opt="midnight-emerald">
+                <div class="st-theme-preview" style="background:#070f0d;border-color:#1e332c">
+                  <div class="st-theme-bar" style="background:#10b981"></div>
+                  <div class="st-theme-dots"><span style="background:#1c2e28"></span><span style="background:#34d399"></span></div>
+                </div>
+                <div class="st-theme-name-row"><span>Gece Zümrüt</span></div>
+              </button>
+              <button type="button" class="st-theme-card" data-theme-opt="amber-academia">
+                <div class="st-theme-preview" style="background:#0f0c09;border-color:#33291f">
+                  <div class="st-theme-bar" style="background:#f59e0b"></div>
+                  <div class="st-theme-dots"><span style="background:#2b231a"></span><span style="background:#fbbf24"></span></div>
+                </div>
+                <div class="st-theme-name-row"><span>Kehribar Akademi</span></div>
+              </button>
+              <button type="button" class="st-theme-card" data-theme-opt="crimson-focus">
+                <div class="st-theme-preview" style="background:#0d090b;border-color:#302128">
+                  <div class="st-theme-bar" style="background:#f43f5e"></div>
+                  <div class="st-theme-dots"><span style="background:#291e23"></span><span style="background:#fb7185"></span></div>
+                </div>
+                <div class="st-theme-name-row"><span>Yakut Odak</span></div>
+              </button>
+              <button type="button" class="st-theme-card" data-theme-opt="arctic-light">
+                <div class="st-theme-preview" style="background:#f4f5f7;border-color:#dfe3ec">
+                  <div class="st-theme-bar" style="background:#4f46e5"></div>
+                  <div class="st-theme-dots"><span style="background:#ffffff"></span><span style="background:#818cf8"></span></div>
+                </div>
+                <div class="st-theme-name-row"><span>Kuzey Açık</span></div>
+              </button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:10px;margin-top:6px">
+              <span class="st-setting-label">Uygulama Simgesi</span>
+              <div class="st-icon-grid" role="radiogroup" aria-label="Uygulama simgesi seçimi">
+                <button type="button" class="st-icon-card" data-icon-opt="classic">
+                  <img src="icons/classic.png" alt="Klasik"/>
+                  <span>Klasik</span>
+                </button>
+                <button type="button" class="st-icon-card" data-icon-opt="emerald">
+                  <img src="icons/emerald.png" alt="Zümrüt"/>
+                  <span>Zümrüt</span>
+                </button>
+                <button type="button" class="st-icon-card" data-icon-opt="amber">
+                  <img src="icons/amber.png" alt="Kehribar"/>
+                  <span>Kehribar</span>
+                </button>
+                <button type="button" class="st-icon-card" data-icon-opt="crimson">
+                  <img src="icons/crimson.png" alt="Yakut"/>
+                  <span>Yakut</span>
+                </button>
+                <button type="button" class="st-icon-card" data-icon-opt="mono-light">
+                  <img src="icons/mono-light.png" alt="Minimal"/>
+                  <span>Minimal</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <hr class="st-settings-hr"/>
+
+          <!-- 2. Karşılama Ekranı -->
+          <section id="sec-karsilama" class="st-settings-section">
+            <h3 class="st-settings-sec-title">Karşılama Ekranı</h3>
+
+            <div class="st-setting-row">
+              <div class="st-setting-row-text">
+                <span class="st-setting-label">Günün saatine göre dinamik karşılama</span>
+                <span class="st-setting-desc">Sabah, öğle, akşam ve gece saatlerine göre başlığı otomatik yeniler.</span>
+              </div>
+              <button id="setDynamicGreeting" type="button" role="switch" aria-checked="true" aria-label="Dinamik karşılama" class="st-switch">
+                <span class="st-switch-knob"></span>
+              </button>
+            </div>
+
+            <div class="st-form-grid" style="gap:12px">
+              <label>
+                <span class="st-field-label">Hitap adı (isteğe bağlı)</span>
+                <input id="setUserName" type="text" autocomplete="off" spellcheck="false" maxlength="32" class="st-input" placeholder="Örn. Deniz"/>
+              </label>
+              <div>
+                <span class="st-field-label">Karşılama stili</span>
+                <div class="st-seg-grid" role="radiogroup" aria-label="Karşılama stili">
+                  <button type="button" class="st-seg-btn" data-greet-style="dinamik">Dinamik</button>
+                  <button type="button" class="st-seg-btn" data-greet-style="klasik">Klasik</button>
+                  <button type="button" class="st-seg-btn" data-greet-style="odakli">Odaklı</button>
+                  <button type="button" class="st-seg-btn" data-greet-style="samimi">Samimi</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <hr class="st-settings-hr"/>
+
+          <!-- 3. Ekran Çizim Aracı (Fatih Kalem) -->
+          <section id="sec-cizim" class="st-settings-section">
+            <div class="st-settings-sec-head">
+              <h3 class="st-settings-sec-title">Ekran Çizim Aracı (Fatih Kalem)</h3>
+              <span class="st-kbd">Tepsi Menüsü · Tek Tık</span>
+            </div>
+
+            <div class="st-setting-row">
+              <div class="st-setting-row-text">
+                <span class="st-setting-label">Masaüstünde yüzen çizim düğmesini göster</span>
+                <span class="st-setting-desc">Diğer uygulamaların üzerinde tek tıkla tam ekran çizim modunu açar.</span>
+              </div>
+              <button id="setLauncherVisible" type="button" role="switch" aria-checked="true" aria-label="Yüzen çizim düğmesi" class="st-switch">
+                <span class="st-switch-knob"></span>
+              </button>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+              <button id="setOpenDrawNowBtn" type="button" class="st-btn st-btn-primary st-btn-sm">Ekran Çizimini Aç / Kapat</button>
+              <button id="setResetLauncherPosBtn" type="button" class="st-btn st-btn-secondary st-btn-sm">Yüzen Düğme Konumunu Sıfırla</button>
+            </div>
+          </section>
+
+          <hr class="st-settings-hr"/>
+
+          <!-- 4. AI & Sohbet -->
+          <section id="sec-ai" class="st-settings-section">
+            <h3 class="st-settings-sec-title">AI &amp; Sohbet</h3>
+
+            <div class="st-setting-row">
+              <div class="st-setting-row-text">
+                <span class="st-setting-label">Sohbet geçmişini cihazda kalıcı sakla</span>
+                <span class="st-setting-desc">Tüm sohbet oturumların yerel olarak diskte tutulur.</span>
+              </div>
+              <button id="setSaveChatHistory" type="button" role="switch" aria-checked="true" aria-label="Sohbet geçmişini sakla" class="st-switch">
+                <span class="st-switch-knob"></span>
+              </button>
+            </div>
+
+            <div class="st-settings-box">
+              <div class="st-setting-row-text">
+                <span class="st-setting-label">Gemini API &amp; Yerel Oturumlar</span>
+                <span id="setChatHistoryMeta" class="st-setting-desc">0 kayıtlı oturum</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <button id="setOpenKeyModalBtn" type="button" class="st-btn st-btn-secondary st-btn-sm">API Anahtarını Yönet</button>
+                <button id="setClearChatHistoryBtn" type="button" class="st-btn st-btn-danger-ghost st-btn-sm" style="border:1px solid var(--border)">Geçmişi Temizle</button>
+              </div>
+            </div>
+          </section>
+
+          <hr class="st-settings-hr"/>
+
+          <!-- 5. Hakkında & Güncelleme -->
+          <section id="sec-hakkinda" class="st-settings-section">
+            <h3 class="st-settings-sec-title">Hakkında &amp; Güncelleme</h3>
+            <div class="st-settings-box">
+              <div class="st-setting-row-text">
+                <span style="display:inline-flex;align-items:center;gap:8px">
+                  <span class="st-setting-label">YKS Studio</span>
+                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.0</span>
+                </span>
+                <span id="settingsUpdateStatus" class="st-setting-desc">Otomatik güncelleme etkin · Çevrimdışı masaüstü sürümü</span>
+              </div>
+              <button id="setCheckUpdateBtn" type="button" class="st-btn st-btn-secondary st-btn-sm">Güncellemeyi Kontrol Et</button>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="st-modal-foot">
+        <span style="font-size:12px;color:var(--text-muted)">Tüm değişiklikler anında yerel profiline kaydedilir.</span>
+        <button id="settingsDoneBtn" type="button" class="st-btn st-btn-primary">Tamam</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 2: ONAY İLETİŞİM KUTUSU (#confirmModal)                  -->
+  <!-- ============================================================== -->
+  <div id="confirmModal" class="st-modal-backdrop is-hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage" style="z-index:110">
+    <div class="st-modal-card" style="max-width:420px">
+      <div class="st-modal-head" style="padding-bottom:10px">
+        <div>
+          <h2 id="confirmTitle" class="st-modal-title">Onay Gerekli</h2>
+          <p id="confirmMessage" class="st-modal-desc" style="margin-top:6px"></p>
+        </div>
+      </div>
+      <div class="st-modal-foot is-end">
+        <button id="confirmCancelBtn" type="button" class="st-btn st-btn-ghost">Vazgeç</button>
+        <button id="confirmOkBtn" type="button" class="st-btn st-btn-primary">Devam et</button>
+      </div>
+    </div>
   </div>
 
   <!-- ============================================================== -->
@@ -789,7 +1121,7 @@
       <header class="lb-studio-header">
         <div class="lb-header-left">
           <div class="lb-glass lb-brand-pill">
-            <img src="logo.png" alt="YKS Studio Logo" class="lb-brand-logo"/>
+            <img src="icons/classic.png" alt="YKS Studio Logo" class="lb-brand-logo"/>
             <span class="lb-brand-title">Fotoğraf Stüdyosu</span>
           </div>
 
@@ -1410,11 +1742,26 @@
     const BRANCH_STORE = 'tyt-studio-branches-v1';
     const MISTAKES_META_STORE = 'tyt-studio-mistakes-meta-v1';
     const CHAT_STORE = 'tyt-studio-chat-v2';
+    const CHAT_ACTIVE_STORE = 'tyt-studio-chat-active';
+    const SETTINGS_STORE = 'yks-studio-settings-v1';
     const MODEL_STORE = 'tyt-studio-gemini-model';
     const TRANSLATE_STORE = 'tyt-studio-img-translate';
     const VIEW_STORE = 'tyt-studio-view';
     const DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest';
     const DEFAULT_IMAGE_MODEL = 'pollinations:sana';
+    const ALLOWED_THEMES = ['obsidian', 'midnight-emerald', 'amber-academia', 'crimson-focus', 'arctic-light'];
+    const ALLOWED_ICONS = ['classic', 'emerald', 'amber', 'crimson', 'mono-light'];
+    const DEFAULT_SETTINGS = {
+      theme: 'obsidian',
+      iconVariant: 'classic',
+      greetingStyle: 'dinamik',
+      dynamicGreeting: true,
+      userName: '',
+      launcherVisible: true,
+      launcherX: null,
+      launcherY: null,
+      saveChatHistory: true
+    };
 
     const TYT = [
       ['turkce', 'Türkçe', 40],
@@ -1495,6 +1842,9 @@
     const SVG_EYE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
     const SVG_EYE_OFF = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
     const SVG_TRANSLATE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>';
+    const SVG_COPY = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    const SVG_EDIT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
+    const SVG_TRASH = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
 
     // --- Yardımcılar (Singleton Intl + O(1) Lookup Önbellekleri) ---
     const $ = s => document.querySelector(s);
@@ -1598,6 +1948,61 @@
     let gChart = null, aChart = null, sChart = null;
     let chatHistory = [];
     let chatBusy = false;
+    let appSettings = { ...DEFAULT_SETTINGS };
+    let chatSessions = [];
+    let activeSessionId = null;
+    let currentSessionMessages = [];
+    let historySearchQuery = '';
+    let renamingSessionId = null;
+    let historyDrawerOpen = false;
+    let welcomeVariantIdx = Math.floor(Math.random() * 4);
+    let scrollFollowTimer = null;
+    let confirmResolve = null;
+
+    function getCssVar(name, fallback) {
+      try {
+        const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        return v || fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function showConfirm({ title = 'Onay Gerekli', message = '', confirmText = 'Devam et', cancelText = 'Vazgeç', danger = false } = {}) {
+      const modal = $('#confirmModal');
+      if (!modal) return Promise.resolve(window.confirm(message || title));
+      if (confirmResolve) {
+        const prev = confirmResolve;
+        confirmResolve = null;
+        prev(false);
+      }
+      if ($('#confirmTitle')) $('#confirmTitle').textContent = title;
+      if ($('#confirmMessage')) $('#confirmMessage').textContent = message;
+      const okBtn = $('#confirmOkBtn');
+      const cancelBtn = $('#confirmCancelBtn');
+      if (okBtn) {
+        okBtn.textContent = confirmText;
+        okBtn.className = `st-btn ${danger ? 'st-btn-primary' : 'st-btn-primary'}`;
+        okBtn.style.background = danger ? 'var(--danger)' : '';
+        okBtn.style.color = danger ? '#ffffff' : '';
+      }
+      if (cancelBtn) cancelBtn.textContent = cancelText;
+      openBackdrop(modal);
+      setTimeout(() => okBtn?.focus(), 20);
+      return new Promise(resolve => {
+        confirmResolve = resolve;
+      });
+    }
+
+    function closeConfirm(accepted) {
+      const modal = $('#confirmModal');
+      closeBackdrop(modal);
+      if (confirmResolve) {
+        const res = confirmResolve;
+        confirmResolve = null;
+        res(!!accepted);
+      }
+    }
     let availableModels = [];
     const chatGallery = [];
     let modelsSyncedOnce = false;
@@ -1749,7 +2154,7 @@
         b.classList.toggle('is-active', active);
         b.setAttribute('aria-selected', String(active));
       });
-      const subChat = $('#aiSubChat');
+      const subChat = $('#aiChatWorkspace') || $('#aiSubChat');
       const subReport = $('#aiSubReport');
       const subForecast = $('#aiSubForecast');
       const subGallery = $('#aiSubGallery');
@@ -1953,11 +2358,19 @@
         interaction: { intersect: false, mode: 'index' },
         plugins: {
           legend: { display: false },
-          tooltip: { backgroundColor: '#1b1c1f', borderColor: '#27272a', borderWidth: 1, titleColor: '#fafafa', bodyColor: '#d4d4d8', padding: 10, cornerRadius: 10 }
+          tooltip: {
+            backgroundColor: getCssVar('--chart-tooltip-bg', '#1b1c1f'),
+            borderColor: getCssVar('--chart-tooltip-border', '#27272a'),
+            borderWidth: 1,
+            titleColor: getCssVar('--chart-tooltip-title', '#fafafa'),
+            bodyColor: getCssVar('--chart-tooltip-body', '#d4d4d8'),
+            padding: 10,
+            cornerRadius: 10
+          }
         },
         scales: {
-          x: { grid: { display: false }, ticks: { color: '#a1a1aa', font: { size: 11 }, maxTicksLimit: 7 } },
-          y: { beginAtZero: true, grid: { color: '#27272a' }, border: { dash: [4, 4] }, ticks: { color: '#a1a1aa', font: { size: 11 } } }
+          x: { grid: { display: false }, ticks: { color: getCssVar('--chart-tick', '#a1a1aa'), font: { size: 11 }, maxTicksLimit: 7 } },
+          y: { beginAtZero: true, grid: { color: getCssVar('--chart-grid', '#27272a') }, border: { dash: [4, 4] }, ticks: { color: getCssVar('--chart-tick', '#a1a1aa'), font: { size: 11 } } }
         }
       };
     }
@@ -1975,14 +2388,21 @@
       const opts = chartOpts();
       opts.animation = { duration: 200 };
 
+      const accentColor = getCssVar('--indigo-light', '#818cf8');
+      const accentFill = getCssVar('--indigo-soft', 'rgba(129, 140, 248, 0.12)');
+      const secColor = getCssVar('--chart-secondary', '#fafafa');
+      const secFill = getCssVar('--chart-secondary-fill', 'rgba(250, 250, 250, 0.08)');
+      const pointBg = getCssVar('--bg', '#09090b');
+
       const tytLabels = tyts.map(e => dateText(e.date));
       const tytDataset = {
         label: 'TYT Net', data: tyts.map(e => e.total),
-        borderColor: '#818cf8', backgroundColor: 'rgba(129, 140, 248, 0.12)',
+        borderColor: accentColor, backgroundColor: accentFill,
         fill: true, tension: 0.35, pointRadius: tyts.length > 16 ? 0 : 4,
-        pointBackgroundColor: '#09090b', pointBorderWidth: 2, borderWidth: 2.5
+        pointBackgroundColor: pointBg, pointBorderWidth: 2, borderWidth: 2.5
       };
       if (gChart) {
+        gChart.options = opts;
         gChart.data.labels = tytLabels;
         gChart.data.datasets = [tytDataset];
         gChart.update('none');
@@ -1993,11 +2413,12 @@
       const aytLabels = ayts.map(e => dateText(e.date));
       const aytDataset = {
         label: 'AYT Net', data: ayts.map(e => e.total),
-        borderColor: '#fafafa', backgroundColor: 'rgba(250, 250, 250, 0.08)',
+        borderColor: secColor, backgroundColor: secFill,
         fill: true, tension: 0.35, pointRadius: ayts.length > 16 ? 0 : 4,
-        pointBackgroundColor: '#09090b', pointBorderWidth: 2, borderWidth: 2.5
+        pointBackgroundColor: pointBg, pointBorderWidth: 2, borderWidth: 2.5
       };
       if (aChart) {
+        aChart.options = opts;
         aChart.data.labels = aytLabels;
         aChart.data.datasets = [aytDataset];
         aChart.update('none');
@@ -2005,7 +2426,7 @@
         aChart = new Chart(aCanvas, { type: 'line', data: { labels: aytLabels, datasets: [aytDataset] }, options: opts });
       }
 
-      const palette = ['#818cf8', '#10b981', '#f59e0b', '#f43f5e', '#38bdf8', '#c084fc', '#fb923c', '#34d399', '#fafafa', '#fb7185'];
+      const palette = [accentColor, '#10b981', '#f59e0b', '#f43f5e', '#38bdf8', '#c084fc', '#fb923c', '#34d399', secColor, '#fb7185'];
       const subjects = ALL_SUBJECTS.filter(([id]) => all.some(e => e[id] !== undefined));
       const sLabels = all.map(e => dateText(e.date));
       const sDatasets = subjects.map(([id, label], i) => ({
@@ -2016,6 +2437,13 @@
         pointRadius: all.length > 16 ? 0 : 2.5, borderWidth: 2
       }));
       if (sChart) {
+        sChart.options = {
+          ...opts,
+          plugins: {
+            ...opts.plugins,
+            legend: { display: true, position: 'bottom', labels: { boxWidth: 8, usePointStyle: true, color: getCssVar('--chart-tick', '#a1a1aa'), font: { size: 11 } } }
+          }
+        };
         sChart.data.labels = sLabels;
         sChart.data.datasets = sDatasets;
         sChart.update('none');
@@ -2027,7 +2455,7 @@
             ...opts,
             plugins: {
               ...opts.plugins,
-              legend: { display: true, position: 'bottom', labels: { boxWidth: 8, usePointStyle: true, color: '#a1a1aa', font: { size: 11 } } }
+              legend: { display: true, position: 'bottom', labels: { boxWidth: 8, usePointStyle: true, color: getCssVar('--chart-tick', '#a1a1aa'), font: { size: 11 } } }
             }
           }
         });
@@ -2370,12 +2798,129 @@
     }
 
     // --- EKRAN 4: AI STÜDYO (SOHBET + GÖRSEL + RAPOR + PUAN) ---
-    function formatMd(text) {
-      return esc(text)
-        .replace(/`([^`]+)`/g, '<code>$1</code>')
+    function formatInlineMd(rawStr) {
+      const inlineCodes = [];
+      let text = String(rawStr ?? '').replace(/`([^`\n]+)`/g, (_, code) => {
+        const idx = inlineCodes.length;
+        inlineCodes.push(`<code>${esc(code)}</code>`);
+        return `\x00IC_${idx}\x00`;
+      });
+      const links = [];
+      text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, (_, label, url) => {
+        const idx = links.length;
+        links.push(`<a href="${esc(url)}" target="_blank" rel="noreferrer">${esc(label)}</a>`);
+        return `\x00LN_${idx}\x00`;
+      });
+      text = esc(text)
         .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-        .replace(/(^|[^\w*])\*([^*\n]+?)\*(?=[^\w*]|$)/g, '$1<em>$2</em>')
-        .replace(/\n/g, '<br>');
+        .replace(/(^|[^\w*])\*([^*\n]+?)\*(?=[^\w*]|$)/g, '$1<em>$2</em>');
+      text = text.replace(/\x00LN_(\d+)\x00/g, (_, i) => links[Number(i)] || '');
+      text = text.replace(/\x00IC_(\d+)\x00/g, (_, i) => inlineCodes[Number(i)] || '');
+      return text;
+    }
+
+    function formatMd(text) {
+      const raw = (typeof text === 'string' ? text : String(text ?? '')).replace(/\r\n?/g, '\n');
+      if (!raw) return '';
+
+      const codeBlocks = [];
+      const tokenized = raw.replace(/```([a-zA-Z0-9_+-]*)[ \t]*\n([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = codeBlocks.length;
+        const cleanLang = (lang || 'kod').trim();
+        const cleanCode = String(code || '').replace(/\n$/, '');
+        codeBlocks.push(
+          `<div class="st-code-block"><div class="st-code-head"><span>${esc(cleanLang)}</span><button type="button" class="st-code-copy" data-code-copy>${SVG_COPY}<span>Kopyala</span></button></div><pre><code>${esc(cleanCode)}</code></pre></div>`
+        );
+        return `\n\x00CB_${idx}\x00\n`;
+      });
+
+      const lines = tokenized.split('\n');
+      const hasBlockSyntax = codeBlocks.length > 0 || lines.some(l => /^\s*(?:#{1,3}\s+|[-*•]\s+|\d+[.)]\s+|>\s*|---+|\*\*\*+|___+)\s*/.test(l));
+      if (!hasBlockSyntax && lines.length <= 1) {
+        return formatInlineMd(raw);
+      }
+
+      const blocks = [];
+      let pLines = [];
+      let listType = null;
+      let listItems = [];
+      let quoteLines = [];
+
+      const flushP = () => {
+        if (!pLines.length) return;
+        blocks.push(`<p>${pLines.map(formatInlineMd).join('<br>')}</p>`);
+        pLines = [];
+      };
+      const flushList = () => {
+        if (!listItems.length) return;
+        const tag = listType === 'ol' ? 'ol' : 'ul';
+        blocks.push(`<${tag}>${listItems.map(i => `<li>${formatInlineMd(i)}</li>`).join('')}</${tag}>`);
+        listType = null;
+        listItems = [];
+      };
+      const flushQuote = () => {
+        if (!quoteLines.length) return;
+        blocks.push(`<blockquote>${quoteLines.map(formatInlineMd).join('<br>')}</blockquote>`);
+        quoteLines = [];
+      };
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        const cbMatch = trimmed.match(/^\x00CB_(\d+)\x00$/);
+        if (cbMatch) {
+          flushP(); flushList(); flushQuote();
+          blocks.push(codeBlocks[Number(cbMatch[1])] || '');
+          continue;
+        }
+        if (!trimmed) {
+          flushP(); flushList(); flushQuote();
+          continue;
+        }
+        if (/^(?:---+|___+|\*\*\*+)$/.test(trimmed)) {
+          flushP(); flushList(); flushQuote();
+          blocks.push('<hr>');
+          continue;
+        }
+        const hMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+        if (hMatch) {
+          flushP(); flushList(); flushQuote();
+          const lvl = hMatch[1].length;
+          blocks.push(`<h${lvl}>${formatInlineMd(hMatch[2])}</h${lvl}>`);
+          continue;
+        }
+        const qMatch = line.match(/^\s*>\s?(.*)$/);
+        if (qMatch) {
+          flushP(); flushList();
+          quoteLines.push(qMatch[1]);
+          continue;
+        }
+        const ulMatch = line.match(/^\s*[-*•]\s+(.+)$/);
+        if (ulMatch) {
+          flushP(); flushQuote();
+          if (listType && listType !== 'ul') flushList();
+          listType = 'ul';
+          listItems.push(ulMatch[1]);
+          continue;
+        }
+        const olMatch = line.match(/^\s*\d+[.)]\s+(.+)$/);
+        if (olMatch) {
+          flushP(); flushQuote();
+          if (listType && listType !== 'ol') flushList();
+          listType = 'ol';
+          listItems.push(olMatch[1]);
+          continue;
+        }
+        flushList(); flushQuote();
+        pLines.push(line);
+      }
+      flushP(); flushList(); flushQuote();
+      return blocks.join('');
+    }
+
+    function syncChatInputHeight(el, maxH = 160) {
+      if (!el || el.tagName !== 'TEXTAREA') return;
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, maxH) + 'px';
     }
 
     function isImageModel(id) {
@@ -2540,10 +3085,7 @@
         });
         if (res?.text && target) {
           target.value = res.text;
-          if (target.tagName === 'TEXTAREA') {
-            target.style.height = 'auto';
-            target.style.height = Math.min(target.scrollHeight, 160) + 'px';
-          }
+          syncChatInputHeight(target, target.id === 'aiGlassInput' ? 76 : 160);
           target.focus();
           notify(res.usedAi ? 'Prompt Gemini ile zenginleştirildi.' : 'Prompt detaylandırılarak zenginleştirildi.');
         }
@@ -2592,7 +3134,7 @@
     }
 
     async function persistGeneratedImage(res, finalPrompt, originalPrompt) {
-      if (!window.desktopAI?.gallerySave || !res?.dataUrl) return;
+      if (!window.desktopAI?.gallerySave || !res?.dataUrl) return null;
       try {
         const meta = await window.desktopAI.gallerySave({
           dataUrl: res.dataUrl,
@@ -2606,10 +3148,12 @@
           galleryLoaded = true;
           updateGalleryBadge();
           if (activeAiTab === 'gallery') renderGalleryView();
+          return meta;
         }
       } catch (err) {
         console.error('Görsel galeriye kaydedilemedi:', err);
       }
+      return null;
     }
 
     // Galeri görselini ihtiyaç anında diskten okur ve önbelleğe alır
@@ -2757,10 +3301,7 @@
           const inp = document.body.classList.contains('is-ai-glass-chat') ? $('#aiGlassInput') : $('#aiChatInput');
           if (inp) {
             inp.value = item.originalPrompt || item.prompt || '';
-            if (inp.tagName === 'TEXTAREA') {
-              inp.style.height = 'auto';
-              inp.style.height = Math.min(inp.scrollHeight, 160) + 'px';
-            }
+            syncChatInputHeight(inp, inp.id === 'aiGlassInput' ? 76 : 160);
             inp.focus();
           }
           notify('Prompt yazma alanına aktarıldı.');
@@ -2929,9 +3470,678 @@
       return currentView === 'ai' && activeAiTab === 'chat' && !document.body.classList.contains('is-task-flow');
     }
 
-    function scrollAiChatBottom() {
-      if (isAiChatVisible()) {
-        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    function scrollAiChatBottom(withFollowup = true) {
+      if (!isAiChatVisible()) return;
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      if (withFollowup) {
+        clearTimeout(scrollFollowTimer);
+        scrollFollowTimer = setTimeout(() => {
+          if (isAiChatVisible()) {
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+          }
+        }, 350);
+      }
+    }
+
+    // --- R1: Ayarlar, Temalar, Simgeler & Dinamik Karşılama ---
+    function readLocalSettings() {
+      const parsed = readJson(SETTINGS_STORE, null);
+      if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
+      return {
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        theme: ALLOWED_THEMES.includes(parsed.theme) ? parsed.theme : DEFAULT_SETTINGS.theme,
+        iconVariant: ALLOWED_ICONS.includes(parsed.iconVariant) ? parsed.iconVariant : DEFAULT_SETTINGS.iconVariant,
+        greetingStyle: ['dinamik', 'klasik', 'odakli', 'samimi'].includes(parsed.greetingStyle) ? parsed.greetingStyle : 'dinamik',
+        dynamicGreeting: typeof parsed.dynamicGreeting === 'boolean' ? parsed.dynamicGreeting : true,
+        userName: typeof parsed.userName === 'string' ? parsed.userName : '',
+        launcherVisible: typeof parsed.launcherVisible === 'boolean' ? parsed.launcherVisible : true,
+        saveChatHistory: typeof parsed.saveChatHistory === 'boolean' ? parsed.saveChatHistory : true
+      };
+    }
+
+    function applyTheme(themeId, { refreshCharts = true } = {}) {
+      const theme = ALLOWED_THEMES.includes(themeId) ? themeId : 'obsidian';
+      const html = document.documentElement;
+      html.dataset.theme = theme;
+      const isLight = theme === 'arctic-light';
+      html.classList.toggle('dark', !isLight);
+      html.style.colorScheme = isLight ? 'light' : 'dark';
+      $$('[data-theme-opt]').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.themeOpt === theme);
+      });
+      if (refreshCharts && (gChart || aChart || sChart)) {
+        if (currentView === 'general') requestAnimationFrame(renderCharts);
+        else dirty.charts = true;
+      }
+    }
+
+    function applyIconVariant(variant, { syncNative = true } = {}) {
+      const v = ALLOWED_ICONS.includes(variant) ? variant : 'classic';
+      const src = `icons/${v}.png`;
+      $$('.st-brand-logo, .st-task-logo, .lb-brand-logo').forEach(img => {
+        if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+      });
+      $$('[data-icon-opt]').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.iconOpt === v);
+      });
+      if (syncNative && window.desktopSettings?.setAppIcon) {
+        window.desktopSettings.setAppIcon(v).catch(() => {});
+      }
+    }
+
+    function getWelcomeBand(hour) {
+      if (hour >= 5 && hour < 12) return 'Sabah';
+      if (hour >= 12 && hour < 17) return 'Öğle';
+      if (hour >= 17 && hour < 22) return 'Akşam';
+      return 'Gece';
+    }
+
+    function renderWelcome() {
+      const bandEl = $('#welcomeTimeBand');
+      const headEl = $('#welcomeHeading');
+      const subEl = $('#welcomeSub');
+      const cycleBtn = $('#welcomeCycleBtn');
+      if (!headEl) return;
+
+      const style = appSettings.greetingStyle || 'dinamik';
+      const useTime = appSettings.dynamicGreeting !== false && style !== 'klasik';
+      const band = getWelcomeBand(new Date().getHours());
+      const nameRaw = String(appSettings.userName || '').trim();
+      const namePrefix = nameRaw ? `${nameRaw}, ` : '';
+      const nameCap = nameRaw ? `${nameRaw} — ` : '';
+
+      const diffDays = Math.max(0, Math.floor((YKS_TARGET_MS - Date.now()) / 86400000));
+      const sortedTyts = data.filter(x => x.examType !== 'ayt').sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+      const lastTyt = sortedTyts[sortedTyts.length - 1];
+      const contextSub = lastTyt
+        ? `YKS'27 için ${diffDays} gün kaldı · Son TYT: ${nfmt(lastTyt.total)} net (${lastTyt.name}).`
+        : `YKS'27 için ${diffDays} gün kaldı · Deneme analizi, çalışma planı veya görsel kart isteyebilirsin.`;
+
+      const bank = {
+        Sabah: [
+          `${namePrefix}zihnin tazeyken zor bir konuyu aradan çıkaralım.`,
+          `Günaydın${nameRaw ? ' ' + nameRaw : ''}, bugün hangi derste net artırıyoruz?`,
+          `${nameCap}sabah odağıyla verimli bir etüde başlayalım.`,
+          `Güne net bir hedefle başla${nameRaw ? ', ' + nameRaw : ''}.`
+        ],
+        Öğle: [
+          `${namePrefix}gün ortasında kısa bir deneme analizi iyi gider.`,
+          `İyi öğleler${nameRaw ? ' ' + nameRaw : ''}, sıradaki çalışma bloğumuz ne olsun?`,
+          `${nameCap}temponu koruyalım; hangi konuda desteğe ihtiyacın var?`,
+          `Öğle tekrarında eksikleri tek tek kapatalım.`
+        ],
+        Akşam: [
+          `İyi akşamlar${nameRaw ? ' ' + nameRaw : ''}, bugünün yanlışlarını birlikte kapatalım.`,
+          `${namePrefix}akşam etüdünde net odaklı ilerleyelim.`,
+          `${nameCap}günün özetini çıkarıp yarını planlayalım.`,
+          `Akşam seansında hangi konuyu sadeleştirelim?`
+        ],
+        Gece: [
+          `${namePrefix}gece sessizliğinde odaklanmış bir tekrar iyi gider.`,
+          `${nameCap}uyu­madan önce aklına takılan soruyu netleştirelim.`,
+          `Gece etüdünde hafif bir kavram özeti veya görsel kart üretebilirsin.`,
+          `Sakin gece temposunda bugünü güçlü kapatalım.`
+        ]
+      };
+
+      const styleBank = {
+        odakli: [
+          `${nameCap}bugünkü hedefin net: odaklan ve çöz.`,
+          `En zayıf konundan 1 net daha kazanmaya hazır mısın?`,
+          `Zamanını en yüksek net getirecek alana yönlendirelim.`,
+          `Veriye göre hareket et, stratejik çalış.`
+        ],
+        samimi: [
+          `Hoş geldin${nameRaw ? ' ' + nameRaw : ''}, bugün birlikte harika ilerleyeceğiz.`,
+          `${namePrefix}adım adım gittiğimizde her konu kolaylaşır.`,
+          `Takıldığın her noktada yanındayım, nereden başlayalım?`,
+          `Küçük ama düzenli adımlar büyük sıralamalar getirir.`
+        ]
+      };
+
+      if (style === 'klasik') {
+        if (bandEl) bandEl.textContent = 'YKS Stüdyo';
+        headEl.textContent = 'Nereden başlayalım?';
+        if (subEl) subEl.textContent = contextSub;
+        if (cycleBtn) cycleBtn.hidden = true;
+        return;
+      }
+
+      if (cycleBtn) cycleBtn.hidden = false;
+      const list = (style === 'odakli' || style === 'samimi') && !useTime
+        ? styleBank[style]
+        : (style === 'odakli' || style === 'samimi')
+          ? [bank[band][welcomeVariantIdx % bank[band].length], ...styleBank[style]]
+          : bank[band];
+      const chosen = list[Math.abs(welcomeVariantIdx) % list.length];
+
+      if (bandEl) bandEl.textContent = useTime ? `${band} Oturumu` : (style === 'odakli' ? 'Odaklı Mod' : 'Samimi Mod');
+      headEl.textContent = chosen;
+      if (subEl) subEl.textContent = contextSub;
+    }
+
+    function syncSettingsModalUI() {
+      applyTheme(appSettings.theme, { refreshCharts: false });
+      applyIconVariant(appSettings.iconVariant, { syncNative: false });
+
+      const dynSwitch = $('#setDynamicGreeting');
+      if (dynSwitch) dynSwitch.setAttribute('aria-checked', String(appSettings.dynamicGreeting !== false));
+
+      const launchSwitch = $('#setLauncherVisible');
+      if (launchSwitch) launchSwitch.setAttribute('aria-checked', String(appSettings.launcherVisible !== false));
+
+      const saveHistSwitch = $('#setSaveChatHistory');
+      if (saveHistSwitch) saveHistSwitch.setAttribute('aria-checked', String(appSettings.saveChatHistory !== false));
+
+      const nameInp = $('#setUserName');
+      if (nameInp && document.activeElement !== nameInp) nameInp.value = appSettings.userName || '';
+
+      $$('[data-greet-style]').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.greetStyle === (appSettings.greetingStyle || 'dinamik'));
+      });
+
+      const metaEl = $('#setChatHistoryMeta');
+      if (metaEl) metaEl.textContent = `${chatSessions.length} kayıtlı oturum`;
+    }
+
+    async function saveSettings(patch = {}, { syncIcon = false } = {}) {
+      appSettings = { ...appSettings, ...patch };
+      safeSetStorage(SETTINGS_STORE, JSON.stringify(appSettings));
+      syncSettingsModalUI();
+      if (patch.theme) applyTheme(appSettings.theme);
+      if (patch.iconVariant || syncIcon) applyIconVariant(appSettings.iconVariant, { syncNative: true });
+      if ('greetingStyle' in patch || 'dynamicGreeting' in patch || 'userName' in patch) renderWelcome();
+      if (window.desktopSettings?.save) {
+        window.desktopSettings.save(appSettings).catch(err => console.error('Ayarlar diske yazılamadı:', err));
+      }
+      if (window.desktopEvents?.emit && ('theme' in patch || 'iconVariant' in patch)) {
+        window.desktopEvents.emit('settings:theme-changed', {
+          theme: appSettings.theme,
+          iconVariant: appSettings.iconVariant
+        }).catch(() => {});
+      }
+    }
+
+    async function loadSettingsFromDisk() {
+      appSettings = readLocalSettings();
+      applyTheme(appSettings.theme, { refreshCharts: false });
+      applyIconVariant(appSettings.iconVariant, { syncNative: false });
+      renderWelcome();
+      syncSettingsModalUI();
+
+      if (window.desktopUpdater?.version) {
+        window.desktopUpdater.version().then(ver => {
+          if (!ver) return;
+          const label = ver.startsWith('v') ? ver : `v${ver}`;
+          if ($('#settingsVersionBadge')) $('#settingsVersionBadge').textContent = label;
+          if ($('#settingsSidebarVer')) $('#settingsSidebarVer').textContent = label;
+        }).catch(() => {});
+      }
+
+      if (window.desktopSettings?.load) {
+        try {
+          const disk = await window.desktopSettings.load();
+          if (disk && typeof disk === 'object') {
+            appSettings = {
+              ...DEFAULT_SETTINGS,
+              ...appSettings,
+              ...disk,
+              theme: ALLOWED_THEMES.includes(disk.theme) ? disk.theme : appSettings.theme,
+              iconVariant: ALLOWED_ICONS.includes(disk.iconVariant) ? disk.iconVariant : appSettings.iconVariant
+            };
+            safeSetStorage(SETTINGS_STORE, JSON.stringify(appSettings));
+            applyTheme(appSettings.theme);
+            applyIconVariant(appSettings.iconVariant, { syncNative: false });
+            renderWelcome();
+            syncSettingsModalUI();
+          }
+        } catch {}
+      }
+    }
+
+    // --- R2: Kalıcı Çoklu Sohbet Geçmişi ---
+    function syncActiveChatStorageFlag() {
+      const hasMsgs = currentSessionMessages.length > 0;
+      safeSetStorage(CHAT_ACTIVE_STORE, hasMsgs ? '1' : '0');
+    }
+
+    function formatSessionTime(iso) {
+      if (!iso) return 'Şimdi';
+      try {
+        const dt = new Date(iso);
+        const now = new Date();
+        const sameDay = dt.toDateString() === now.toDateString();
+        if (sameDay) {
+          return dt.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+        }
+        return dt.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
+      } catch {
+        return '';
+      }
+    }
+
+    function deriveSessionTitle(messages) {
+      const firstUser = (messages || []).find(m => m && m.role === 'user' && typeof m.content === 'string' && m.content.trim());
+      if (!firstUser) return 'Yeni sohbet';
+      const raw = String(firstUser.originalContent || firstUser.content).trim().replace(/\s+/g, ' ');
+      return raw.length > 44 ? raw.slice(0, 44).trim() + '…' : raw;
+    }
+
+    function updateHistoryCountUI() {
+      const count = chatSessions.length;
+      const badge = $('#historyCountBadge');
+      if (badge) {
+        badge.hidden = count === 0;
+        badge.textContent = String(count);
+      }
+      if ($('#historyDrawerCount')) $('#historyDrawerCount').textContent = String(count);
+      if ($('#historyClearAllBtn')) $('#historyClearAllBtn').hidden = count === 0;
+      if ($('#setChatHistoryMeta')) $('#setChatHistoryMeta').textContent = `${count} kayıtlı oturum`;
+    }
+
+    function renderHistoryDrawer() {
+      updateHistoryCountUI();
+      const listEl = $('#historySessionList');
+      if (!listEl) return;
+
+      const q = historySearchQuery.trim().toLocaleLowerCase('tr-TR');
+      const sorted = [...chatSessions].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      const filtered = q
+        ? sorted.filter(s => (s.title || '').toLocaleLowerCase('tr-TR').includes(q))
+        : sorted;
+
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="st-history-empty">${sorted.length ? 'Aramana uygun sohbet bulunamadı.' : 'Henüz kayıtlı sohbet yok. İlk mesajınla otomatik oturum oluşturulur.'}</div>`;
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      filtered.forEach(session => {
+        const isActive = session.id === activeSessionId;
+        const row = document.createElement('div');
+        row.className = `st-history-item${isActive ? ' is-active' : ''}`;
+        row.dataset.sessionId = session.id;
+
+        const main = document.createElement('div');
+        main.className = 'st-history-item-main';
+
+        if (renamingSessionId === session.id) {
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'st-history-rename-input';
+          inp.value = session.title || '';
+          inp.maxLength = 80;
+          const commitRename = () => {
+            const nextTitle = inp.value.trim();
+            renamingSessionId = null;
+            if (nextTitle && nextTitle !== session.title) {
+              renameChatSession(session.id, nextTitle);
+            } else {
+              renderHistoryDrawer();
+            }
+          };
+          inp.addEventListener('click', e => e.stopPropagation());
+          inp.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); commitRename(); }
+            else if (e.key === 'Escape') { e.preventDefault(); renamingSessionId = null; renderHistoryDrawer(); }
+          });
+          inp.addEventListener('blur', commitRename);
+          main.appendChild(inp);
+          setTimeout(() => { inp.focus(); inp.select(); }, 10);
+        } else {
+          const titleEl = document.createElement('p');
+          titleEl.className = 'st-history-item-title';
+          titleEl.textContent = session.title || 'Yeni sohbet';
+          const metaEl = document.createElement('p');
+          metaEl.className = 'st-history-item-meta';
+          const msgCount = Array.isArray(session.messages) ? session.messages.length : 0;
+          const hasImg = Array.isArray(session.messages) && session.messages.some(m => m.kind === 'image');
+          metaEl.textContent = `${formatSessionTime(session.updatedAt)} · ${msgCount} mesaj${hasImg ? ' · Görsel' : ''}`;
+          main.append(titleEl, metaEl);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'st-history-item-actions';
+
+        const renBtn = document.createElement('button');
+        renBtn.type = 'button';
+        renBtn.className = 'st-history-icon-btn';
+        renBtn.title = 'Yeniden adlandır';
+        renBtn.setAttribute('aria-label', 'Yeniden adlandır');
+        renBtn.innerHTML = SVG_EDIT;
+        renBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          renamingSessionId = session.id;
+          renderHistoryDrawer();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'st-history-icon-btn is-danger';
+        delBtn.title = 'Oturumu sil';
+        delBtn.setAttribute('aria-label', 'Oturumu sil');
+        delBtn.innerHTML = SVG_TRASH;
+        delBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          deleteChatSession(session.id);
+        });
+
+        actions.append(renBtn, delBtn);
+        row.append(main, actions);
+        row.addEventListener('click', () => {
+          if (renamingSessionId === session.id) return;
+          switchToSession(session.id);
+        });
+        frag.appendChild(row);
+      });
+
+      listEl.innerHTML = '';
+      listEl.appendChild(frag);
+    }
+
+    function setHistoryDrawerOpen(open) {
+      historyDrawerOpen = !!open;
+      const drawer = $('#chatHistoryDrawer');
+      const btn = $('#historyToggleBtn');
+      if (drawer) drawer.hidden = !historyDrawerOpen;
+      if (btn) {
+        btn.classList.toggle('is-active', historyDrawerOpen);
+        btn.setAttribute('aria-expanded', String(historyDrawerOpen));
+      }
+      if (historyDrawerOpen) renderHistoryDrawer();
+    }
+
+    async function saveCurrentSessionToDisk({ setActive = true } = {}) {
+      if (appSettings.saveChatHistory === false) return;
+      if (!currentSessionMessages.length) return;
+      const nowIso = new Date().toISOString();
+      if (!activeSessionId) activeSessionId = makeId();
+      const existing = chatSessions.find(s => s.id === activeSessionId);
+      const sessionObj = {
+        id: activeSessionId,
+        title: existing?.title && existing.title !== 'Yeni sohbet' ? existing.title : deriveSessionTitle(currentSessionMessages),
+        createdAt: existing?.createdAt || currentSessionMessages[0]?.createdAt || nowIso,
+        updatedAt: nowIso,
+        model: $('#geminiModelSelect')?.value || existing?.model || DEFAULT_GEMINI_MODEL,
+        messages: currentSessionMessages.slice(-80)
+      };
+
+      const idx = chatSessions.findIndex(s => s.id === sessionObj.id);
+      if (idx >= 0) chatSessions[idx] = sessionObj;
+      else chatSessions.unshift(sessionObj);
+      chatSessions.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      syncActiveChatStorageFlag();
+      renderHistoryDrawer();
+
+      if (window.desktopChatHistory?.saveSession) {
+        try {
+          await window.desktopChatHistory.saveSession(sessionObj, setActive);
+        } catch (err) {
+          console.error('Sohbet oturumu kaydedilemedi:', err);
+        }
+      }
+    }
+
+    async function renameChatSession(id, nextTitle) {
+      const target = chatSessions.find(s => s.id === id);
+      if (!target) return;
+      target.title = nextTitle;
+      target.updatedAt = new Date().toISOString();
+      renderHistoryDrawer();
+      if (window.desktopChatHistory?.saveSession) {
+        try {
+          await window.desktopChatHistory.saveSession(target, id === activeSessionId);
+        } catch {
+          notify('Oturum adı güncellenemedi.');
+        }
+      }
+    }
+
+    async function restoreSessionMessages(session) {
+      const stream = $('#aiChatMessages');
+      if (!stream) return;
+      const token = chatSessionId;
+      stream.innerHTML = '';
+      chatGallery.length = 0;
+      chatHistory = [];
+
+      const msgs = Array.isArray(session?.messages) ? session.messages : [];
+      currentSessionMessages = msgs.map(m => ({ ...m }));
+      syncActiveChatStorageFlag();
+
+      if (!msgs.length) {
+        setChatEmpty(true);
+        return;
+      }
+
+      setChatEmpty(false);
+      for (const item of msgs) {
+        if (!item || typeof item !== 'object') continue;
+        const content = typeof item.content === 'string' ? item.content : String(item.content ?? '');
+        if (item.role === 'user') {
+          const orig = typeof item.originalContent === 'string' ? item.originalContent : '';
+          appendUserRow(content, orig);
+          if (item.kind !== 'image') {
+            chatHistory.push({ role: 'user', content });
+          }
+        } else if (item.role === 'assistant') {
+          if (item.kind === 'image') {
+            const metaText = item.model || 'Görsel';
+            if (item.galleryId && window.desktopAI?.galleryRead) {
+              const row = document.createElement('div');
+              row.className = 'st-msg-row';
+              row.innerHTML = `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-bubble-ai"><div class="st-img-shimmer" style="width:260px;height:180px">Görsel yükleniyor…</div></div>`;
+              stream.appendChild(row);
+              window.desktopAI.galleryRead(item.galleryId).then(dataUrl => {
+                if (token !== chatSessionId || !row.isConnected) return;
+                if (!dataUrl) throw new Error('Boş');
+                const wrap = row.querySelector('.st-bubble-ai');
+                if (!wrap) return;
+                wrap.innerHTML = '';
+                const card = buildImageCardElement(
+                  { dataUrl, model: metaText, translatedPrompt: item.translatedPrompt || '' },
+                  content,
+                  { animateReveal: false, createdAt: item.createdAt }
+                );
+                wrap.appendChild(card);
+                scrollAiChatBottom(false);
+              }).catch(() => {
+                if (token !== chatSessionId || !row.isConnected) return;
+                const wrap = row.querySelector('.st-bubble-ai');
+                if (wrap) {
+                  wrap.innerHTML = `<div class="st-img-deleted-placeholder"><span>Bu görsel galeriden silinmiş.</span></div>`;
+                }
+              });
+            } else {
+              const row = document.createElement('div');
+              row.className = 'st-msg-row';
+              row.innerHTML = `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-bubble-ai"><div class="st-img-deleted-placeholder"><span>Bu görsel galeriden silinmiş.</span></div></div>`;
+              stream.appendChild(row);
+            }
+          } else {
+            const modelBadge = typeof item.model === 'string' ? item.model : '';
+            appendAiRow(formatMd(content), modelBadge, { rawText: content });
+            chatHistory.push({ role: 'assistant', content });
+          }
+        }
+      }
+      if (chatHistory.length > 40) chatHistory = chatHistory.slice(-40);
+      scrollAiChatBottom();
+    }
+
+    async function switchToSession(id) {
+      const target = chatSessions.find(s => s.id === id);
+      if (!target) return;
+      chatSessionId++;
+      chatBusy = false;
+      imgQueuedRequest = null;
+      updateImageCooldownUI();
+      if ($('#aiChatSend')) $('#aiChatSend').disabled = false;
+      if ($('#aiGlassSend')) $('#aiGlassSend').disabled = false;
+      activeSessionId = target.id;
+      if (target.model && [...($('#geminiModelSelect')?.options || [])].some(o => o.value === target.model)) {
+        setModelValue(target.model, { persist: false });
+      }
+      await restoreSessionMessages(target);
+      renderHistoryDrawer();
+      if (window.desktopChatHistory?.setActive) {
+        window.desktopChatHistory.setActive(target.id).catch(() => {});
+      }
+      if (window.innerWidth <= 1080) setHistoryDrawerOpen(false);
+    }
+
+    async function deleteChatSession(id) {
+      const ok = await showConfirm({
+        title: 'Sohbeti sil',
+        message: 'Bu sohbet oturumu kalıcı olarak silinecek. Devam edilsin mi?',
+        confirmText: 'Sil',
+        danger: true
+      });
+      if (!ok) return;
+
+      const wasActive = id === activeSessionId;
+      chatSessions = chatSessions.filter(s => s.id !== id);
+      if (window.desktopChatHistory?.deleteSession) {
+        try {
+          await window.desktopChatHistory.deleteSession(id);
+        } catch {
+          notify('Sohbet oturumu silinemedi.');
+          return;
+        }
+      }
+
+      if (wasActive) {
+        chatSessionId++;
+        chatBusy = false;
+        imgQueuedRequest = null;
+        updateImageCooldownUI();
+        if (chatSessions.length) {
+          await switchToSession(chatSessions[0].id);
+        } else {
+          activeSessionId = null;
+          currentSessionMessages = [];
+          chatHistory = [];
+          chatGallery.length = 0;
+          localStorage.removeItem(CHAT_STORE);
+          if ($('#aiChatMessages')) $('#aiChatMessages').innerHTML = '';
+          syncActiveChatStorageFlag();
+          setChatEmpty(true);
+        }
+      }
+      renderHistoryDrawer();
+      notify('Sohbet oturumu silindi.');
+    }
+
+    async function clearAllChatHistory() {
+      if (!chatSessions.length && !currentSessionMessages.length) return;
+      const ok = await showConfirm({
+        title: 'Tüm sohbet geçmişini temizle',
+        message: 'Kayıtlı tüm sohbet oturumları kalıcı olarak silinecek. Devam edilsin mi?',
+        confirmText: 'Tümünü sil',
+        danger: true
+      });
+      if (!ok) return;
+
+      chatSessionId++;
+      chatBusy = false;
+      imgQueuedRequest = null;
+      updateImageCooldownUI();
+      chatSessions = [];
+      activeSessionId = null;
+      currentSessionMessages = [];
+      chatHistory = [];
+      chatGallery.length = 0;
+      localStorage.removeItem(CHAT_STORE);
+      syncActiveChatStorageFlag();
+      if ($('#aiChatMessages')) $('#aiChatMessages').innerHTML = '';
+      setChatEmpty(true);
+      renderHistoryDrawer();
+      if (window.desktopChatHistory?.clear) {
+        window.desktopChatHistory.clear().catch(() => {});
+      }
+      notify('Tüm sohbet geçmişi temizlendi.');
+    }
+
+    async function loadChatHistoryFromDisk() {
+      const legacy = readJson(CHAT_STORE, []);
+      if (window.desktopChatHistory?.load) {
+        try {
+          const store = await window.desktopChatHistory.load();
+          let sessions = Array.isArray(store?.sessions) ? store.sessions : [];
+          let activeId = store?.activeSessionId || null;
+
+          if (!sessions.length && Array.isArray(legacy) && legacy.length) {
+            const nowIso = new Date().toISOString();
+            const migratedMsgs = legacy
+              .filter(m => m && typeof m === 'object')
+              .map(m => ({
+                id: makeId(),
+                role: m.role === 'user' ? 'user' : 'assistant',
+                content: typeof m.content === 'string' ? m.content : String(m.content ?? ''),
+                originalContent: typeof m.originalContent === 'string' ? m.originalContent : null,
+                model: typeof m.model === 'string' ? m.model : null,
+                kind: m.kind === 'image' ? 'image' : 'text',
+                galleryId: m.galleryId || null,
+                translatedPrompt: m.translatedPrompt || null,
+                createdAt: m.createdAt || nowIso
+              }));
+            if (migratedMsgs.length) {
+              const migrated = {
+                id: makeId(),
+                title: deriveSessionTitle(migratedMsgs),
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                model: localStorage.getItem(MODEL_STORE) || DEFAULT_GEMINI_MODEL,
+                messages: migratedMsgs
+              };
+              sessions = [migrated];
+              activeId = migrated.id;
+              await window.desktopChatHistory.saveSession(migrated, true);
+              localStorage.removeItem(CHAT_STORE);
+            }
+          }
+
+          chatSessions = sessions.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+          const activeSession = activeId ? chatSessions.find(s => s.id === activeId) : null;
+          if (activeSession) {
+            activeSessionId = activeSession.id;
+            await restoreSessionMessages(activeSession);
+          } else {
+            activeSessionId = null;
+            currentSessionMessages = [];
+            syncActiveChatStorageFlag();
+            setChatEmpty(true);
+          }
+          renderHistoryDrawer();
+          return;
+        } catch (err) {
+          console.error('Sohbet geçmişi yüklenemedi:', err);
+        }
+      }
+
+      if (Array.isArray(legacy) && legacy.length) {
+        const nowIso = new Date().toISOString();
+        const fallbackSession = {
+          id: makeId(),
+          title: deriveSessionTitle(legacy),
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          model: DEFAULT_GEMINI_MODEL,
+          messages: legacy.map(m => ({
+            id: makeId(),
+            role: m.role === 'user' ? 'user' : 'assistant',
+            content: typeof m.content === 'string' ? m.content : String(m.content ?? ''),
+            originalContent: typeof m.originalContent === 'string' ? m.originalContent : null,
+            model: typeof m.model === 'string' ? m.model : null,
+            kind: 'text',
+            createdAt: nowIso
+          }))
+        };
+        chatSessions = [fallbackSession];
+        activeSessionId = fallbackSession.id;
+        await restoreSessionMessages(fallbackSession);
+        renderHistoryDrawer();
       }
     }
 
@@ -2942,14 +4152,21 @@
       updateImageCooldownUI();
       if ($('#aiChatSend')) $('#aiChatSend').disabled = false;
       if ($('#aiGlassSend')) $('#aiGlassSend').disabled = false;
+      activeSessionId = null;
+      currentSessionMessages = [];
       chatHistory = [];
       chatGallery.length = 0;
       localStorage.removeItem(CHAT_STORE);
+      syncActiveChatStorageFlag();
       const stream = $('#aiChatMessages');
       if (stream) stream.innerHTML = '';
-      if ($('#aiChatInput')) { $('#aiChatInput').value = ''; $('#aiChatInput').style.height = 'auto'; }
-      if ($('#aiGlassInput')) $('#aiGlassInput').value = '';
+      if ($('#aiChatInput')) { $('#aiChatInput').value = ''; syncChatInputHeight($('#aiChatInput'), 160); }
+      if ($('#aiGlassInput')) { $('#aiGlassInput').value = ''; syncChatInputHeight($('#aiGlassInput'), 76); }
       setChatEmpty(true);
+      renderHistoryDrawer();
+      if (window.desktopChatHistory?.setActive) {
+        window.desktopChatHistory.setActive(null).catch(() => {});
+      }
       setTimeout(() => { if (isAiChatVisible()) $('#aiChatInput')?.focus(); }, 80);
       notify('Yeni sohbet başlatıldı.');
     }
@@ -2978,26 +4195,26 @@
       scrollAiChatBottom();
     }
 
-    function appendAiRow(htmlContent, metaText = '') {
+    function appendAiRow(htmlContent, metaText = '', { rawText = '' } = {}) {
       setChatEmpty(false);
       const row = document.createElement('div');
       row.className = 'st-msg-row';
-      row.innerHTML = `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-bubble-ai">${htmlContent}${metaText ? `<div><span class="st-meta-tag">${esc(metaText)}</span></div>` : ''}</div>`;
+      const footParts = [];
+      if (rawText) {
+        footParts.push(`<button type="button" class="st-msg-copy-btn" data-msg-copy title="Yanıtı kopyala">${SVG_COPY}<span>Kopyala</span></button>`);
+      }
+      if (metaText) {
+        footParts.push(`<span class="st-meta-tag">${esc(metaText)}</span>`);
+      }
+      const footHtml = footParts.length ? `<div class="st-bubble-ai-foot">${footParts.join('')}</div>` : '';
+      row.innerHTML = `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-bubble-ai"><div class="st-bubble-ai-body">${htmlContent}</div>${footHtml}</div>`;
+      if (rawText) row.dataset.rawText = rawText;
       $('#aiChatMessages').appendChild(row);
       scrollAiChatBottom();
       return row;
     }
 
-    function appendImageResultRow(res, promptText) {
-      setChatEmpty(false);
-      const row = document.createElement('div');
-      row.className = 'st-msg-row';
-      const av = document.createElement('div');
-      av.className = 'st-msg-avatar';
-      av.innerHTML = SVG_SPARK;
-
-      const wrap = document.createElement('div');
-      wrap.className = 'st-bubble-ai';
+    function buildImageCardElement(res, promptText, { animateReveal = false, createdAt = '' } = {}) {
       const card = document.createElement('div');
       card.className = 'st-img-card';
       const img = document.createElement('img');
@@ -3007,10 +4224,53 @@
         dataUrl: res.dataUrl,
         prompt: String(promptText || '').trim(),
         model: res.model || 'Görsel',
-        createdAt: new Date().toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+        createdAt: createdAt ? formatGalleryDate(createdAt) : new Date().toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
       };
       const galleryIndex = chatGallery.push(galleryEntry) - 1;
       img.onclick = () => openLightbox(galleryIndex);
+
+      if (animateReveal) {
+        const revealWrap = document.createElement('div');
+        revealWrap.className = 'st-nano-reveal is-revealing';
+        const veil = document.createElement('div');
+        veil.className = 'st-nano-veil';
+        const scanline = document.createElement('div');
+        scanline.className = 'st-nano-scanline';
+        const badge = document.createElement('span');
+        badge.className = 'st-nano-badge';
+        badge.textContent = 'Nano Banana 3';
+        revealWrap.append(img, veil, scanline, badge);
+        card.appendChild(revealWrap);
+
+        let triggered = false;
+        const triggerReveal = () => {
+          if (triggered) return;
+          triggered = true;
+          requestAnimationFrame(() => {
+            revealWrap.classList.remove('is-revealing');
+            revealWrap.classList.add('is-revealed', 'is-sweeping');
+            scrollAiChatBottom(false);
+          });
+          const finish = () => {
+            revealWrap.classList.add('is-done');
+            revealWrap.classList.remove('is-sweeping');
+          };
+          scanline.addEventListener('animationend', finish, { once: true });
+          setTimeout(finish, 1400);
+        };
+        if (typeof img.decode === 'function') {
+          img.decode().then(triggerReveal).catch(triggerReveal);
+        } else if (img.complete) {
+          triggerReveal();
+        } else {
+          img.addEventListener('load', triggerReveal, { once: true });
+          img.addEventListener('error', triggerReveal, { once: true });
+        }
+        setTimeout(triggerReveal, 320);
+      } else {
+        img.addEventListener('load', () => scrollAiChatBottom(false), { once: true });
+        card.appendChild(img);
+      }
 
       const bar = document.createElement('div');
       bar.className = 'st-img-bar';
@@ -3028,7 +4288,21 @@
         } catch { notify('Görsel kaydedilemedi.'); }
       };
       bar.append(lbl, saveBtn);
-      card.append(img, bar);
+      card.appendChild(bar);
+      return card;
+    }
+
+    function appendImageResultRow(res, promptText, opts = {}) {
+      setChatEmpty(false);
+      const row = document.createElement('div');
+      row.className = 'st-msg-row';
+      const av = document.createElement('div');
+      av.className = 'st-msg-avatar';
+      av.innerHTML = SVG_SPARK;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'st-bubble-ai';
+      const card = buildImageCardElement(res, promptText, opts);
       wrap.appendChild(card);
       row.append(av, wrap);
       $('#aiChatMessages').appendChild(row);
@@ -3073,8 +4347,8 @@
           translate: useTranslate,
           sessionId: chatSessionId
         };
-        if (chatInput) { chatInput.value = ''; chatInput.style.height = 'auto'; }
-        if (glassInput) glassInput.value = '';
+        if (chatInput) { chatInput.value = ''; syncChatInputHeight(chatInput, 160); }
+        if (glassInput) { glassInput.value = ''; syncChatInputHeight(glassInput, 76); }
         updateImageCooldownUI();
         notify(`Prompt sıraya alındı (${imgCooldownRemaining} sn sonra otomatik gönderilecek). İptal için geri sayım rozetine tıkla.`);
         return;
@@ -3083,8 +4357,8 @@
       const sessionId = chatSessionId;
 
       chatBusy = true;
-      if (chatInput) { chatInput.value = ''; chatInput.style.height = 'auto'; }
-      if (glassInput) glassInput.value = '';
+      if (chatInput) { chatInput.value = ''; syncChatInputHeight(chatInput, 160); }
+      if (glassInput) { glassInput.value = ''; syncChatInputHeight(glassInput, 76); }
       if (chatSend) chatSend.disabled = true;
       if (glassSend) glassSend.disabled = true;
 
@@ -3123,10 +4397,32 @@
           if (wasTranslated && !res.translatedPrompt) {
             res.translatedPrompt = finalPrompt;
           }
-          appendImageResultRow(res, finalPrompt);
+          appendImageResultRow(res, finalPrompt, { animateReveal: true });
           if (res.cooldownSecs > 0) startImageCooldown(res.cooldownSecs);
           else startImageCooldown(0);
-          persistGeneratedImage(res, finalPrompt, wasTranslated ? text : null);
+
+          const savedMeta = await persistGeneratedImage(res, finalPrompt, wasTranslated ? text : null);
+          if (sessionId !== chatSessionId) return;
+          const nowIso = new Date().toISOString();
+          currentSessionMessages.push({
+            id: makeId(),
+            role: 'user',
+            content: finalPrompt,
+            originalContent: wasTranslated ? text : null,
+            kind: 'image',
+            createdAt: nowIso
+          });
+          currentSessionMessages.push({
+            id: makeId(),
+            role: 'assistant',
+            content: finalPrompt,
+            model: res.model || selectedModel,
+            kind: 'image',
+            galleryId: savedMeta?.id || null,
+            translatedPrompt: res.translatedPrompt || null,
+            createdAt: nowIso
+          });
+          await saveCurrentSessionToDisk({ setActive: true });
         } else {
           appendUserRow(text);
           showLoadingRow(false);
@@ -3145,12 +4441,33 @@
           });
           if (sessionId !== chatSessionId) return;
           $('#stLoadingRow')?.remove();
-          const reply = result?.text || 'Yanıt boş döndü.';
-          appendAiRow(formatMd(reply), result?.model || selectedModel);
+          const reply = typeof result?.text === 'string' && result.text ? result.text : 'Yanıt boş döndü.';
+          const replyModel = result?.model || selectedModel;
+          appendAiRow(formatMd(reply), replyModel, { rawText: reply });
           chatHistory.push({ role: 'user', content: text });
           chatHistory.push({ role: 'assistant', content: reply });
           if (chatHistory.length > 40) chatHistory = chatHistory.slice(-40);
-          safeSetStorage(CHAT_STORE, JSON.stringify(chatHistory.slice(-30)));
+          if (!window.desktopChatHistory && appSettings.saveChatHistory !== false) {
+            safeSetStorage(CHAT_STORE, JSON.stringify(chatHistory.slice(-30)));
+          }
+
+          const nowIso = new Date().toISOString();
+          currentSessionMessages.push({
+            id: makeId(),
+            role: 'user',
+            content: text,
+            kind: 'text',
+            createdAt: nowIso
+          });
+          currentSessionMessages.push({
+            id: makeId(),
+            role: 'assistant',
+            content: reply,
+            model: replyModel,
+            kind: 'text',
+            createdAt: nowIso
+          });
+          await saveCurrentSessionToDisk({ setActive: true });
         }
       } catch (err) {
         if (imgMode) await syncImageCooldown();
@@ -4127,7 +5444,7 @@
         if (e.target.closest('#mistakeCoachBtn')) askAiFromContext(coachPrompts.mistake);
       });
 
-      $('#examList')?.addEventListener('click', e => {
+      $('#examList')?.addEventListener('click', async e => {
         const aiBtn = e.target.closest('[data-exam-ai]');
         if (aiBtn) {
           const item = data.find(x => x.id === aiBtn.dataset.examAi);
@@ -4144,14 +5461,21 @@
         }
         const delBtn = e.target.closest('[data-exam-del]');
         if (delBtn) {
-          if (!confirm('Bu denemeyi silmek istediğine emin misin?')) return;
+          const ok = await showConfirm({
+            title: 'Denemeyi sil',
+            message: 'Bu denemeyi silmek istediğine emin misin?',
+            confirmText: 'Sil',
+            danger: true
+          });
+          if (!ok) return;
           data = data.filter(x => x.id !== delBtn.dataset.examDel);
           persistExams();
+          renderWelcome();
           notify('Deneme silindi.');
         }
       });
 
-      $('#branchList')?.addEventListener('click', e => {
+      $('#branchList')?.addEventListener('click', async e => {
         const aiBtn = e.target.closest('[data-br-ai]');
         if (aiBtn) {
           const item = branches.find(b => b.id === aiBtn.dataset.brAi);
@@ -4167,7 +5491,13 @@
         }
         const delBtn = e.target.closest('[data-br-del]');
         if (delBtn) {
-          if (!confirm('Bu branş denemesini silmek istediğine emin misin?')) return;
+          const ok = await showConfirm({
+            title: 'Branş denemesini sil',
+            message: 'Bu branş denemesini silmek istediğine emin misin?',
+            confirmText: 'Sil',
+            danger: true
+          });
+          if (!ok) return;
           branches = branches.filter(b => b.id !== delBtn.dataset.brDel);
           persistBranches();
           notify('Branş denemesi silindi.');
@@ -4257,10 +5587,15 @@
         notify('Yedek indirildi.');
       });
 
-      const applyImportedData = (examArr, branchArr, metaObj) => {
+      const applyImportedData = async (examArr, branchArr, metaObj) => {
         const cleanExams = examArr.filter(x => x && typeof x === 'object');
         const cleanBranches = branchArr.filter(x => x && typeof x === 'object');
-        if (!confirm(`${cleanExams.length} deneme ve ${cleanBranches.length} branş kaydı içe aktarılsın mı?`)) return;
+        const ok = await showConfirm({
+          title: 'Verileri içe aktar',
+          message: `${cleanExams.length} deneme ve ${cleanBranches.length} branş kaydı içe aktarılsın mı?`,
+          confirmText: 'İçe aktar'
+        });
+        if (!ok) return;
         const eMap = new Map(data.map(x => [x.id, x]));
         const bMap = new Map(branches.map(x => [x.id, x]));
         cleanExams.forEach(x => {
@@ -4284,10 +5619,11 @@
             });
             mistakesMeta.custom = [...cMap.values()];
           }
-          localStorage.setItem(MISTAKES_META_STORE, JSON.stringify(mistakesMeta));
+          safeSetStorage(MISTAKES_META_STORE, JSON.stringify(mistakesMeta));
         }
         persistExams();
         persistBranches();
+        renderWelcome();
         notify('Veriler içe aktarıldı.');
       };
 
@@ -4296,7 +5632,7 @@
           try {
             const res = await window.desktopStorage.importBackup();
             if (!res || res.cancelled || !res.data) return;
-            applyImportedData(Array.isArray(res.data.exams) ? res.data.exams : [], Array.isArray(res.data.branches) ? res.data.branches : [], res.data.mistakesMeta);
+            await applyImportedData(Array.isArray(res.data.exams) ? res.data.exams : [], Array.isArray(res.data.branches) ? res.data.branches : [], res.data.mistakesMeta);
           } catch (err) { notify(typeof err === 'string' ? err : (err?.message || 'Geçerli JSON yedeği değil.')); }
         } else {
           $('#fileInput')?.click();
@@ -4307,13 +5643,13 @@
         const f = e.target.files?.[0];
         if (!f) return;
         const r = new FileReader();
-        r.onload = () => {
+        r.onload = async () => {
           try {
             const parsed = JSON.parse(r.result);
             const examArr = Array.isArray(parsed) ? parsed : parsed.exams;
             const branchArr = Array.isArray(parsed?.branches) ? parsed.branches : [];
             if (!Array.isArray(examArr)) throw 0;
-            applyImportedData(examArr, branchArr, parsed?.mistakesMeta);
+            await applyImportedData(examArr, branchArr, parsed?.mistakesMeta);
           } catch { notify('Geçerli YKS Studio JSON yedeği değil.'); }
         };
         r.readAsText(f);
@@ -4416,7 +5752,13 @@
       });
       $('#galleryClearBtn')?.addEventListener('click', async () => {
         if (!persistentGallery.length || !window.desktopAI?.galleryClear) return;
-        if (!confirm(`Galerideki ${persistentGallery.length} görselin tamamı kalıcı olarak silinecek. Devam edilsin mi?`)) return;
+        const ok = await showConfirm({
+          title: 'Galeriyi temizle',
+          message: `Galerideki ${persistentGallery.length} görselin tamamı kalıcı olarak silinecek. Devam edilsin mi?`,
+          confirmText: 'Tümünü sil',
+          danger: true
+        });
+        if (!ok) return;
         try {
           await window.desktopAI.galleryClear();
           persistentGallery = [];
@@ -4429,18 +5771,57 @@
       $('#refreshModelsBtn')?.addEventListener('click', () => syncActiveModels(false, true));
       $('#newChatBtn')?.addEventListener('click', startNewChat);
       $('#glassNewChatBtn')?.addEventListener('click', startNewChat);
+      $('#historyNewChatBtn')?.addEventListener('click', startNewChat);
+      $('#historyToggleBtn')?.addEventListener('click', () => {
+        if (activeAiTab !== 'chat') switchAiSubTab('chat');
+        setHistoryDrawerOpen(!historyDrawerOpen);
+      });
+      $('#historySearchInput')?.addEventListener('input', debounce(e => {
+        historySearchQuery = e.target.value || '';
+        renderHistoryDrawer();
+      }, 90));
+      $('#historyClearAllBtn')?.addEventListener('click', clearAllChatHistory);
+      $('#welcomeCycleBtn')?.addEventListener('click', () => {
+        welcomeVariantIdx++;
+        renderWelcome();
+      });
+
       $('#aiChatInput')?.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage($('#aiChatInput').value); }
       });
       $('#aiGlassInput')?.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage($('#aiGlassInput').value); }
       });
-      $('#aiChatInput')?.addEventListener('input', () => {
-        const inp = $('#aiChatInput');
-        inp.style.height = 'auto';
-        inp.style.height = Math.min(inp.scrollHeight, 160) + 'px';
-      });
-      $('#aiChatMessages')?.addEventListener('click', e => {
+      $('#aiChatInput')?.addEventListener('input', () => syncChatInputHeight($('#aiChatInput'), 160));
+      $('#aiGlassInput')?.addEventListener('input', () => syncChatInputHeight($('#aiGlassInput'), 76));
+      $('#aiChatMessages')?.addEventListener('click', async e => {
+        const codeCopyBtn = e.target.closest('[data-code-copy]');
+        if (codeCopyBtn) {
+          const codeText = codeCopyBtn.closest('.st-code-block')?.querySelector('pre code')?.textContent || '';
+          try {
+            await navigator.clipboard.writeText(codeText);
+            const lbl = codeCopyBtn.querySelector('span');
+            if (lbl) {
+              lbl.textContent = 'Kopyalandı';
+              setTimeout(() => { if (lbl.isConnected) lbl.textContent = 'Kopyala'; }, 1500);
+            }
+          } catch { notify('Kod kopyalanamadı.'); }
+          return;
+        }
+        const msgCopyBtn = e.target.closest('[data-msg-copy]');
+        if (msgCopyBtn) {
+          const row = msgCopyBtn.closest('.st-msg-row');
+          const rawText = row?.dataset.rawText || row?.querySelector('.st-bubble-ai-body')?.innerText || '';
+          try {
+            await navigator.clipboard.writeText(rawText);
+            const lbl = msgCopyBtn.querySelector('span');
+            if (lbl) {
+              lbl.textContent = 'Kopyalandı';
+              setTimeout(() => { if (lbl.isConnected) lbl.textContent = 'Kopyala'; }, 1500);
+            }
+          } catch { notify('Yanıt kopyalanamadı.'); }
+          return;
+        }
         const origBtn = e.target.closest('.st-bubble-orig-btn');
         if (!origBtn) return;
         const origBox = origBtn.closest('.st-bubble-user')?.querySelector('.st-bubble-orig');
@@ -4586,7 +5967,13 @@
         }
       });
       $('#keyRemove')?.addEventListener('click', async () => {
-        if (!confirm('Kayıtlı API anahtarı silinsin mi?')) return;
+        const ok = await showConfirm({
+          title: 'API anahtarını kaldır',
+          message: 'Kayıtlı Gemini API anahtarı silinsin mi?',
+          confirmText: 'Kaldır',
+          danger: true
+        });
+        if (!ok) return;
         try {
           await window.desktopAI.deleteKey();
           const err = $('#keyError');
@@ -4600,6 +5987,138 @@
           err.textContent = 'Anahtar silinemedi.';
           err.style.color = 'var(--danger)';
           err.hidden = false;
+        }
+      });
+
+      // Onay İletişim Kutusu (#confirmModal)
+      $('#confirmCancelBtn')?.addEventListener('click', () => closeConfirm(false));
+      $('#confirmOkBtn')?.addEventListener('click', () => closeConfirm(true));
+      $('#confirmModal')?.addEventListener('click', e => {
+        if (e.target.id === 'confirmModal') closeConfirm(false);
+      });
+
+      // Ayarlar Modalı (#settingsModal) & Ekran Çizimi Butonu
+      const openSettings = () => {
+        syncSettingsModalUI();
+        openBackdrop($('#settingsModal'));
+      };
+      const closeSettings = () => closeBackdrop($('#settingsModal'));
+
+      $('#settingsBtn')?.addEventListener('click', openSettings);
+      $('#settingsModalClose')?.addEventListener('click', closeSettings);
+      $('#settingsDoneBtn')?.addEventListener('click', closeSettings);
+      $('#settingsModal')?.addEventListener('click', e => {
+        if (e.target.id === 'settingsModal') closeSettings();
+      });
+
+      $$('[data-set-nav]').forEach(btn => btn.addEventListener('click', () => {
+        const targetId = btn.dataset.setNav;
+        $$('[data-set-nav]').forEach(b => b.classList.toggle('is-active', b === btn));
+        const sec = document.getElementById(targetId);
+        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }));
+
+      $$('[data-theme-opt]').forEach(btn => btn.addEventListener('click', () => {
+        const theme = btn.dataset.themeOpt;
+        if (theme) saveSettings({ theme });
+      }));
+
+      $$('[data-icon-opt]').forEach(btn => btn.addEventListener('click', () => {
+        const iconVariant = btn.dataset.iconOpt;
+        if (iconVariant) saveSettings({ iconVariant }, { syncIcon: true });
+      }));
+
+      $('#setDynamicGreeting')?.addEventListener('click', () => {
+        saveSettings({ dynamicGreeting: appSettings.dynamicGreeting === false });
+      });
+
+      $$('[data-greet-style]').forEach(btn => btn.addEventListener('click', () => {
+        const greetingStyle = btn.dataset.greetStyle;
+        if (greetingStyle) saveSettings({ greetingStyle });
+      }));
+
+      $('#setUserName')?.addEventListener('input', debounce(e => {
+        saveSettings({ userName: String(e.target.value || '').trim().slice(0, 32) });
+      }, 180));
+
+      $('#setLauncherVisible')?.addEventListener('click', async () => {
+        const next = appSettings.launcherVisible === false;
+        await saveSettings({ launcherVisible: next });
+        if (window.desktopOverlay?.setLauncherVisible) {
+          window.desktopOverlay.setLauncherVisible(next).catch(err => {
+            notify(err?.message || 'Yüzen düğme güncellenemedi.');
+          });
+        }
+      });
+
+      $('#setResetLauncherPosBtn')?.addEventListener('click', async () => {
+        await saveSettings({ launcherX: null, launcherY: null });
+        if (window.desktopOverlay?.resetLauncherPosition) {
+          try {
+            await window.desktopOverlay.resetLauncherPosition();
+          } catch (err) {
+            notify(err?.message || 'Yüzen düğme konumu sıfırlanamadı.');
+            return;
+          }
+        }
+        notify('Yüzen düğme konumu sıfırlandı.');
+      });
+
+      const toggleDrawOverlay = async () => {
+        if (!window.desktopOverlay?.toggle) {
+          notify('Ekran çizim aracı masaüstü uygulamasında çalışır.');
+          return;
+        }
+        try {
+          const isOpen = await window.desktopOverlay.toggle();
+          $('#drawToolBtn')?.classList.toggle('is-active', !!isOpen);
+        } catch (err) {
+          notify(err?.message || 'Ekran çizim aracı açılamadı.');
+        }
+      };
+
+      $('#drawToolBtn')?.addEventListener('click', toggleDrawOverlay);
+      $('#setOpenDrawNowBtn')?.addEventListener('click', () => {
+        closeSettings();
+        toggleDrawOverlay();
+      });
+
+      $('#setSaveChatHistory')?.addEventListener('click', () => {
+        saveSettings({ saveChatHistory: appSettings.saveChatHistory === false });
+      });
+
+      $('#setOpenKeyModalBtn')?.addEventListener('click', () => {
+        closeSettings();
+        openKey();
+      });
+
+      $('#setClearChatHistoryBtn')?.addEventListener('click', clearAllChatHistory);
+
+      $('#setCheckUpdateBtn')?.addEventListener('click', async () => {
+        const statusEl = $('#settingsUpdateStatus');
+        const btn = $('#setCheckUpdateBtn');
+        if (!window.desktopUpdater?.check) {
+          if (statusEl) statusEl.textContent = 'Güncelleme kontrolü masaüstü uygulamasında çalışır.';
+          return;
+        }
+        btn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Güncellemeler kontrol ediliyor…';
+        try {
+          const res = await window.desktopUpdater.check();
+          if (res?.available && res.version) {
+            if (statusEl) statusEl.textContent = `Yeni sürüm mevcut: v${res.version}`;
+            $('#updateTitle').textContent = `Yeni güncelleme hazır (v${res.version})`;
+            $('#updateNotes').textContent = res.body ? String(res.body).trim() : 'Yeni iyileştirmeler ve hata düzeltmeleri içerir.';
+            if ($('#updateBanner')) $('#updateBanner').hidden = false;
+            closeSettings();
+          } else {
+            if (statusEl) statusEl.textContent = 'Uygulama güncel. Yeni bir sürüm bulunamadı.';
+            notify('YKS Studio güncel.');
+          }
+        } catch (err) {
+          if (statusEl) statusEl.textContent = err?.message || 'Güncelleme kontrolü başarısız oldu.';
+        } finally {
+          btn.disabled = false;
         }
       });
 
@@ -4642,11 +6161,13 @@
         }
         if (window.PhotoStudio?.isOpen()) return;
         if (e.key === 'Escape') {
+          if (!$('#confirmModal').classList.contains('is-hidden')) { closeConfirm(false); return; }
+          if (!$('#settingsModal').classList.contains('is-hidden')) { closeBackdrop($('#settingsModal')); return; }
           if (!$('#keyModal').classList.contains('is-hidden')) { closeKey(); return; }
           if (document.body.classList.contains('is-task-flow')) { closeNewExamPage(true); return; }
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
-          if (!$('#imgLightbox').classList.contains('is-hidden') || !$('#keyModal').classList.contains('is-hidden')) return;
+          if (!$('#imgLightbox').classList.contains('is-hidden') || !$('#keyModal').classList.contains('is-hidden') || !$('#settingsModal').classList.contains('is-hidden')) return;
           e.preventDefault();
           openNewExamPage({ type: currentView === 'branches' ? 'BRANS' : 'TYT' });
         }
@@ -4737,34 +6258,28 @@
     function boot() {
       loadAllLocal();
       wireEvents();
+      loadSettingsFromDisk();
       updateCountdown();
       setInterval(updateCountdown, 15000);
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) updateCountdown();
       });
 
-      // Kayıtlı sohbeti DocumentFragment ile tek seferde geri yükle
-      const savedChat = readJson(CHAT_STORE, []);
-      if (Array.isArray(savedChat) && savedChat.length) {
-        chatHistory = savedChat;
-        const container = $('#aiChatMessages');
-        if (container) {
-          setChatEmpty(false);
-          const frag = document.createDocumentFragment();
-          savedChat.forEach(item => {
-            const row = document.createElement('div');
-            if (item.role === 'user') {
-              row.className = 'st-msg-row user';
-              row.innerHTML = `<div class="st-bubble-user">${esc(item.content)}</div>`;
-            } else {
-              row.className = 'st-msg-row';
-              row.innerHTML = `<div class="st-msg-avatar">${SVG_SPARK}</div><div class="st-bubble-ai">${formatMd(item.content)}</div>`;
-            }
-            frag.appendChild(row);
-          });
-          container.appendChild(frag);
-        }
+      if (window.desktopEvents?.listen) {
+        window.desktopEvents.listen('launcher:visibility-changed', visible => {
+          appSettings.launcherVisible = !!visible;
+          safeSetStorage(SETTINGS_STORE, JSON.stringify(appSettings));
+          syncSettingsModalUI();
+        });
+        window.desktopEvents.listen('overlay:state', st => {
+          if (st && typeof st.open === 'boolean') {
+            $('#drawToolBtn')?.classList.toggle('is-active', !!st.open);
+          }
+        });
       }
+
+      // Kayıtlı sohbet geçmişini diskten yükle (veya legacy localStorage'dan migrate et)
+      loadChatHistoryFromDisk();
 
       // Kayıtlı model seçimini koru (eski free-flux/free-sana değerlerini migrate et)
       const rawSavedModel = localStorage.getItem(MODEL_STORE);
@@ -4837,7 +6352,10 @@
               dirty.mistakes = true;
               changed = true;
             }
-            if (changed) renderActiveView();
+            if (changed) {
+              renderActiveView();
+              renderWelcome();
+            }
           } else if (data.length || branches.length || Object.keys(mistakesMeta.resolved).length || mistakesMeta.custom.length) {
             window.desktopStorage.save(data, branches, mistakesMeta);
           }

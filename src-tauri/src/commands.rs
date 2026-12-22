@@ -3,15 +3,27 @@ use crate::gemini::{
     self, AiResponse, AnalyzePayload, ChatPayload, EnhancePromptPayload, EnhancePromptResponse,
     ImageCooldownResponse, ImagePayload, ImageResponse, ModelInfo, TranslateResponse,
 };
-use crate::state::AppState;
-use crate::storage::{self, GalleryItem, GalleryItemMeta, StudioData, StudioDataLoad};
+use crate::state::{AppState, OverlayState};
+use crate::storage::{
+    self, AppSettings, ChatHistoryStore, ChatSession, GalleryItem, GalleryItemMeta, StudioData,
+    StudioDataLoad,
+};
 use base64::Engine;
 use chrono::Local;
 use serde::Serialize;
 use std::fs;
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager, State};
+use tauri::{
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, State, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
+};
 use tauri_plugin_dialog::DialogExt;
+
+const ICON_CLASSIC: &[u8] = include_bytes!("../icons/variants/classic.png");
+const ICON_EMERALD: &[u8] = include_bytes!("../icons/variants/emerald.png");
+const ICON_AMBER: &[u8] = include_bytes!("../icons/variants/amber.png");
+const ICON_CRIMSON: &[u8] = include_bytes!("../icons/variants/crimson.png");
+const ICON_MONO_LIGHT: &[u8] = include_bytes!("../icons/variants/mono-light.png");
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -376,6 +388,56 @@ pub async fn save_image_file(
         .unwrap_or_else(|| format!("yks-studio-gorsel-{today}.{ext}"));
 
     let (tx, rx) = tokio::sync::oneshot::channel();
+    struct DialogTopmostGuard {
+        app: AppHandle,
+        restore_overlay: bool,
+        restore_launcher: bool,
+    }
+    impl Drop for DialogTopmostGuard {
+        fn drop(&mut self) {
+            if self.restore_overlay {
+                if let Some(overlay) = self.app.get_webview_window("draw-overlay") {
+                    if overlay.is_visible().unwrap_or(false) {
+                        let _ = overlay.set_always_on_top(true);
+                    }
+                }
+            }
+            if self.restore_launcher {
+                if let Some(launcher) = self.app.get_webview_window("floating-launcher") {
+                    if launcher.is_visible().unwrap_or(false) {
+                        let _ = launcher.set_always_on_top(true);
+                    }
+                }
+            }
+        }
+    }
+
+    let overlay_visible = app
+        .get_webview_window("draw-overlay")
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
+    let launcher_visible = app
+        .get_webview_window("floating-launcher")
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
+
+    if overlay_visible {
+        if let Some(overlay) = app.get_webview_window("draw-overlay") {
+            let _ = overlay.set_always_on_top(false);
+        }
+    }
+    if launcher_visible && overlay_visible {
+        if let Some(launcher) = app.get_webview_window("floating-launcher") {
+            let _ = launcher.set_always_on_top(false);
+        }
+    }
+
+    let _topmost_guard = DialogTopmostGuard {
+        app: app.clone(),
+        restore_overlay: overlay_visible,
+        restore_launcher: launcher_visible,
+    };
+
     app.dialog()
         .file()
         .set_title("Görseli Kaydet")
@@ -386,6 +448,7 @@ pub async fn save_image_file(
         });
 
     let chosen = rx.await.map_err(|_| "Dosya penceresi kapatıldı.".to_string())?;
+    drop(_topmost_guard);
     let Some(file_path) = chosen else {
         return Ok(BackupExportResponse {
             ok: false,
@@ -510,4 +573,603 @@ pub async fn backup_import(app: AppHandle) -> Result<BackupImportResponse, Strin
         cancelled: false,
         data: Some(data),
     })
+}
+
+pub fn icon_bytes_for_variant(variant: &str) -> Result<&'static [u8], String> {
+    match variant.trim() {
+        "classic" => Ok(ICON_CLASSIC),
+        "emerald" => Ok(ICON_EMERALD),
+        "amber" => Ok(ICON_AMBER),
+        "crimson" => Ok(ICON_CRIMSON),
+        "mono-light" => Ok(ICON_MONO_LIGHT),
+        other => Err(format!("Bilinmeyen uygulama simgesi varyantı: {other}")),
+    }
+}
+
+pub fn apply_app_icon(app: &AppHandle, state: &AppState, variant: &str) -> Result<(), String> {
+    let bytes = icon_bytes_for_variant(variant)?;
+    let image = tauri::image::Image::from_bytes(bytes)
+        .map_err(|e| format!("Simge görseli çözümlenemedi: {e}"))?;
+
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.set_icon(image.clone());
+    }
+    if let Some(launcher_win) = app.get_webview_window("floating-launcher") {
+        let _ = launcher_win.set_icon(image.clone());
+    }
+    if let Some(overlay_win) = app.get_webview_window("draw-overlay") {
+        let _ = overlay_win.set_icon(image.clone());
+    }
+    if let Some(tray) = state.get_tray_icon() {
+        let _ = tray.set_icon(Some(image));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_app_icon(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    variant: String,
+) -> Result<(), String> {
+    apply_app_icon(&app, &state, &variant)
+}
+
+#[tauri::command]
+pub async fn settings_load(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AppSettings, String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.settings_lock().read().await;
+    tokio::task::spawn_blocking(move || storage::settings_load(&dir))
+        .await
+        .map_err(|e| format!("Ayarlar okuma görevi başarısız: {e}"))
+}
+
+#[tauri::command]
+pub async fn settings_save(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: AppSettings,
+) -> Result<(), String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.settings_lock().write().await;
+    tokio::task::spawn_blocking(move || storage::settings_save(&dir, &settings))
+        .await
+        .map_err(|e| format!("Ayarlar kaydetme görevi başarısız: {e}"))?
+}
+
+#[tauri::command]
+pub async fn chat_history_load(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ChatHistoryStore, String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.chat_history_lock().read().await;
+    tokio::task::spawn_blocking(move || storage::chat_history_load(&dir))
+        .await
+        .map_err(|e| format!("Sohbet geçmişi okuma görevi başarısız: {e}"))
+}
+
+#[tauri::command]
+pub async fn chat_history_save_session(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session: ChatSession,
+    set_active: Option<bool>,
+) -> Result<(), String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.chat_history_lock().write().await;
+    let active = set_active.unwrap_or(true);
+    tokio::task::spawn_blocking(move || storage::chat_history_save_session(&dir, session, active))
+        .await
+        .map_err(|e| format!("Sohbet oturumu kaydetme görevi başarısız: {e}"))?
+}
+
+#[tauri::command]
+pub async fn chat_history_set_active(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: Option<String>,
+) -> Result<(), String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.chat_history_lock().write().await;
+    tokio::task::spawn_blocking(move || storage::chat_history_set_active(&dir, id))
+        .await
+        .map_err(|e| format!("Aktif sohbet güncelleme görevi başarısız: {e}"))?
+}
+
+#[tauri::command]
+pub async fn chat_history_delete_session(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<bool, String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.chat_history_lock().write().await;
+    tokio::task::spawn_blocking(move || storage::chat_history_delete_session(&dir, &id))
+        .await
+        .map_err(|e| format!("Sohbet silme görevi başarısız: {e}"))?
+}
+
+#[tauri::command]
+pub async fn chat_history_clear(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let dir = app_data_dir(&app)?;
+    let _guard = state.chat_history_lock().write().await;
+    tokio::task::spawn_blocking(move || storage::chat_history_clear(&dir))
+        .await
+        .map_err(|e| format!("Sohbet geçmişi temizleme görevi başarısız: {e}"))?
+}
+
+pub fn reassert_launcher_topmost(app: &AppHandle) {
+    reassert_launcher_topmost_with_show(app, false);
+}
+
+pub fn reassert_launcher_topmost_with_show(app: &AppHandle, force_show: bool) {
+    if let Some(launcher) = app.get_webview_window("floating-launcher") {
+        let should_raise = if force_show {
+            let _ = launcher.show();
+            let _ = app.emit("launcher:visibility-changed", true);
+            true
+        } else {
+            launcher.is_visible().unwrap_or(false)
+        };
+        if should_raise {
+            // Toggle off/on to force Windows SetWindowPos(HWND_TOPMOST) strictly above draw-overlay.
+            let _ = launcher.set_always_on_top(false);
+            let _ = launcher.set_always_on_top(true);
+        }
+    }
+}
+
+fn resolve_target_monitor(app: &AppHandle) -> Option<Monitor> {
+    if let Ok(cursor) = app.cursor_position() {
+        if let Ok(Some(mon)) = app.monitor_from_point(cursor.x, cursor.y) {
+            return Some(mon);
+        }
+    }
+    if let Some(launcher) = app.get_webview_window("floating-launcher") {
+        if let Ok(Some(mon)) = launcher.current_monitor() {
+            return Some(mon);
+        }
+    }
+    if let Some(main_win) = app.get_webview_window("main") {
+        if let Ok(Some(mon)) = main_win.current_monitor() {
+            return Some(mon);
+        }
+    }
+    if let Ok(Some(mon)) = app.primary_monitor() {
+        return Some(mon);
+    }
+    app.available_monitors()
+        .ok()
+        .and_then(|mut list| if list.is_empty() { None } else { Some(list.remove(0)) })
+}
+
+fn clamp_window_to_monitor_work_area_on(
+    win: &WebviewWindow,
+    explicit_monitor: Option<&Monitor>,
+    target_width_px: i32,
+    target_height_px: i32,
+    preferred_pos: Option<(i32, i32)>,
+) -> Result<(), String> {
+    let resolved;
+    let monitor = match explicit_monitor {
+        Some(m) => Some(m),
+        None => {
+            resolved = win
+                .current_monitor()
+                .ok()
+                .flatten()
+                .or_else(|| win.app_handle().primary_monitor().ok().flatten());
+            resolved.as_ref()
+        }
+    };
+
+    if let Some(mon) = monitor {
+        let work = mon.work_area();
+        let min_x = work.position.x;
+        let min_y = work.position.y;
+        let work_w = (work.size.width as i32).max(40);
+        let work_h = (work.size.height as i32).max(40);
+
+        let w = target_width_px.clamp(40, work_w);
+        let h = target_height_px.clamp(40, work_h);
+
+        let (cur_x, cur_y) = preferred_pos.unwrap_or_else(|| {
+            win.outer_position()
+                .map(|p| (p.x, p.y))
+                .unwrap_or((min_x, min_y))
+        });
+
+        let max_x = min_x + (work_w - w).max(0);
+        let max_y = min_y + (work_h - h).max(0);
+        let clamped_x = cur_x.clamp(min_x, max_x);
+        let clamped_y = cur_y.clamp(min_y, max_y);
+
+        // Move into clamped work-area origin BEFORE resizing so expanding near an edge
+        // does not temporarily cross into an adjacent different-DPI monitor (WM_DPICHANGED).
+        win.set_position(PhysicalPosition::new(clamped_x, clamped_y))
+            .map_err(|e| format!("Pencere konumu ayarlanamadı: {e}"))?;
+        win.set_size(PhysicalSize::new(w as u32, h as u32))
+            .map_err(|e| format!("Pencere boyutu ayarlanamadı: {e}"))?;
+    } else {
+        win.set_size(PhysicalSize::new(
+            target_width_px.max(40) as u32,
+            target_height_px.max(40) as u32,
+        ))
+        .map_err(|e| format!("Pencere boyutu ayarlanamadı: {e}"))?;
+    }
+
+    Ok(())
+}
+
+fn clamp_window_to_monitor_work_area(
+    win: &WebviewWindow,
+    target_width_px: i32,
+    target_height_px: i32,
+    preferred_pos: Option<(i32, i32)>,
+) -> Result<(), String> {
+    clamp_window_to_monitor_work_area_on(
+        win,
+        None,
+        target_width_px,
+        target_height_px,
+        preferred_pos,
+    )
+}
+
+pub fn position_launcher_initial(app: &AppHandle, settings: &AppSettings) {
+    let Some(launcher) = app.get_webview_window("floating-launcher") else {
+        return;
+    };
+
+    let monitor = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| launcher.current_monitor().ok().flatten());
+
+    if let Some(mon) = monitor {
+        let scale = mon.scale_factor().max(1.0);
+        let work = mon.work_area();
+        let size = launcher
+            .outer_size()
+            .unwrap_or_else(|_| PhysicalSize::new((64.0 * scale).round() as u32, (64.0 * scale).round() as u32));
+        let w = (size.width as i32).max(48);
+        let h = (size.height as i32).max(48);
+
+        let preferred = match (settings.launcher_x, settings.launcher_y) {
+            (Some(x), Some(y)) => Some((x.round() as i32, y.round() as i32)),
+            _ => {
+                let margin = (18.0 * scale).round() as i32;
+                let default_x = work.position.x + (work.size.width as i32) - w - margin;
+                let default_y = work.position.y + ((work.size.height as i32 - h) / 2);
+                Some((default_x, default_y))
+            }
+        };
+
+        let _ = clamp_window_to_monitor_work_area(&launcher, w, h, preferred);
+    }
+
+    let _ = launcher.set_always_on_top(true);
+    if settings.launcher_visible {
+        let _ = launcher.show();
+    } else {
+        let _ = launcher.hide();
+    }
+}
+
+pub fn overlay_open_impl(app: &AppHandle, state: &AppState) -> Result<OverlayState, String> {
+    let target_monitor = resolve_target_monitor(app);
+
+    let win = if let Some(existing) = app.get_webview_window("draw-overlay") {
+        existing
+    } else {
+        let mut builder = WebviewWindowBuilder::new(
+            app,
+            "draw-overlay",
+            WebviewUrl::App("draw-overlay.html".into()),
+        )
+        .title("YKS Studio Ekran Çizimi")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focusable(false)
+        .resizable(false)
+        .visible(false);
+
+        if let Some(ref mon) = target_monitor {
+            let scale = mon.scale_factor().max(1.0);
+            let pos = mon.position();
+            let size = mon.size();
+            builder = builder
+                .position(pos.x as f64 / scale, pos.y as f64 / scale)
+                .inner_size(size.width as f64 / scale, size.height as f64 / scale);
+        }
+
+        builder
+            .build()
+            .map_err(|e| format!("Ekran çizim katmanı oluşturulamadı: {e}"))?
+    };
+
+    if let Some(ref mon) = target_monitor {
+        let _ = win.set_position(*mon.position());
+        let _ = win.set_size(*mon.size());
+    }
+
+    let _ = win.set_always_on_top(true);
+    let _ = win.set_focusable(false);
+    let _ = win.set_ignore_cursor_events(false);
+    win.show()
+        .map_err(|e| format!("Ekran çizim katmanı gösterilemedi: {e}"))?;
+
+    reassert_launcher_topmost_with_show(app, true);
+
+    let next = state.update_overlay_state(|s| {
+        s.open = true;
+        s.passthrough = false;
+        s.focusable = false;
+    });
+    let _ = app.emit("overlay:state", &next);
+    Ok(next)
+}
+
+pub fn overlay_close_impl(app: &AppHandle, state: &AppState) -> Result<OverlayState, String> {
+    if let Some(win) = app.get_webview_window("draw-overlay") {
+        let _ = win.set_ignore_cursor_events(false);
+        let _ = win.set_focusable(false);
+        win.hide()
+            .map_err(|e| format!("Ekran çizim katmanı gizlenemedi: {e}"))?;
+    }
+
+    let next = state.update_overlay_state(|s| {
+        s.open = false;
+        s.passthrough = false;
+        s.focusable = false;
+    });
+    let _ = app.emit("overlay:state", &next);
+    Ok(next)
+}
+
+pub fn overlay_toggle_impl(app: &AppHandle, state: &AppState) -> Result<bool, String> {
+    let currently_visible = app
+        .get_webview_window("draw-overlay")
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
+
+    if currently_visible {
+        overlay_close_impl(app, state)?;
+        Ok(false)
+    } else {
+        overlay_open_impl(app, state)?;
+        Ok(true)
+    }
+}
+
+#[tauri::command]
+pub async fn overlay_open(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    overlay_open_impl(&app, &state)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn overlay_close(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    overlay_close_impl(&app, &state)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn overlay_toggle(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    overlay_toggle_impl(&app, &state)
+}
+
+#[tauri::command]
+pub async fn overlay_set_passthrough(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    passthrough: bool,
+) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("draw-overlay") {
+        win.set_ignore_cursor_events(passthrough)
+            .map_err(|e| format!("Geçiş modu ayarlanamadı: {e}"))?;
+        if passthrough {
+            let _ = win.set_focusable(false);
+        }
+    }
+    reassert_launcher_topmost(&app);
+
+    let next = state.update_overlay_state(|s| {
+        s.passthrough = passthrough;
+        if passthrough {
+            s.focusable = false;
+        }
+    });
+    let _ = app.emit("overlay:state", &next);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn overlay_set_focusable(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    focusable: bool,
+) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("draw-overlay") {
+        win.set_focusable(focusable)
+            .map_err(|e| format!("Odaklanma modu ayarlanamadı: {e}"))?;
+        if focusable {
+            let _ = win.set_focus();
+        }
+    }
+    reassert_launcher_topmost(&app);
+
+    let next = state.update_overlay_state(|s| {
+        s.focusable = focusable;
+    });
+    let _ = app.emit("overlay:state", &next);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn overlay_get_state(state: State<'_, AppState>) -> OverlayState {
+    state.get_overlay_state()
+}
+
+pub fn launcher_set_visible_impl(app: &AppHandle, visible: bool) -> Result<(), String> {
+    let Some(launcher) = app.get_webview_window("floating-launcher") else {
+        return Err("Yüzen başlatıcı penceresi bulunamadı.".to_string());
+    };
+
+    if visible {
+        if let Ok(size) = launcher.outer_size() {
+            let _ = clamp_window_to_monitor_work_area(
+                &launcher,
+                size.width as i32,
+                size.height as i32,
+                None,
+            );
+        }
+        let _ = launcher.set_always_on_top(true);
+        launcher
+            .show()
+            .map_err(|e| format!("Yüzen başlatıcı gösterilemedi: {e}"))?;
+    } else {
+        launcher
+            .hide()
+            .map_err(|e| format!("Yüzen başlatıcı gizlenemedi: {e}"))?;
+    }
+    let _ = app.emit("launcher:visibility-changed", visible);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn launcher_set_visible(app: AppHandle, visible: bool) -> Result<(), String> {
+    launcher_set_visible_impl(&app, visible)
+}
+
+#[tauri::command]
+pub fn launcher_set_expanded(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    expanded: bool,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    let Some(launcher) = app.get_webview_window("floating-launcher") else {
+        return Err("Yüzen başlatıcı penceresi bulunamadı.".to_string());
+    };
+
+    let target_monitor = launcher
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten());
+
+    let scale = target_monitor
+        .as_ref()
+        .map(|m| m.scale_factor().max(1.0))
+        .unwrap_or_else(|| launcher.scale_factor().unwrap_or(1.0).max(1.0));
+
+    let safe_w = if width.is_finite() {
+        width.clamp(40.0, 1200.0)
+    } else {
+        64.0
+    };
+    let safe_h = if height.is_finite() {
+        height.clamp(40.0, 900.0)
+    } else {
+        64.0
+    };
+
+    let target_w_px = (safe_w * scale).round() as i32;
+    let target_h_px = (safe_h * scale).round() as i32;
+
+    clamp_window_to_monitor_work_area_on(
+        &launcher,
+        target_monitor.as_ref(),
+        target_w_px,
+        target_h_px,
+        None,
+    )?;
+    let _ = launcher.set_always_on_top(true);
+
+    let next = state.update_overlay_state(|s| {
+        s.launcher_expanded = expanded;
+    });
+    let _ = app.emit("overlay:state", &next);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn launcher_clamp_bounds(app: AppHandle) -> Result<(), String> {
+    let Some(launcher) = app.get_webview_window("floating-launcher") else {
+        return Ok(());
+    };
+    let size = launcher
+        .outer_size()
+        .map_err(|e| format!("Yüzen başlatıcı boyutu alınamadı: {e}"))?;
+    clamp_window_to_monitor_work_area(&launcher, size.width as i32, size.height as i32, None)?;
+    let _ = launcher.set_always_on_top(true);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn launcher_reset_position(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let Some(launcher) = app.get_webview_window("floating-launcher") else {
+        return Err("Yüzen başlatıcı penceresi bulunamadı.".to_string());
+    };
+
+    let monitor = launcher
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten());
+
+    if let Some(mon) = monitor {
+        let scale = mon.scale_factor().max(1.0);
+        let work = mon.work_area();
+        let size = launcher.outer_size().unwrap_or_else(|_| {
+            PhysicalSize::new(
+                (64.0 * scale).round() as u32,
+                (64.0 * scale).round() as u32,
+            )
+        });
+        let w = (size.width as i32).max(48);
+        let h = (size.height as i32).max(48);
+        let margin = (18.0 * scale).round() as i32;
+        let default_x = work.position.x + (work.size.width as i32) - w - margin;
+        let default_y = work.position.y + ((work.size.height as i32 - h) / 2);
+
+        clamp_window_to_monitor_work_area_on(
+            &launcher,
+            Some(&mon),
+            w,
+            h,
+            Some((default_x, default_y)),
+        )?;
+    }
+    let _ = launcher.set_always_on_top(true);
+
+    if let Ok(dir) = app_data_dir(&app) {
+        let _guard = state.settings_lock().write().await;
+        let _ = tokio::task::spawn_blocking(move || {
+            let mut s = storage::settings_load(&dir);
+            s.launcher_x = None;
+            s.launcher_y = None;
+            let _ = storage::settings_save(&dir, &s);
+        })
+        .await;
+    }
+
+    Ok(())
 }

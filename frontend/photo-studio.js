@@ -1,5 +1,5 @@
 /* ==========================================================================
-   YKS Studio v1.3.8 — Pro Photo Editing Studio Engine (photo-studio.js)
+   YKS Studio v1.4.0 — Pro Photo Editing Studio Engine (photo-studio.js)
    Pure Canvas 2D + Pixel Shaders + Non-Destructive Pipeline + Undo/Redo
    ========================================================================== */
 (() => {
@@ -187,6 +187,7 @@
   let presetThumbsDirty = true;
   let presetJob = 0;
   let beforeKey = '';
+  let loadSeq = 0;
 
   const runIdle = typeof window.requestIdleCallback === 'function'
     ? (cb) => window.requestIdleCallback(cb, { timeout: 250 })
@@ -660,8 +661,8 @@
     if (!ov || !beforeCanvas || !mainCanvas) return;
     ov.hidden = !state.compareMode;
     if (!state.compareMode) return;
-    // Orijinal görseli yalnızca boyut/kaynak değiştiğinde yeniden çiz
-    const key = `${mainCanvas.width}x${mainCanvas.height}|${state.originalDataUrl.length}|${state.index}`;
+    // Orijinal görseli yalnızca boyut/kaynak/yükleme değiştiğinde yeniden çiz
+    const key = `${loadSeq}|${mainCanvas.width}x${mainCanvas.height}|${state.originalDataUrl.length}|${state.index}`;
     if (key !== beforeKey) {
       beforeKey = key;
       if (beforeCanvas.width !== mainCanvas.width || beforeCanvas.height !== mainCanvas.height) {
@@ -1485,6 +1486,7 @@
     const entry = gallery[index];
     if (!entry) return;
 
+    const seq = ++loadSeq;
     state.index = index;
     state.originalDataUrl = entry.dataUrl;
     state.zoom = 1;
@@ -1507,7 +1509,7 @@
     exitCrop();
 
     const img = await loadImageEl(entry.dataUrl);
-    if (state.index !== index) return; // Bu arada başka görsele geçildi
+    if (loadSeq !== seq || state.index !== index) return; // Bu arada başka görsele geçildi
     state.originalImgEl = img;
     baseCanvas.width = img.naturalWidth;
     baseCanvas.height = img.naturalHeight;
@@ -1766,6 +1768,7 @@
     $('#lbAutoEnhance')?.addEventListener('click', autoEnhance);
     $('#lbEditReset')?.addEventListener('click', async () => {
       if (!state.originalDataUrl) return;
+      const seq = loadSeq;
       state.adj = DEFAULT_ADJ();
       state.transform = DEFAULT_TRANSFORM();
       state.drawStrokes = [];
@@ -1776,6 +1779,7 @@
       const wInp = $('#lbWatermarkInput'); if (wInp) wInp.value = '';
       exitCrop();
       const img = await loadImageEl(state.originalDataUrl);
+      if (loadSeq !== seq) return;
       baseCanvas.width = img.naturalWidth;
       baseCanvas.height = img.naturalHeight;
       baseCtx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);

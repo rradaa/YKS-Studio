@@ -1,17 +1,32 @@
 use crate::dpapi;
 use crate::gemini::ModelInfo;
 use crate::storage::GalleryItemMeta;
+use serde::Serialize;
 use std::path::Path;
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
+use tauri::tray::TrayIcon;
 
 const MODELS_CACHE_TTL: Duration = Duration::from_secs(600);
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayState {
+    pub open: bool,
+    pub passthrough: bool,
+    pub focusable: bool,
+    pub launcher_expanded: bool,
+}
 
 pub struct AppState {
     api_key_cache: RwLock<Option<Option<String>>>,
     models_cache: RwLock<Option<(Instant, Vec<ModelInfo>)>>,
     gallery_meta_cache: RwLock<Option<Vec<GalleryItemMeta>>>,
     storage_lock: tokio::sync::RwLock<()>,
+    settings_lock: tokio::sync::RwLock<()>,
+    chat_history_lock: tokio::sync::RwLock<()>,
+    tray_icon: RwLock<Option<TrayIcon>>,
+    overlay_state: RwLock<OverlayState>,
 }
 
 impl AppState {
@@ -21,6 +36,10 @@ impl AppState {
             models_cache: RwLock::new(None),
             gallery_meta_cache: RwLock::new(None),
             storage_lock: tokio::sync::RwLock::new(()),
+            settings_lock: tokio::sync::RwLock::new(()),
+            chat_history_lock: tokio::sync::RwLock::new(()),
+            tray_icon: RwLock::new(None),
+            overlay_state: RwLock::new(OverlayState::default()),
         }
     }
 
@@ -94,6 +113,42 @@ impl AppState {
 
     pub fn storage_lock(&self) -> &tokio::sync::RwLock<()> {
         &self.storage_lock
+    }
+
+    pub fn settings_lock(&self) -> &tokio::sync::RwLock<()> {
+        &self.settings_lock
+    }
+
+    pub fn chat_history_lock(&self) -> &tokio::sync::RwLock<()> {
+        &self.chat_history_lock
+    }
+
+    pub fn set_tray_icon(&self, tray: TrayIcon) {
+        let mut guard = self.tray_icon.write().unwrap_or_else(|e| e.into_inner());
+        *guard = Some(tray);
+    }
+
+    pub fn get_tray_icon(&self) -> Option<TrayIcon> {
+        self.tray_icon
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    pub fn get_overlay_state(&self) -> OverlayState {
+        self.overlay_state
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    pub fn update_overlay_state<F>(&self, f: F) -> OverlayState
+    where
+        F: FnOnce(&mut OverlayState),
+    {
+        let mut guard = self.overlay_state.write().unwrap_or_else(|e| e.into_inner());
+        f(&mut guard);
+        guard.clone()
     }
 }
 

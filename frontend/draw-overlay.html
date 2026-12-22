@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="tr" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>YKS Studio — Ekran Çizim Katmanı</title>
+  <link rel="stylesheet" href="vendor/fonts/fonts.css"/>
+  <link rel="stylesheet" href="draw-overlay.css"/>
+</head>
+<body>
+  <div id="overlayStage" class="do-stage" data-tool="pen" data-board="transparent" data-passthrough="false">
+    <canvas id="boardCanvas" class="do-canvas do-board-canvas" aria-hidden="true"></canvas>
+    <canvas id="inkCanvas" class="do-canvas do-ink-canvas" aria-hidden="true"></canvas>
+    <canvas id="liveCanvas" class="do-canvas do-live-canvas"></canvas>
+
+    <!-- Yüzen Metin Düzenleyici -->
+    <div id="textEditorWrap" class="do-text-editor" hidden>
+      <textarea
+        id="textEditorInput"
+        class="do-text-input"
+        rows="1"
+        placeholder="Metin yazın… (Enter: Ekle, Shift+Enter: Satır, Esc: İptal)"
+        aria-label="Ekran metni"
+      ></textarea>
+      <div class="do-text-actions">
+        <button id="textCancelBtn" type="button" class="do-text-btn is-cancel">İptal</button>
+        <button id="textCommitBtn" type="button" class="do-text-btn is-commit">Ekle</button>
+      </div>
+    </div>
+
+    <!-- Hafif Bildirim -->
+    <div id="overlayToast" class="do-toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <script src="draw-overlay.js"></script>
+</body>
+</html>
