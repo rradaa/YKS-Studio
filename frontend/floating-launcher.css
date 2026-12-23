@@ -72,6 +72,43 @@
   --fl-danger-bg: rgba(186, 26, 26, 0.12);
 }
 
+:root[data-theme="xmas-sampanya"] {
+  --fl-surface: rgba(11, 25, 20, 0.94);
+  --fl-surface-low: rgba(18, 38, 31, 0.95);
+  --fl-surface-high: rgba(28, 56, 46, 0.96);
+  --fl-border: rgba(229, 193, 123, 0.28);
+  --fl-text: #faf4e6;
+  --fl-muted: #c7c2b6;
+  --fl-accent: #e5c17b;
+  --fl-on-accent: #060f0c;
+}
+
+:root[data-theme="xmas-kuzey"] {
+  --fl-surface: rgba(10, 21, 38, 0.92);
+  --fl-surface-low: rgba(16, 33, 56, 0.94);
+  --fl-surface-high: rgba(15, 59, 74, 0.96);
+  --fl-border: rgba(103, 232, 249, 0.28);
+  --fl-text: #e0f2fe;
+  --fl-muted: #94a3b8;
+  --fl-accent: #67e8f9;
+  --fl-on-accent: #050b14;
+}
+
+:root[data-theme="xmas-somine"] {
+  --fl-surface: rgba(253, 249, 243, 0.96);
+  --fl-surface-low: rgba(247, 239, 227, 0.96);
+  --fl-surface-high: rgba(234, 220, 200, 0.96);
+  --fl-border: #eadcc8;
+  --fl-text: #1f1612;
+  --fl-muted: #78655c;
+  --fl-accent: #9f1d2c;
+  --fl-on-accent: #fdf9f3;
+  --fl-secondary: #a66f28;
+  --fl-on-secondary: #ffffff;
+  --fl-danger: #b82536;
+  --fl-danger-bg: rgba(184, 37, 54, 0.12);
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
@@ -108,71 +145,154 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   background: transparent;
+}
+.fl-root.is-dock-right.has-popover {
+  flex-direction: row-reverse;
+}
+.fl-root.is-dock-left.has-popover {
+  flex-direction: row;
+}
+
+/* Quick Size Popover on compact bar (double-click / re-tap Pen or Eraser) */
+.fl-size-popover {
+  width: 52px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--fl-surface);
+  border: 1px solid var(--fl-border);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  animation: fl-dock-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fl-size-pop-btn {
+  width: 38px;
+  height: 30px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-family: var(--fl-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--fl-muted);
+  transition: background-color 110ms ease, color 110ms ease;
+}
+.fl-size-pop-btn:hover {
+  background: var(--fl-surface-high);
+  color: var(--fl-text);
+}
+.fl-size-pop-btn.is-active {
+  background: color-mix(in srgb, var(--fl-accent) 20%, var(--fl-surface-high));
+  color: var(--fl-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fl-accent) 45%, transparent);
+}
+.fl-size-pop-dot {
+  border-radius: 9999px;
+  background: currentColor;
+  flex: none;
+}
+
+@keyframes fl-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 /* ==========================================================================
-   Compact Pill State (fits inside 64x64 transparent window)
+   Compact Vertical Rail State (fits inside 56x148 transparent window)
+   Strictly 3 vertical buttons: Kalem, Silgi, Custom Smart-Pen Icon
    ========================================================================== */
-.fl-pill {
-  position: relative;
-  width: 50px;
-  height: 50px;
-  border-radius: 16px;
+.fl-rail {
+  width: 48px;
+  padding: 6px;
+  border-radius: 18px;
   background: var(--fl-surface);
-  border: 1.5px solid var(--fl-border);
+  border: 1px solid var(--fl-border);
   box-shadow:
-    0 6px 16px rgba(0, 0, 0, 0.42),
+    0 10px 26px rgba(0, 0, 0, 0.48),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  transition: transform 120ms ease-out, border-color 140ms ease-out, box-shadow 140ms ease-out;
-}
-.fl-pill:hover {
-  transform: translateY(-1px) scale(1.03);
-  border-color: var(--fl-accent);
-  box-shadow:
-    0 8px 20px rgba(0, 0, 0, 0.5),
-    0 0 0 2px color-mix(in srgb, var(--fl-accent) 28%, transparent);
-}
-.fl-pill:active {
-  transform: scale(0.97);
+  gap: 6px;
 }
 
-.fl-pill-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  object-fit: cover;
-  pointer-events: none;
+.fl-rail-divider {
+  width: 24px;
+  height: 1px;
+  background: var(--fl-border);
+  opacity: 0.7;
+  margin: 1px 0;
 }
 
-.fl-pill-pen-badge {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 21px;
-  height: 21px;
-  border-radius: 9999px;
-  background: var(--fl-accent);
-  color: var(--fl-on-accent);
-  border: 2px solid var(--fl-surface);
+.fl-rail-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  color: var(--fl-muted);
+  background: transparent;
+  transition: transform 110ms ease-out, background-color 130ms ease-out, color 130ms ease-out, box-shadow 130ms ease-out;
+}
+.fl-rail-btn:hover {
+  background: var(--fl-surface-high);
+  color: var(--fl-text);
+}
+.fl-rail-btn:active {
+  transform: scale(0.94);
+}
+.fl-rail-btn.is-active {
+  background: color-mix(in srgb, var(--fl-accent) 18%, var(--fl-surface-high));
+  color: var(--fl-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fl-accent) 45%, transparent);
+}
+.fl-rail-btn.is-expand {
+  color: var(--fl-accent);
+}
+.fl-rail-btn.is-expand:hover {
+  background: color-mix(in srgb, var(--fl-accent) 18%, var(--fl-surface-high));
+  color: var(--fl-text);
+}
+.fl-rail-btn.is-passthrough[aria-pressed="true"] {
+  background: var(--fl-secondary);
+  color: var(--fl-on-secondary);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--fl-secondary) 38%, transparent);
+}
+.fl-rail-btn.is-danger {
+  color: var(--fl-danger);
+}
+.fl-rail-btn.is-danger:hover {
+  background: var(--fl-danger-bg);
+  color: var(--fl-danger);
+}
+.fl-custom-emblem {
+  display: block;
+  pointer-events: none;
 }
 
 .fl-pill-status {
   position: absolute;
-  left: -2px;
-  top: -2px;
-  width: 10px;
-  height: 10px;
+  right: 2px;
+  top: 2px;
+  width: 8px;
+  height: 8px;
   border-radius: 9999px;
   background: #10b981;
-  border: 2px solid var(--fl-surface);
+  border: 1.5px solid var(--fl-surface);
   opacity: 0;
   transform: scale(0.6);
   transition: opacity 140ms ease, transform 140ms ease;
@@ -202,6 +322,7 @@ button:disabled {
   flex-direction: column;
   justify-content: space-between;
   gap: 5px;
+  animation: fl-dock-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .fl-row {

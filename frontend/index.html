@@ -10,12 +10,13 @@
       var html = document.documentElement;
       html.classList.add('st-booting');
       try {
-        var allowedThemes = ['obsidian', 'midnight-emerald', 'amber-academia', 'crimson-focus', 'arctic-light'];
+        var allowedThemes = ['obsidian', 'midnight-emerald', 'amber-academia', 'crimson-focus', 'arctic-light', 'xmas-sampanya', 'xmas-kuzey', 'xmas-somine'];
         var raw = localStorage.getItem('yks-studio-settings-v1');
         var parsed = raw ? JSON.parse(raw) : null;
         var theme = parsed && allowedThemes.indexOf(parsed.theme) !== -1 ? parsed.theme : 'obsidian';
         html.dataset.theme = theme;
-        var isLight = theme === 'arctic-light';
+        html.classList.toggle('is-christmas-mode', !!(parsed && parsed.christmasMode));
+        var isLight = theme === 'arctic-light' || theme === 'xmas-somine';
         html.classList.toggle('dark', !isLight);
         html.style.colorScheme = isLight ? 'light' : 'dark';
       } catch (e) {
@@ -60,7 +61,12 @@
     <!-- Ortak Üst Header (Tam Ortalı 3 Sütunlu Yapı) -->
     <header class="st-header">
       <div class="st-container st-header-inner">
-        <div class="st-brand">
+        <div class="st-brand" style="position:relative">
+          <svg class="st-xmas-santa-hat" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <path class="st-santa-hat-body" d="M8 24 C10 10 22 6 30 12 C26 16 25 22 26 24 Z" fill="#b91c1c"/>
+            <rect class="st-santa-hat-trim" x="6" y="22" width="22" height="5.5" rx="2.75" fill="#faf4e6"/>
+            <circle class="st-santa-hat-trim" cx="30" cy="12" r="3.2" fill="#faf4e6"/>
+          </svg>
           <img class="st-brand-logo" src="icons/classic.png" alt="YKS Studio Logo"/>
           <span class="st-brand-name">YKS Studio</span>
         </div>
@@ -78,16 +84,6 @@
         </div>
 
         <div class="st-header-actions">
-          <div class="st-header-pill-group">
-            <button id="exportBtn" type="button" class="st-header-group-btn" aria-label="Verileri yedekle" title="Yedekle">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span>Yedekle</span>
-            </button>
-            <button id="importBtn" type="button" class="st-header-group-btn" aria-label="Yedek yükle" title="Yükle">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              <span>Yükle</span>
-            </button>
-          </div>
           <button id="drawToolBtn" type="button" class="st-header-icon-btn" aria-label="Ekran Çizimi (Fatih Kalem)" title="Ekran Çizimi">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
           </button>
@@ -122,6 +118,198 @@
           </div>
         </div>
 
+        <!-- Yılbaşı Özel Hero Kartı (Seçilen Yılbaşı Temasına Göre Görünür) -->
+        <div id="stXmasHero" class="st-xmas-hero">
+          <!-- 1. Kış Gecesi & Şampanya -->
+          <section class="st-xmas-hero-card is-sampanya">
+            <svg class="st-xmas-hero-snow" preserveAspectRatio="none" viewBox="0 0 1200 28" fill="none" aria-hidden="true">
+              <path d="M0 14 Q60 2 140 10 Q230 0 320 11 Q420 2 520 10 Q640 0 760 11 Q880 1 990 10 Q1100 2 1200 14 L1200 17 Q1120 22 1040 16 Q950 25 860 16 Q760 22 660 16 Q560 26 460 16 Q360 22 260 16 Q160 25 80 16 Q30 20 0 17 Z" fill="#f8fafc" opacity="0.92"/>
+              <path d="M0 14 Q60 2 140 10 Q230 0 320 11 Q420 2 520 10 Q640 0 760 11 Q880 1 990 10 Q1100 2 1200 14" stroke="#ffffff" stroke-width="1.2" opacity="0.95"/>
+              <path d="M180 17 L184 26 L188 17 M460 16 L464 27 L468 16 M860 16 L863 25 L866 16 M1040 16 L1044 26 L1048 16" fill="rgba(224,242,254,0.75)"/>
+            </svg>
+            <svg class="st-xmas-hero-corner" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+              <path d="M0 20 Q32 18 62 6 M10 40 Q36 30 68 14 M2 60 Q26 46 50 26" stroke="#16402d" stroke-width="7" stroke-linecap="round"/>
+              <path d="M0 20 Q32 18 62 6 M10 40 Q36 30 68 14 M2 60 Q26 46 50 26" stroke="#225e42" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="26" cy="24" r="4.5" fill="#e5c17b"/>
+              <circle cx="40" cy="14" r="3.8" fill="#dc2626"/>
+              <circle cx="18" cy="42" r="4" fill="#dc2626"/>
+              <circle cx="24" cy="46" r="3" fill="#b91c1c"/>
+            </svg>
+            <div class="st-xmas-hero-left">
+              <div class="st-xmas-hero-badge is-sampanya">
+                <span>Yeni Yıl Özel Sürümü · Kış Kampı</span>
+              </div>
+              <h2 class="st-xmas-hero-title">2027'ye güçlü bir başlangıç yap.</h2>
+              <p class="st-xmas-hero-desc">Yeni yıla girerken son TYT ve AYT denemelerindeki ivmeni koru. Kış kampı boyunca günlük 1 branş denemesi ve hata tekrarı seni hedefine yaklaştırır.</p>
+            </div>
+            <div class="st-xmas-hero-right">
+              <svg class="st-xmas-hero-art" width="190" height="155" viewBox="0 0 190 155" fill="none" aria-hidden="true">
+                <circle cx="28" cy="52" r="18" stroke="#1e5631" stroke-width="8"/>
+                <circle cx="28" cy="52" r="18" stroke="#2d7a47" stroke-width="3" stroke-dasharray="4 3"/>
+                <circle cx="16" cy="42" r="2.5" fill="#dc2626"/>
+                <circle cx="38" cy="44" r="2.5" fill="#e5c17b"/>
+                <circle cx="22" cy="66" r="2.5" fill="#e5c17b"/>
+                <path d="M22 33 L28 38 L34 33 L31 41 L25 41 Z" fill="#dc2626"/>
+                <path d="M106 8 L110 19 L122 19 L112 26 L116 37 L106 30 L96 37 L100 26 L90 19 L102 19 Z" fill="#f3ddb1"/>
+                <path d="M106 28 L78 64 L134 64 Z" fill="#174530" stroke="#e5c17b" stroke-opacity="0.35" stroke-width="1"/>
+                <path d="M106 50 L68 92 L144 92 Z" fill="#133827" stroke="#e5c17b" stroke-opacity="0.35" stroke-width="1"/>
+                <path d="M106 74 L56 126 L156 126 Z" fill="#0f2d1f" stroke="#e5c17b" stroke-opacity="0.35" stroke-width="1"/>
+                <path d="M90 48 Q106 54 122 48 M78 78 Q106 86 134 78 M68 110 Q106 118 144 110" stroke="#f8fafc" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+                <rect x="99" y="126" width="14" height="16" rx="2" fill="#5c3a21"/>
+                <path d="M90 54 Q106 62 122 54 M80 82 Q106 92 132 82 M70 112 Q106 124 142 112" stroke="#e5c17b" stroke-width="1.5" stroke-dasharray="2 3" opacity="0.9"/>
+                <circle cx="98" cy="52" r="3.5" fill="#e5c17b"/>
+                <circle cx="114" cy="48" r="3.2" fill="#dc2626"/>
+                <circle cx="90" cy="80" r="4" fill="#dc2626"/>
+                <circle cx="108" cy="76" r="3.5" fill="#faf4e6"/>
+                <circle cx="123" cy="84" r="3.5" fill="#e5c17b"/>
+                <circle cx="82" cy="108" r="4" fill="#e5c17b"/>
+                <circle cx="102" cy="104" r="4" fill="#dc2626"/>
+                <circle cx="126" cy="112" r="3.5" fill="#faf4e6"/>
+                <rect x="132" y="114" width="26" height="26" rx="3" fill="#9f1d2c" stroke="#e5c17b" stroke-width="1"/>
+                <rect x="143" y="114" width="4" height="26" fill="#e5c17b"/>
+                <rect x="132" y="125" width="26" height="4" fill="#e5c17b"/>
+                <rect x="52" y="120" width="22" height="20" rx="3" fill="#e5c17b"/>
+                <rect x="61" y="120" width="4" height="20" fill="#9f1d2c"/>
+                <rect x="52" y="128" width="22" height="4" fill="#9f1d2c"/>
+                <rect x="24" y="124" width="20" height="16" rx="3" fill="#1e5631" stroke="#e5c17b" stroke-width="0.8"/>
+                <rect x="32" y="124" width="4" height="16" fill="#faf4e6"/>
+                <path d="M168 140 V116 C168 108 178 108 178 116" stroke="#dc2626" stroke-width="4.5" stroke-linecap="round"/>
+                <path d="M168 140 V116 C168 108 178 108 178 116" stroke="#ffffff" stroke-width="4.5" stroke-dasharray="3.5 3.5" stroke-linecap="round"/>
+              </svg>
+              <div class="st-xmas-hero-stats">
+                <div class="st-xmas-mini-box is-sampanya">
+                  <span class="st-xmas-mini-label">2027 Hedefi</span>
+                  <span id="xmasSampanyaStat1" class="st-xmas-mini-value">İlk 1.000</span>
+                </div>
+                <div class="st-xmas-mini-box is-sampanya">
+                  <span class="st-xmas-mini-label">Kış Serisi</span>
+                  <span id="xmasSampanyaStat2" class="st-xmas-mini-value font-mono" style="color:#f0dfba">0 Deneme</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. Kuzey Işıkları & Buzul -->
+          <section class="st-xmas-hero-card is-kuzey">
+            <svg class="st-xmas-hero-snow is-kuzey" preserveAspectRatio="none" viewBox="0 0 1200 32" fill="none" aria-hidden="true">
+              <path d="M0 16 Q70 2 160 11 Q260 0 360 12 Q470 2 580 11 Q700 0 820 12 Q940 2 1060 11 Q1130 4 1200 16 L1200 20 Q1110 25 1020 19 Q920 27 820 19 Q720 25 620 19 Q520 27 420 19 Q320 25 220 19 Q120 26 40 19 Z" fill="#f0f9ff" opacity="0.94"/>
+              <path d="M0 16 Q70 2 160 11 Q260 0 360 12 Q470 2 580 11 Q700 0 820 12 Q940 2 1060 11 Q1130 4 1200 16" stroke="#ffffff" stroke-width="1.4"/>
+              <path d="M120 20 L124 31 L128 20 M310 19 L314 30 L318 19 M580 19 L584 31 L588 19 M890 19 L894 30 L898 19 M1080 19 L1084 29 L1088 19" fill="rgba(186,230,253,0.85)"/>
+            </svg>
+            <svg class="st-xmas-hero-reindeer" viewBox="0 0 180 56" fill="currentColor" aria-hidden="true">
+              <path d="M16 38 Q30 44 46 38 L50 30 H24 Z M20 44 H52 M12 36 Q18 42 22 44"/>
+              <path d="M72 28 Q82 22 92 26 L98 18 L102 22 L95 30 L88 38 M112 24 Q122 18 132 22 L138 14 L142 18 L135 26 L128 34 M148 20 Q158 14 168 18 L174 10 L178 14 L171 22 L164 30"/>
+              <circle cx="176" cy="14" r="2.2" fill="#f87171"/>
+            </svg>
+            <div class="st-xmas-hero-left">
+              <div class="st-xmas-hero-badge is-kuzey">
+                <span>Kuzey Işıkları · Yılbaşı Odak Modu</span>
+              </div>
+              <h2 class="st-xmas-hero-title">Berrak zihin, soğukkanlı net artışı.</h2>
+              <p class="st-xmas-hero-desc">Kış akşamlarında dikkat dağınıklığını sıfırla. Son denemelerdeki istikrarlı yükselişin seni 2027 hedefine taşıyor.</p>
+            </div>
+            <div class="st-xmas-hero-right">
+              <svg class="st-xmas-hero-art" width="176" height="150" viewBox="0 0 180 150" fill="none" aria-hidden="true">
+                <path d="M26 42 L8 92 H44 Z" fill="#0f3b4a"/>
+                <path d="M26 42 L17 65 Q26 70 35 65 Z" fill="#e0f2fe" opacity="0.9"/>
+                <path d="M148 36 L126 92 H170 Z" fill="#0f3b4a"/>
+                <path d="M148 36 L137 62 Q148 67 159 62 Z" fill="#e0f2fe" opacity="0.9"/>
+                <circle cx="84" cy="108" r="25" fill="#e0f2fe"/>
+                <circle cx="84" cy="73" r="18" fill="#f0f9ff"/>
+                <circle cx="84" cy="46" r="13.5" fill="#ffffff"/>
+                <rect x="67" y="33" width="34" height="4" rx="2" fill="#0b1e33"/>
+                <rect x="73" y="17" width="22" height="17" rx="2" fill="#0b1e33"/>
+                <rect x="73" y="29" width="22" height="3" fill="#34d399"/>
+                <circle cx="79" cy="43" r="1.8" fill="#0b1e33"/>
+                <circle cx="89" cy="43" r="1.8" fill="#0b1e33"/>
+                <path d="M84 46 L96 48 L84 50 Z" fill="#fb923c"/>
+                <path d="M72 58 Q84 63 96 58" stroke="#34d399" stroke-width="5" stroke-linecap="round"/>
+                <path d="M89 59 L93 77" stroke="#34d399" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="84" cy="71" r="2" fill="#0b1e33"/>
+                <circle cx="84" cy="80" r="2" fill="#0b1e33"/>
+                <circle cx="84" cy="100" r="2.2" fill="#0b1e33"/>
+                <path d="M67 71 L50 61 M101 71 L118 61" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+                <rect x="114" y="114" width="22" height="20" rx="3" fill="#0284c7" stroke="#e0f2fe" stroke-width="0.9"/>
+                <rect x="123" y="114" width="4" height="20" fill="#e0f2fe"/>
+                <rect x="34" y="118" width="20" height="16" rx="3" fill="#34d399"/>
+                <rect x="42" y="118" width="4" height="16" fill="#062134"/>
+                <ellipse cx="86" cy="136" rx="68" ry="6" fill="rgba(224,242,254,0.3)"/>
+              </svg>
+              <div class="st-xmas-hero-stats">
+                <div class="st-xmas-mini-box is-kuzey">
+                  <span class="st-xmas-mini-label">TYT Ort.</span>
+                  <span id="xmasKuzeyStat1" class="st-xmas-mini-value">—</span>
+                </div>
+                <div class="st-xmas-mini-box is-kuzey is-mint">
+                  <span class="st-xmas-mini-label">Toplam Kayıt</span>
+                  <span id="xmasKuzeyStat2" class="st-xmas-mini-value">0</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. Sıcak Şömine & Krem -->
+          <section class="st-xmas-hero-card is-somine">
+            <svg class="st-xmas-hero-snow is-somine" preserveAspectRatio="none" viewBox="0 0 1200 24" fill="none" aria-hidden="true">
+              <path d="M0 14 Q70 2 160 10 Q260 0 360 11 Q470 2 580 10 Q700 0 820 11 Q940 2 1060 10 Q1130 4 1200 14 Q1100 18 980 14 Q860 19 740 14 Q620 18 500 14 Q380 19 260 14 Q140 18 0 14 Z" fill="#ffffff" stroke="#e5d5be" stroke-width="0.9"/>
+            </svg>
+            <svg class="st-xmas-hero-corner is-somine" viewBox="0 0 110 110" fill="none" aria-hidden="true">
+              <path d="M0 24 Q28 20 56 6 M10 44 Q34 34 60 16 M2 64 Q22 50 42 32" stroke="#2d5a3c" stroke-width="5" stroke-linecap="round"/>
+              <circle cx="24" cy="22" r="4.5" fill="#9f1d2c"/>
+              <circle cx="32" cy="27" r="3.8" fill="#dc2626"/>
+              <circle cx="19" cy="30" r="3.8" fill="#9f1d2c"/>
+              <circle cx="46" cy="14" r="3.8" fill="#a66f28"/>
+            </svg>
+            <div class="st-xmas-hero-left">
+              <div class="st-xmas-hero-badge is-somine">
+                <span>Kış Defteri · Sıcak Şömine Teması</span>
+              </div>
+              <h2 class="st-xmas-hero-title">Sakin bir kış akşamı, net bir çalışma planı.</h2>
+              <p class="st-xmas-hero-desc">Göz yormayan sıcak kâğıt dokusu ve kızılcık vurgularıyla uzun akşam tekrarlarında konforunu koru.</p>
+            </div>
+            <div class="st-xmas-hero-right">
+              <svg class="st-xmas-hero-art is-somine" width="224" height="164" viewBox="0 0 240 175" fill="none" aria-hidden="true">
+                <rect x="28" y="34" width="184" height="128" rx="6" fill="#e5d5be" stroke="#cbb598" stroke-width="1.5"/>
+                <path d="M70 162 V94 C70 76 170 76 170 94 V162 Z" fill="#3a231c"/>
+                <path d="M100 156 Q96 126 116 108 Q122 126 128 112 Q144 128 138 156 Z" fill="#ea580c"/>
+                <path d="M108 156 Q108 134 120 122 Q128 136 132 156 Z" fill="#facc15"/>
+                <rect x="94" y="152" width="52" height="7" rx="3" fill="#5c3a21"/>
+                <rect x="14" y="26" width="212" height="10" rx="4" fill="#5c3a21"/>
+                <path d="M20 34 Q55 44 90 34 Q125 44 160 34 Q195 44 222 34" stroke="#2d5a3c" stroke-width="5.5" stroke-linecap="round"/>
+                <circle cx="52" cy="38" r="3" fill="#dc2626"/>
+                <circle cx="120" cy="38" r="3" fill="#d97706"/>
+                <circle cx="188" cy="38" r="3" fill="#dc2626"/>
+                <path d="M40 36 H56 V72 C56 79 47 83 36 81 C29 80 29 70 36 68 L40 66 Z" fill="#9f1d2c"/>
+                <rect x="37" y="33" width="22" height="9" rx="3" fill="#ffffff" stroke="#e5d5be"/>
+                <path d="M84 36 H100 V74 C100 81 91 85 80 83 C73 82 73 72 80 70 L84 68 Z" fill="#1e5631"/>
+                <rect x="81" y="33" width="22" height="9" rx="3" fill="#ffffff" stroke="#e5d5be"/>
+                <path d="M132 36 H148 V70 C148 77 139 81 128 79 C121 78 121 68 128 66 L132 64 Z" fill="#b8843b"/>
+                <rect x="129" y="33" width="22" height="9" rx="3" fill="#ffffff" stroke="#e5d5be"/>
+                <path d="M176 36 H192 V74 C192 81 183 85 172 83 C165 82 165 72 172 70 L176 68 Z" fill="#9f1d2c"/>
+                <rect x="173" y="33" width="22" height="9" rx="3" fill="#ffffff" stroke="#e5d5be"/>
+                <path d="M16 160 V132 C16 124 26 124 26 132" stroke="#dc2626" stroke-width="5" stroke-linecap="round"/>
+                <path d="M16 160 V132 C16 124 26 124 26 132" stroke="#ffffff" stroke-width="5" stroke-dasharray="4 4" stroke-linecap="round"/>
+                <rect x="34" y="136" width="30" height="26" rx="3" fill="#9f1d2c"/>
+                <rect x="47" y="136" width="4" height="26" fill="#f7e8cc"/>
+                <rect x="34" y="147" width="30" height="4" fill="#f7e8cc"/>
+                <rect x="176" y="140" width="28" height="22" rx="3" fill="#1e5631"/>
+                <rect x="188" y="140" width="4" height="22" fill="#d97706"/>
+                <rect x="176" y="149" width="28" height="4" fill="#d97706"/>
+                <circle cx="220" cy="134" r="7" fill="#b4692e"/>
+                <path d="M210 144 H230 M220 141 V154 L214 162 M220 154 L226 162" stroke="#b4692e" stroke-width="5.5" stroke-linecap="round"/>
+                <circle cx="218" cy="133" r="1" fill="#ffffff"/>
+                <circle cx="222" cy="133" r="1" fill="#ffffff"/>
+              </svg>
+              <div class="st-xmas-hero-stats">
+                <div class="st-xmas-mini-box is-somine">
+                  <span class="st-xmas-mini-label">Aralık Ortalaması</span>
+                  <span id="xmasSomineStat1" class="st-xmas-mini-value">—</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
         <div id="summary" class="st-metrics-grid" aria-label="Özet metrikler"></div>
 
         <div class="st-charts-grid">
@@ -151,8 +339,10 @@
             <div>
               <h2 class="st-card-title">Ders bazında netler</h2>
             </div>
+            <button id="subjectLegendReset" type="button" class="st-legend-reset" hidden>Tümünü göster</button>
           </div>
           <div class="st-chart-box"><canvas id="subjectChart"></canvas></div>
+          <div id="subjectLegend" class="st-subject-legend" aria-label="Ders renk göstergesi"></div>
         </div>
 
         <div class="st-section">
@@ -286,19 +476,12 @@
               <button role="tab" type="button" class="st-pill ai-subtab" data-ai-tab="gallery" aria-selected="false">Galeri<span id="galleryTabBadge" class="st-tab-badge" hidden>0</span></button>
             </div>
           </div>
-
-          <div class="st-ai-status-wrap">
-            <span id="aiStatus" class="st-ai-status" aria-live="polite">Kontrol ediliyor…</span>
-            <button id="aiKeyBtn" type="button" class="st-key-pill" title="Gemini API Anahtarı">
-              <span id="aiKeyDot" class="st-status-dot" aria-hidden="true"></span>
-              <span>API Anahtarı</span>
-            </button>
-          </div>
         </div>
 
         <!-- ALT SEKME 1: SOHBET (Geçmiş Paneli + Ana Sahne) -->
         <div id="aiChatWorkspace" class="st-ai-chat-layout">
-          <aside id="chatHistoryDrawer" class="st-history-drawer" hidden aria-label="Sohbet geçmişi paneli">
+          <aside id="chatHistoryDrawer" class="st-history-drawer" aria-hidden="true" aria-label="Sohbet geçmişi paneli">
+            <div class="st-history-drawer-inner">
             <div class="st-history-head">
               <span class="st-history-title">Yerel Sohbet Geçmişi</span>
               <span id="historyDrawerCount" class="font-mono" style="font-size:11px;color:var(--text-muted)">0</span>
@@ -321,19 +504,11 @@
               </span>
               <button id="historyClearAllBtn" type="button" class="st-history-clear-link" hidden>Temizle</button>
             </div>
+            </div>
           </aside>
 
           <div id="aiSubChat" class="st-ai-shell is-empty">
             <div id="gemWelcome" class="st-chat-greeting">
-              <div class="st-welcome-bar">
-                <span class="st-welcome-time">
-                  <span class="st-welcome-dot" aria-hidden="true"></span>
-                  <span id="welcomeTimeBand">Bugün</span>
-                </span>
-                <button id="welcomeCycleBtn" type="button" class="st-welcome-cycle" title="Karşılama cümlesini değiştir" aria-label="Karşılama cümlesini değiştir">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                </button>
-              </div>
               <h1 id="welcomeHeading">Nereden başlayalım?</h1>
               <p id="welcomeSub" class="st-welcome-sub"></p>
             </div>
@@ -722,6 +897,16 @@
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 7.2L21.6 12l-7.2 2.8L12 22l-2.4-7.2L2.4 12l7.2-2.8L12 2z"/></svg>
               <span class="st-dock-label">AI Stüdyo</span>
             </button>
+            <svg class="st-xmas-holly is-sampanya" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+              <path d="M4 24 Q11 10 25 8" stroke="#225e42" stroke-width="3.5" stroke-linecap="round"/>
+              <circle cx="14" cy="15" r="2.8" fill="#dc2626"/>
+              <circle cx="19" cy="17" r="2.2" fill="#e5c17b"/>
+            </svg>
+            <svg class="st-xmas-holly is-somine" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+              <path d="M29 22 Q22 10 10 8" stroke="#2d5a3c" stroke-width="3.5" stroke-linecap="round"/>
+              <circle cx="21" cy="15" r="2.8" fill="#9f1d2c"/>
+              <circle cx="16" cy="17" r="2.4" fill="#dc2626"/>
+            </svg>
           </div>
         </nav>
 
@@ -804,6 +989,76 @@
   </div>
 
   <!-- ============================================================== -->
+  <!-- Stitch Yılbaşı Üst Çelenk Katmanı (Seçilen temanın kendi Stitch SVG'si görünür) -->
+  <div id="stStitchXmasGarland" class="st-xmas-garland-wrap" aria-hidden="true">
+    <!-- Kış Gecesi & Şampanya -->
+    <svg class="st-xmas-garland is-sampanya" viewBox="0 0 1280 76" preserveAspectRatio="none" fill="none">
+      <path d="M0 8 Q160 44 320 12 Q480 46 640 10 Q800 46 960 12 Q1120 44 1280 8" stroke="rgba(229,193,123,0.45)" stroke-width="1.5" />
+      <g class="led-bulb"><circle cx="80" cy="24" r="7" fill="rgba(229,193,123,0.22)" /><circle cx="80" cy="24" r="3.5" fill="#faf4e6" /></g>
+      <g class="led-bulb"><circle cx="160" cy="28" r="7" fill="rgba(212,166,82,0.24)" /><circle cx="160" cy="28" r="3.5" fill="#e5c17b" /></g>
+      <g class="led-bulb"><circle cx="240" cy="23" r="7" fill="rgba(229,193,123,0.22)" /><circle cx="240" cy="23" r="3.5" fill="#faf4e6" /></g>
+      <g class="led-bulb"><circle cx="400" cy="26" r="7" fill="rgba(212,166,82,0.24)" /><circle cx="400" cy="26" r="3.5" fill="#e5c17b" /></g>
+      <g class="led-bulb"><circle cx="480" cy="30" r="7" fill="rgba(229,193,123,0.22)" /><circle cx="480" cy="30" r="3.5" fill="#faf4e6" /></g>
+      <g class="led-bulb"><circle cx="560" cy="22" r="7" fill="rgba(212,166,82,0.24)" /><circle cx="560" cy="22" r="3.5" fill="#e5c17b" /></g>
+      <g class="led-bulb"><circle cx="720" cy="23" r="7" fill="rgba(229,193,123,0.22)" /><circle cx="720" cy="23" r="3.5" fill="#faf4e6" /></g>
+      <g class="led-bulb"><circle cx="800" cy="29" r="7" fill="rgba(212,166,82,0.24)" /><circle cx="800" cy="29" r="3.5" fill="#e5c17b" /></g>
+      <g class="led-bulb"><circle cx="880" cy="24" r="7" fill="rgba(229,193,123,0.22)" /><circle cx="880" cy="24" r="3.5" fill="#faf4e6" /></g>
+      <g class="led-bulb"><circle cx="1040" cy="26" r="7" fill="rgba(212,166,82,0.24)" /><circle cx="1040" cy="26" r="3.5" fill="#e5c17b" /></g>
+      <g class="led-bulb"><circle cx="1120" cy="28" r="7" fill="rgba(229,193,123,0.22)" /><circle cx="1120" cy="28" r="3.5" fill="#faf4e6" /></g>
+      <g class="led-bulb"><circle cx="1200" cy="21" r="7" fill="rgba(212,166,82,0.24)" /><circle cx="1200" cy="21" r="3.5" fill="#e5c17b" /></g>
+      <g class="ornament-sway">
+        <line x1="320" y1="12" x2="320" y2="38" stroke="#e5c17b" stroke-width="1" />
+        <circle cx="320" cy="48" r="10" fill="#1c382e" stroke="#e5c17b" stroke-width="1.5" />
+        <path d="M313 48 Q320 44 327 48" stroke="#e5c17b" stroke-width="1" />
+      </g>
+      <g class="ornament-sway">
+        <line x1="960" y1="12" x2="960" y2="42" stroke="#e5c17b" stroke-width="1" />
+        <circle cx="960" cy="52" r="11" fill="#b38333" stroke="#faf4e6" stroke-width="1.2" />
+        <circle cx="957" cy="48" r="2.5" fill="rgba(255,255,255,0.45)" />
+      </g>
+    </svg>
+    <!-- Kuzey Işıkları & Buzul -->
+    <svg class="st-xmas-garland is-kuzey" viewBox="0 0 1280 74" preserveAspectRatio="none" fill="none">
+      <path d="M0 10 Q160 44 320 12 Q480 44 640 10 Q800 44 960 12 Q1120 44 1280 10" stroke="rgba(103,232,249,0.4)" stroke-width="1.5" />
+      <g class="ice-led"><circle cx="90" cy="24" r="8" fill="rgba(103,232,249,0.25)" /><circle cx="90" cy="24" r="3.5" fill="#e0f2fe" /></g>
+      <g class="ice-led"><circle cx="170" cy="28" r="8" fill="rgba(52,211,153,0.25)" /><circle cx="170" cy="28" r="3.5" fill="#34d399" /></g>
+      <g class="ice-led"><circle cx="250" cy="22" r="8" fill="rgba(103,232,249,0.25)" /><circle cx="250" cy="22" r="3.5" fill="#67e8f9" /></g>
+      <g class="ice-led"><circle cx="410" cy="26" r="8" fill="rgba(52,211,153,0.25)" /><circle cx="410" cy="26" r="3.5" fill="#34d399" /></g>
+      <g class="ice-led"><circle cx="490" cy="28" r="8" fill="rgba(103,232,249,0.25)" /><circle cx="490" cy="28" r="3.5" fill="#e0f2fe" /></g>
+      <g class="ice-led"><circle cx="570" cy="21" r="8" fill="rgba(103,232,249,0.25)" /><circle cx="570" cy="21" r="3.5" fill="#67e8f9" /></g>
+      <g class="ice-led"><circle cx="730" cy="22" r="8" fill="rgba(52,211,153,0.25)" /><circle cx="730" cy="22" r="3.5" fill="#34d399" /></g>
+      <g class="ice-led"><circle cx="810" cy="28" r="8" fill="rgba(103,232,249,0.25)" /><circle cx="810" cy="28" r="3.5" fill="#e0f2fe" /></g>
+      <g class="ice-led"><circle cx="890" cy="22" r="8" fill="rgba(103,232,249,0.25)" /><circle cx="890" cy="22" r="3.5" fill="#67e8f9" /></g>
+      <g class="ice-led"><circle cx="1050" cy="26" r="8" fill="rgba(52,211,153,0.25)" /><circle cx="1050" cy="26" r="3.5" fill="#34d399" /></g>
+      <g class="ice-led"><circle cx="1130" cy="28" r="8" fill="rgba(103,232,249,0.25)" /><circle cx="1130" cy="28" r="3.5" fill="#e0f2fe" /></g>
+      <g class="ice-led"><circle cx="1210" cy="20" r="8" fill="rgba(103,232,249,0.25)" /><circle cx="1210" cy="20" r="3.5" fill="#67e8f9" /></g>
+      <line x1="320" y1="12" x2="320" y2="38" stroke="#67e8f9" stroke-width="1" />
+      <polygon points="320,38 327,48 320,58 313,48" fill="rgba(103,232,249,0.3)" stroke="#e0f2fe" stroke-width="1.2" />
+      <line x1="960" y1="12" x2="960" y2="40" stroke="#34d399" stroke-width="1" />
+      <polygon points="960,40 967,50 960,60 953,50" fill="rgba(52,211,153,0.3)" stroke="#e0f2fe" stroke-width="1.2" />
+    </svg>
+    <!-- Sıcak Şömine & Krem -->
+    <svg class="st-xmas-garland is-somine" viewBox="0 0 1280 68" preserveAspectRatio="none" fill="none">
+      <path d="M0 8 Q160 40 320 10 Q480 42 640 10 Q800 42 960 10 Q1120 40 1280 8" stroke="#4a3a33" stroke-width="2" />
+      <g class="cozy-led"><circle cx="80" cy="22" r="7" fill="rgba(184,37,54,0.28)" /><circle cx="80" cy="22" r="4" fill="#b82536" /></g>
+      <g class="cozy-led"><circle cx="160" cy="26" r="7" fill="rgba(217,119,6,0.28)" /><circle cx="160" cy="26" r="4" fill="#f59e0b" /></g>
+      <g class="cozy-led"><circle cx="240" cy="21" r="7" fill="rgba(22,163,74,0.28)" /><circle cx="240" cy="21" r="4" fill="#15803d" /></g>
+      <g class="cozy-led"><circle cx="400" cy="24" r="7" fill="rgba(184,37,54,0.28)" /><circle cx="400" cy="24" r="4" fill="#b82536" /></g>
+      <g class="cozy-led"><circle cx="480" cy="28" r="7" fill="rgba(217,119,6,0.28)" /><circle cx="480" cy="28" r="4" fill="#f59e0b" /></g>
+      <g class="cozy-led"><circle cx="560" cy="21" r="7" fill="rgba(22,163,74,0.28)" /><circle cx="560" cy="21" r="4" fill="#15803d" /></g>
+      <g class="cozy-led"><circle cx="720" cy="22" r="7" fill="rgba(184,37,54,0.28)" /><circle cx="720" cy="22" r="4" fill="#b82536" /></g>
+      <g class="cozy-led"><circle cx="800" cy="28" r="7" fill="rgba(217,119,6,0.28)" /><circle cx="800" cy="28" r="4" fill="#f59e0b" /></g>
+      <g class="cozy-led"><circle cx="880" cy="21" r="7" fill="rgba(22,163,74,0.28)" /><circle cx="880" cy="21" r="4" fill="#15803d" /></g>
+      <g class="cozy-led"><circle cx="1040" cy="24" r="7" fill="rgba(184,37,54,0.28)" /><circle cx="1040" cy="24" r="4" fill="#b82536" /></g>
+      <g class="cozy-led"><circle cx="1120" cy="26" r="7" fill="rgba(217,119,6,0.28)" /><circle cx="1120" cy="26" r="4" fill="#f59e0b" /></g>
+      <g class="cozy-led"><circle cx="1200" cy="20" r="7" fill="rgba(22,163,74,0.28)" /><circle cx="1200" cy="20" r="4" fill="#15803d" /></g>
+      <path d="M314 14 L326 14 L330 28 L310 28 Z" fill="#d4a652" stroke="#78655c" stroke-width="1" />
+      <circle cx="320" cy="30" r="2.5" fill="#9f1d2c" />
+      <path d="M954 14 L966 14 L970 28 L950 28 Z" fill="#d4a652" stroke="#78655c" stroke-width="1" />
+      <circle cx="960" cy="30" r="2.5" fill="#9f1d2c" />
+    </svg>
+  </div>
+
   <!-- MODAL 1: AYARLAR (#settingsModal)                              -->
   <!-- ============================================================== -->
   <div id="settingsModal" class="st-modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
@@ -823,41 +1078,41 @@
 
       <div class="st-settings-grid">
         <nav class="st-settings-nav" aria-label="Ayar kategorileri">
-          <div class="st-settings-nav-list">
-            <button type="button" class="st-settings-nav-btn is-active" data-set-nav="sec-tema">
+          <div class="st-settings-nav-list" role="tablist" aria-orientation="vertical">
+            <button type="button" role="tab" aria-selected="true" class="st-settings-nav-btn is-active" data-set-nav="sec-tema">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
               <span>Tema ve Simge</span>
             </button>
-            <button type="button" class="st-settings-nav-btn" data-set-nav="sec-karsilama">
+            <button type="button" role="tab" aria-selected="false" class="st-settings-nav-btn" data-set-nav="sec-yilbasi">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M2 12h20"/><path d="m4.93 4.93 14.14 14.14"/><path d="m19.07 4.93-14.14 14.14"/><path d="m12 6-2-2"/><path d="m12 6 2-2"/><path d="m12 18-2 2"/><path d="m12 18 2 2"/></svg>
+              <span>Yılbaşı Modu</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" class="st-settings-nav-btn" data-set-nav="sec-karsilama">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
               <span>Karşılama Ekranı</span>
             </button>
-            <button type="button" class="st-settings-nav-btn" data-set-nav="sec-cizim">
+            <button type="button" role="tab" aria-selected="false" class="st-settings-nav-btn" data-set-nav="sec-cizim">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
               <span>Ekran Çizim Aracı</span>
             </button>
-            <button type="button" class="st-settings-nav-btn" data-set-nav="sec-ai">
+            <button type="button" role="tab" aria-selected="false" class="st-settings-nav-btn" data-set-nav="sec-ai">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
               <span>AI &amp; Sohbet</span>
             </button>
-            <button type="button" class="st-settings-nav-btn" data-set-nav="sec-hakkinda">
+            <button type="button" role="tab" aria-selected="false" class="st-settings-nav-btn" data-set-nav="sec-veri">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Veri &amp; Yedek</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" class="st-settings-nav-btn" data-set-nav="sec-hakkinda">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
               <span>Hakkında</span>
             </button>
-          </div>
-
-          <div class="st-settings-version-card">
-            <div class="st-settings-version-top">
-              <span style="font-size:12.5px;font-weight:700;color:var(--text)">YKS Studio</span>
-              <span id="settingsSidebarVer" class="st-badge is-indigo font-mono">v1.4.0</span>
-            </div>
-            <span style="font-size:11.5px;color:var(--text-muted)">Yerel Masaüstü Çalışma Stüdyosu</span>
           </div>
         </nav>
 
         <div id="settingsScrollArea" class="st-settings-content">
           <!-- 1. Tema & Uygulama Simgesi -->
-          <section id="sec-tema" class="st-settings-section">
+          <section id="sec-tema" class="st-settings-section" role="tabpanel">
             <h3 class="st-settings-sec-title">Tema</h3>
             <div class="st-theme-grid" role="radiogroup" aria-label="Tema seçimi">
               <button type="button" class="st-theme-card" data-theme-opt="obsidian">
@@ -924,10 +1179,73 @@
             </div>
           </section>
 
-          <hr class="st-settings-hr"/>
+          <!-- 1b. Yılbaşı Modu -->
+          <section id="sec-yilbasi" class="st-settings-section" role="tabpanel" hidden>
+            <div class="st-settings-sec-head">
+              <h3 class="st-settings-sec-title">Yılbaşı Modu</h3>
+              <span class="st-kbd">3 Özel Tema</span>
+            </div>
+
+            <div class="st-setting-row">
+              <div class="st-setting-row-text">
+                <span class="st-setting-label">Yılbaşı Modunu etkinleştir</span>
+                <span class="st-setting-desc">Sekmelerin, alt dock'un ve üst barın üzerinde yumuşak kar birikintileri ile yılbaşı atmosferi açar.</span>
+              </div>
+              <button id="setChristmasMode" type="button" role="switch" aria-checked="false" aria-label="Yılbaşı Modu" class="st-switch">
+                <span class="st-switch-knob"></span>
+              </button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <span class="st-setting-label">Yılbaşı Temaları</span>
+              <div class="st-theme-grid" role="radiogroup" aria-label="Yılbaşı teması seçimi">
+                <button type="button" class="st-theme-card" data-theme-opt="xmas-sampanya" data-xmas-theme="true">
+                  <div class="st-theme-preview" style="background:linear-gradient(135deg,#060f0c,#12261f);border-color:#e5c17b44">
+                    <div class="st-theme-bar" style="background:linear-gradient(90deg,#e5c17b,#faf4e6)"></div>
+                    <div class="st-theme-dots"><span style="background:#9f1d2c"></span><span style="background:#e5c17b"></span></div>
+                  </div>
+                  <div class="st-theme-name-row"><span>Kış Gecesi &amp; Şampanya</span></div>
+                </button>
+                <button type="button" class="st-theme-card" data-theme-opt="xmas-kuzey" data-xmas-theme="true">
+                  <div class="st-theme-preview" style="background:linear-gradient(135deg,#050b14,#102138);border-color:#67e8f944">
+                    <div class="st-theme-bar" style="background:linear-gradient(90deg,#34d399,#67e8f9)"></div>
+                    <div class="st-theme-dots"><span style="background:#0a1526"></span><span style="background:#67e8f9"></span></div>
+                  </div>
+                  <div class="st-theme-name-row"><span>Kuzey Işıkları &amp; Buzul</span></div>
+                </button>
+                <button type="button" class="st-theme-card" data-theme-opt="xmas-somine" data-xmas-theme="true">
+                  <div class="st-theme-preview" style="background:linear-gradient(135deg,#fdf9f3,#eadcc8);border-color:#d9c5a9">
+                    <div class="st-theme-bar" style="background:linear-gradient(90deg,#9f1d2c,#a66f28)"></div>
+                    <div class="st-theme-dots"><span style="background:#15803d"></span><span style="background:#9f1d2c"></span></div>
+                  </div>
+                  <div class="st-theme-name-row"><span>Sıcak Şömine &amp; Krem</span></div>
+                </button>
+              </div>
+            </div>
+
+            <div class="st-settings-box" style="flex-direction:column;align-items:stretch;gap:12px">
+              <div class="st-setting-row" style="padding:0">
+                <div class="st-setting-row-text">
+                  <span class="st-setting-label">Kar Yağışı</span>
+                </div>
+                <button id="setChristmasSnow" type="button" role="switch" aria-checked="true" aria-label="Kar Yağışı" class="st-switch">
+                  <span class="st-switch-knob"></span>
+                </button>
+              </div>
+
+              <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:8px">
+                <span class="st-field-label" style="margin:0">Kar yoğunluğu</span>
+                <div class="st-seg-grid" style="grid-template-columns:repeat(3,1fr)" role="radiogroup" aria-label="Kar yoğunluğu">
+                  <button type="button" class="st-seg-btn" data-snow-density="light">Hafif</button>
+                  <button type="button" class="st-seg-btn" data-snow-density="medium">Orta</button>
+                  <button type="button" class="st-seg-btn" data-snow-density="heavy">Yoğun</button>
+                </div>
+              </div>
+            </div>
+          </section>
 
           <!-- 2. Karşılama Ekranı -->
-          <section id="sec-karsilama" class="st-settings-section">
+          <section id="sec-karsilama" class="st-settings-section" role="tabpanel" hidden>
             <h3 class="st-settings-sec-title">Karşılama Ekranı</h3>
 
             <div class="st-setting-row">
@@ -957,10 +1275,8 @@
             </div>
           </section>
 
-          <hr class="st-settings-hr"/>
-
           <!-- 3. Ekran Çizim Aracı (Fatih Kalem) -->
-          <section id="sec-cizim" class="st-settings-section">
+          <section id="sec-cizim" class="st-settings-section" role="tabpanel" hidden>
             <div class="st-settings-sec-head">
               <h3 class="st-settings-sec-title">Ekran Çizim Aracı (Fatih Kalem)</h3>
               <span class="st-kbd">Tepsi Menüsü · Tek Tık</span>
@@ -976,16 +1292,25 @@
               </button>
             </div>
 
+            <div class="st-settings-box" style="flex-direction:column;align-items:stretch;gap:10px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                <div class="st-setting-row-text">
+                  <span class="st-setting-label">Çizim yumuşatma (Smoothing)</span>
+                  <span class="st-setting-desc">Apple Pencil benzeri akıcı, hafif yuvarlatılmış çizgiler için yumuşatma gücü.</span>
+                </div>
+                <span id="setDrawSmoothingVal" class="st-badge is-indigo font-mono">72%</span>
+              </div>
+              <input id="setDrawSmoothing" type="range" min="0" max="100" step="1" value="72" aria-label="Çizim yumuşatma" style="width:100%;accent-color:var(--indigo-light);cursor:pointer"/>
+            </div>
+
             <div style="display:flex;flex-wrap:wrap;gap:8px">
               <button id="setOpenDrawNowBtn" type="button" class="st-btn st-btn-primary st-btn-sm">Ekran Çizimini Aç / Kapat</button>
               <button id="setResetLauncherPosBtn" type="button" class="st-btn st-btn-secondary st-btn-sm">Yüzen Düğme Konumunu Sıfırla</button>
             </div>
           </section>
 
-          <hr class="st-settings-hr"/>
-
           <!-- 4. AI & Sohbet -->
-          <section id="sec-ai" class="st-settings-section">
+          <section id="sec-ai" class="st-settings-section" role="tabpanel" hidden>
             <h3 class="st-settings-sec-title">AI &amp; Sohbet</h3>
 
             <div class="st-setting-row">
@@ -998,28 +1323,79 @@
               </button>
             </div>
 
+            <div class="st-settings-box" style="flex-direction:column;align-items:stretch;gap:12px">
+              <div class="st-setting-row-text">
+                <span style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                  <span class="st-setting-label">Gemini API Anahtarı</span>
+                  <a class="st-studio-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" style="margin-top:0">
+                    <span>aistudio.google.com/apikey</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  </a>
+                </span>
+                <span class="st-setting-desc">Anahtar yalnızca bu cihazda şifreli saklanır. Ücretsiz Google AI Studio anahtarını buraya yapıştır.</span>
+              </div>
+
+              <div class="st-key-input-wrap">
+                <input id="apiKeyInput" type="password" autocomplete="new-password" spellcheck="false" class="st-input is-mono" style="height:40px;padding-right:42px" placeholder="AIzaSy..."/>
+                <button id="keyToggleVis" type="button" class="st-key-vis" aria-label="Anahtarı göster veya gizle" title="Göster / Gizle">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+              <p id="keyError" hidden style="margin:0;font-size:12px;font-weight:600;color:var(--danger)"></p>
+
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <button id="keyRemove" type="button" class="st-btn st-btn-danger-ghost st-btn-sm">Anahtarı Kaldır</button>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <button id="keyTest" type="button" class="st-btn st-btn-secondary st-btn-sm">Test Et</button>
+                  <button id="keySave" type="button" class="st-btn st-btn-primary st-btn-sm">Kaydet</button>
+                </div>
+              </div>
+            </div>
+
             <div class="st-settings-box">
               <div class="st-setting-row-text">
-                <span class="st-setting-label">Gemini API &amp; Yerel Oturumlar</span>
+                <span class="st-setting-label">Yerel Sohbet Oturumları</span>
                 <span id="setChatHistoryMeta" class="st-setting-desc">0 kayıtlı oturum</span>
               </div>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <button id="setOpenKeyModalBtn" type="button" class="st-btn st-btn-secondary st-btn-sm">API Anahtarını Yönet</button>
-                <button id="setClearChatHistoryBtn" type="button" class="st-btn st-btn-danger-ghost st-btn-sm" style="border:1px solid var(--border)">Geçmişi Temizle</button>
-              </div>
+              <button id="setClearChatHistoryBtn" type="button" class="st-btn st-btn-danger-ghost st-btn-sm" style="border:1px solid var(--border)">Geçmişi Temizle</button>
             </div>
           </section>
 
-          <hr class="st-settings-hr"/>
+          <!-- 5. Veri & Yedek -->
+          <section id="sec-veri" class="st-settings-section" role="tabpanel" hidden>
+            <h3 class="st-settings-sec-title">Veri &amp; Yedek</h3>
 
-          <!-- 5. Hakkında & Güncelleme -->
-          <section id="sec-hakkinda" class="st-settings-section">
+            <div class="st-settings-box">
+              <div class="st-setting-row-text">
+                <span class="st-setting-label">Verileri Yedekle</span>
+                <span class="st-setting-desc">Denemelerin, branşların ve hata defteri kayıtların JSON dosyası olarak dışa aktarılır.</span>
+              </div>
+              <button id="exportBtn" type="button" class="st-btn st-btn-primary st-btn-sm">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Yedekle</span>
+              </button>
+            </div>
+
+            <div class="st-settings-box">
+              <div class="st-setting-row-text">
+                <span class="st-setting-label">Yedek Yükle</span>
+                <span class="st-setting-desc">Önceden alınmış bir YKS Studio JSON yedeğini mevcut verilerle birleştirir.</span>
+              </div>
+              <button id="importBtn" type="button" class="st-btn st-btn-secondary st-btn-sm">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>Yükle</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 6. Hakkında & Güncelleme -->
+          <section id="sec-hakkinda" class="st-settings-section" role="tabpanel" hidden>
             <h3 class="st-settings-sec-title">Hakkında &amp; Güncelleme</h3>
             <div class="st-settings-box">
               <div class="st-setting-row-text">
                 <span style="display:inline-flex;align-items:center;gap:8px">
                   <span class="st-setting-label">YKS Studio</span>
-                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.0</span>
+                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.1</span>
                 </span>
                 <span id="settingsUpdateStatus" class="st-setting-desc">Otomatik güncelleme etkin · Çevrimdışı masaüstü sürümü</span>
               </div>
@@ -1055,62 +1431,7 @@
   </div>
 
   <!-- ============================================================== -->
-  <!-- MODAL 3: GEMINI API ANAHTARI (#keyModal)                       -->
-  <!-- ============================================================== -->
-  <div id="keyModal" class="st-modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="keyModalTitle">
-    <div class="st-modal-card">
-      <div class="st-modal-head">
-        <div>
-          <h2 id="keyModalTitle" class="st-modal-title">Gemini API Anahtarı</h2>
-          <p class="st-modal-desc">Ücretsiz Google AI Studio anahtarını bağlayarak sohbet ve rapor özelliklerini kullan.</p>
-        </div>
-        <button id="keyModalClose" type="button" class="st-btn-circle is-ghost" aria-label="Kapat">×</button>
-      </div>
-
-      <div class="st-modal-body">
-        <div class="st-steps-box">
-          <div class="st-step">
-            <span class="st-step-num">1</span>
-            <div>
-              <p class="st-step-title">Google AI Studio'yu aç</p>
-              <p class="st-step-desc">Google hesabınla giriş yapıp yeni bir anahtar oluştur. Kart gerekmez.</p>
-              <a class="st-studio-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
-                <span>aistudio.google.com/apikey</span>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-              </a>
-            </div>
-          </div>
-          <div class="st-step">
-            <span class="st-step-num">2</span>
-            <div>
-              <p class="st-step-title">Anahtarı aşağıya yapıştır</p>
-              <p class="st-step-desc">Anahtar yalnızca bu cihazda şifreli saklanır. İstersen önce test edebilirsin.</p>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <label for="apiKeyInput" class="st-field-label">API Anahtarı</label>
-          <div class="st-key-input-wrap">
-            <input id="apiKeyInput" type="password" autocomplete="new-password" spellcheck="false" class="st-input is-mono" style="height:44px;padding-right:42px" placeholder="AIzaSy..."/>
-            <button id="keyToggleVis" type="button" class="st-key-vis" aria-label="Anahtarı göster veya gizle" title="Göster / Gizle">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
-          </div>
-          <p id="keyError" hidden style="margin:8px 0 0;font-size:12px;font-weight:600;color:var(--danger)"></p>
-        </div>
-      </div>
-
-      <div class="st-modal-foot">
-        <button id="keyRemove" type="button" class="st-btn st-btn-danger-ghost">Anahtarı Kaldır</button>
-        <div style="display:flex;align-items:center;gap:8px">
-          <button id="keyCancel" type="button" class="st-btn st-btn-ghost">Vazgeç</button>
-          <button id="keyTest" type="button" class="st-btn st-btn-secondary">Test Et</button>
-          <button id="keySave" type="button" class="st-btn st-btn-primary">Kaydet</button>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- MODAL 3: (Gemini API Anahtarı artık Ayarlar > AI & Sohbet sekmesinde) -->
 
   <!-- MODAL 4: GÖRSEL LIGHTBOX & FOTOĞRAF STÜDYOSU (Stitch Tasarımı) -->
   <div id="imgLightbox" class="st-modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Fotoğraf Stüdyosu">
@@ -1749,7 +2070,7 @@
     const VIEW_STORE = 'tyt-studio-view';
     const DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest';
     const DEFAULT_IMAGE_MODEL = 'pollinations:sana';
-    const ALLOWED_THEMES = ['obsidian', 'midnight-emerald', 'amber-academia', 'crimson-focus', 'arctic-light'];
+    const ALLOWED_THEMES = ['obsidian', 'midnight-emerald', 'amber-academia', 'crimson-focus', 'arctic-light', 'xmas-sampanya', 'xmas-kuzey', 'xmas-somine'];
     const ALLOWED_ICONS = ['classic', 'emerald', 'amber', 'crimson', 'mono-light'];
     const DEFAULT_SETTINGS = {
       theme: 'obsidian',
@@ -1760,7 +2081,11 @@
       launcherVisible: true,
       launcherX: null,
       launcherY: null,
-      saveChatHistory: true
+      saveChatHistory: true,
+      drawSmoothing: 72,
+      christmasMode: false,
+      christmasSnow: true,
+      christmasSnowDensity: 'medium'
     };
 
     const TYT = [
@@ -2278,6 +2603,12 @@
         : `${tytDelta >= 0 ? '+' : ''}${nfmt(tytDelta)} önceki denemeye göre`;
       const tytDeltaCls = tytDelta === null ? '' : (tytDelta >= 0 ? 'is-success' : 'is-danger');
 
+      const tytAvg = tyts.length ? tyts.reduce((acc, x) => acc + Number(x.total || 0), 0) / tyts.length : null;
+      if ($('#xmasSampanyaStat2')) $('#xmasSampanyaStat2').textContent = `${sorted.length} Deneme`;
+      if ($('#xmasKuzeyStat1')) $('#xmasKuzeyStat1').textContent = tytAvg !== null ? `${nfmt(tytAvg)} net` : '—';
+      if ($('#xmasKuzeyStat2')) $('#xmasKuzeyStat2').textContent = `${sorted.length} Kayıt`;
+      if ($('#xmasSomineStat1')) $('#xmasSomineStat1').textContent = tytAvg !== null ? `${nfmt(tytAvg)} net` : '—';
+
       coachPrompts.general = coachPrompt;
       $('#summary').innerHTML = `
         <div class="st-metric-card">
@@ -2429,21 +2760,20 @@
       const palette = [accentColor, '#10b981', '#f59e0b', '#f43f5e', '#38bdf8', '#c084fc', '#fb923c', '#34d399', secColor, '#fb7185'];
       const subjects = ALL_SUBJECTS.filter(([id]) => all.some(e => e[id] !== undefined));
       const sLabels = all.map(e => dateText(e.date));
-      const sDatasets = subjects.map(([id, label], i) => ({
-        label: label.replace(' Bilimleri', ''),
-        data: all.map(e => e[id]?.net ?? null),
-        borderColor: palette[i % palette.length],
-        tension: 0.35, spanGaps: true,
-        pointRadius: all.length > 16 ? 0 : 2.5, borderWidth: 2
-      }));
-      if (sChart) {
-        sChart.options = {
-          ...opts,
-          plugins: {
-            ...opts.plugins,
-            legend: { display: true, position: 'bottom', labels: { boxWidth: 8, usePointStyle: true, color: getCssVar('--chart-tick', '#a1a1aa'), font: { size: 11 } } }
-          }
+      const sDatasets = subjects.map(([id, label], i) => {
+        const seriesData = all.map(e => e[id]?.net ?? null);
+        return {
+          label: label.replace(' Bilimleri', ''),
+          subjectId: id,
+          data: seriesData,
+          borderColor: palette[i % palette.length],
+          tension: 0.35, spanGaps: true,
+          pointRadius: all.length > 16 ? 0 : 2.5, borderWidth: 2
         };
+      });
+      const legendOpts = { ...opts, plugins: { ...opts.plugins, legend: { display: false } } };
+      if (sChart) {
+        sChart.options = legendOpts;
         sChart.data.labels = sLabels;
         sChart.data.datasets = sDatasets;
         sChart.update('none');
@@ -2451,16 +2781,61 @@
         sChart = new Chart(sCanvas, {
           type: 'line',
           data: { labels: sLabels, datasets: sDatasets },
-          options: {
-            ...opts,
-            plugins: {
-              ...opts.plugins,
-              legend: { display: true, position: 'bottom', labels: { boxWidth: 8, usePointStyle: true, color: getCssVar('--chart-tick', '#a1a1aa'), font: { size: 11 } } }
-            }
-          }
+          options: legendOpts
         });
       }
+      renderSubjectLegend(sDatasets);
       dirty.charts = false;
+    }
+
+    function renderSubjectLegend(datasets) {
+      const container = $('#subjectLegend');
+      const resetBtn = $('#subjectLegendReset');
+      if (!container || !sChart) return;
+      container.innerHTML = '';
+
+      const updateResetVisibility = () => {
+        if (!resetBtn) return;
+        const anyHidden = datasets.some((_, idx) => !sChart.isDatasetVisible(idx));
+        resetBtn.hidden = !anyHidden;
+      };
+
+      datasets.forEach((ds, idx) => {
+        const validVals = (ds.data || []).filter(v => v !== null && v !== undefined && Number.isFinite(Number(v)));
+        const lastVal = validVals.length ? validVals[validVals.length - 1] : null;
+        const isVisible = sChart.isDatasetVisible(idx);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'st-legend-chip';
+        btn.setAttribute('aria-pressed', String(isVisible));
+        btn.style.setProperty('--series-color', ds.borderColor);
+        btn.innerHTML = `
+          <span class="st-legend-chip-left">
+            <span class="st-legend-swatch" aria-hidden="true"></span>
+            <span class="st-legend-name">${esc(ds.label)}</span>
+          </span>
+          <span class="st-legend-val">${lastVal !== null ? nfmt(lastVal) : '—'}</span>
+        `;
+        btn.addEventListener('click', () => {
+          const next = !sChart.isDatasetVisible(idx);
+          sChart.setDatasetVisibility(idx, next);
+          sChart.update();
+          btn.setAttribute('aria-pressed', String(next));
+          updateResetVisibility();
+        });
+        container.appendChild(btn);
+      });
+
+      if (resetBtn) {
+        resetBtn.onclick = () => {
+          datasets.forEach((_, idx) => sChart.setDatasetVisibility(idx, true));
+          sChart.update();
+          container.querySelectorAll('.st-legend-chip').forEach(el => el.setAttribute('aria-pressed', 'true'));
+          resetBtn.hidden = true;
+        };
+      }
+      updateResetVisibility();
     }
 
     // --- EKRAN 2: BRANŞLAR ---
@@ -2919,6 +3294,21 @@
 
     function syncChatInputHeight(el, maxH = 160) {
       if (!el || el.tagName !== 'TEXTAREA') return;
+      if (el.id === 'aiGlassInput') {
+        if (!el.value) {
+          el.style.height = '32px';
+          el.style.overflowY = 'hidden';
+          $('#aiGlassComposer')?.classList.remove('is-multiline');
+          return;
+        }
+        el.style.height = '32px';
+        const nextH = Math.min(Math.max(el.scrollHeight, 32), maxH);
+        const isMulti = nextH > 36;
+        el.style.height = nextH + 'px';
+        el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden';
+        $('#aiGlassComposer')?.classList.toggle('is-multiline', isMulti);
+        return;
+      }
       el.style.height = 'auto';
       el.style.height = Math.min(el.scrollHeight, maxH) + 'px';
     }
@@ -3436,22 +3826,13 @@
     }
 
     async function refreshAiStatus(forceSync = false) {
-      const statusEl = $('#aiStatus');
-      const dot = $('#aiKeyDot');
-      if (!window.desktopAI) {
-        if (statusEl) statusEl.textContent = 'Masaüstü uygulaması gerekli';
-        return;
-      }
+      if (!window.desktopAI) return;
       try {
-        const st = await window.desktopAI.status();
-        if (statusEl) statusEl.textContent = st.configured ? 'Gemini bağlı' : 'API anahtarı gerekli';
-        if (dot) dot.classList.toggle('is-connected', !!st.configured);
+        await window.desktopAI.status();
         if (!modelsSyncedOnce || forceSync) {
           syncActiveModels(true, forceSync);
         }
-      } catch {
-        if (statusEl) statusEl.textContent = 'Bağlantı okunamadı';
-      }
+      } catch {}
     }
 
     function setChatEmpty(isEmpty) {
@@ -3496,15 +3877,196 @@
         dynamicGreeting: typeof parsed.dynamicGreeting === 'boolean' ? parsed.dynamicGreeting : true,
         userName: typeof parsed.userName === 'string' ? parsed.userName : '',
         launcherVisible: typeof parsed.launcherVisible === 'boolean' ? parsed.launcherVisible : true,
-        saveChatHistory: typeof parsed.saveChatHistory === 'boolean' ? parsed.saveChatHistory : true
+        saveChatHistory: typeof parsed.saveChatHistory === 'boolean' ? parsed.saveChatHistory : true,
+        drawSmoothing: typeof parsed.drawSmoothing === 'number' && Number.isFinite(parsed.drawSmoothing)
+          ? Math.max(0, Math.min(100, Math.round(parsed.drawSmoothing)))
+          : 72,
+        christmasMode: typeof parsed.christmasMode === 'boolean' ? parsed.christmasMode : false,
+        christmasSnow: typeof parsed.christmasSnow === 'boolean' ? parsed.christmasSnow : true,
+        christmasSnowDensity: ['light', 'medium', 'heavy'].includes(parsed.christmasSnowDensity) ? parsed.christmasSnowDensity : 'medium'
       };
+    }
+
+    let snowRafId = null;
+    let snowCanvasEl = null;
+    let snowFlakes = [];
+    let snowTime = 0;
+    let activeSnowDensity = null;
+
+    function stopSnowEffect() {
+      if (snowRafId !== null) {
+        cancelAnimationFrame(snowRafId);
+        snowRafId = null;
+      }
+      activeSnowDensity = null;
+      if (snowCanvasEl) {
+        const ctx = snowCanvasEl.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, snowCanvasEl.width, snowCanvasEl.height);
+        snowCanvasEl.hidden = true;
+      }
+    }
+
+    function createSnowFlakes(count, w, h) {
+      const flakes = [];
+      for (let i = 0; i < count; i++) {
+        // 3 depth layers: 0 = far dust, 1 = mid soft flake, 2 = near bokeh flake
+        const roll = Math.random();
+        const layer = roll < 0.48 ? 0 : roll < 0.84 ? 1 : 2;
+        const r = layer === 0 ? 0.8 + Math.random() * 1.1 : layer === 1 ? 1.5 + Math.random() * 1.6 : 2.6 + Math.random() * 2.1;
+        const vy = layer === 0 ? 0.25 + Math.random() * 0.35 : layer === 1 ? 0.55 + Math.random() * 0.55 : 0.95 + Math.random() * 0.75;
+        const alpha = layer === 0 ? 0.2 + Math.random() * 0.22 : layer === 1 ? 0.38 + Math.random() * 0.3 : 0.52 + Math.random() * 0.32;
+        flakes.push({
+          layer,
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r,
+          vy,
+          vx: (Math.random() - 0.5) * (layer === 2 ? 0.5 : 0.24),
+          phase: Math.random() * Math.PI * 2,
+          sway: layer === 0 ? 0.14 : layer === 1 ? 0.32 : 0.55,
+          alpha,
+          twinkleSpeed: 0.015 + Math.random() * 0.025
+        });
+      }
+      return flakes;
+    }
+
+    function startSnowEffect() {
+      if (!snowCanvasEl) {
+        snowCanvasEl = document.createElement('canvas');
+        snowCanvasEl.id = 'stSnowCanvas';
+        snowCanvasEl.className = 'st-snow-canvas';
+        snowCanvasEl.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(snowCanvasEl);
+      }
+      snowCanvasEl.hidden = false;
+      const ctx = snowCanvasEl.getContext('2d');
+      if (!ctx) return;
+
+      const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        snowCanvasEl.width = Math.max(1, Math.floor(w * dpr));
+        snowCanvasEl.height = Math.max(1, Math.floor(h * dpr));
+        snowCanvasEl.style.width = w + 'px';
+        snowCanvasEl.style.height = h + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      };
+      if (!snowCanvasEl.dataset.boundResize) {
+        window.addEventListener('resize', () => {
+          if (snowCanvasEl && !snowCanvasEl.hidden) resize();
+        });
+        snowCanvasEl.dataset.boundResize = '1';
+      }
+      resize();
+
+      const density = appSettings.christmasSnowDensity || 'medium';
+      activeSnowDensity = density;
+      const count = density === 'light' ? 42 : density === 'heavy' ? 128 : 80;
+      snowFlakes = createSnowFlakes(count, window.innerWidth, window.innerHeight);
+
+      if (snowRafId !== null) cancelAnimationFrame(snowRafId);
+      const tick = () => {
+        snowTime += 0.008;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const wind = Math.sin(snowTime * 0.65) * 0.35 + Math.sin(snowTime * 1.9) * 0.12;
+        const themeId = document.documentElement.dataset.theme;
+        const isLight = themeId === 'arctic-light';
+        const isSomine = themeId === 'xmas-somine';
+        const isKuzey = themeId === 'xmas-kuzey';
+        const isSampanya = themeId === 'xmas-sampanya';
+        ctx.clearRect(0, 0, w, h);
+
+        for (let i = 0; i < snowFlakes.length; i++) {
+          const f = snowFlakes[i];
+          f.phase += f.twinkleSpeed;
+          f.y += f.vy;
+          f.x += f.vx + Math.sin(f.phase * 0.8) * f.sway + wind * (0.4 + f.layer * 0.45);
+          if (f.y > h + 10) { f.y = -10; f.x = Math.random() * w; }
+          if (f.x < -12) f.x = w + 12;
+          if (f.x > w + 12) f.x = -12;
+
+          const twinkle = 0.82 + Math.sin(f.phase) * 0.18;
+          const a = Math.min(1, f.alpha * twinkle);
+          ctx.save();
+          if (isSomine) {
+            ctx.shadowColor = 'rgba(184, 132, 59, 0.35)';
+            ctx.shadowBlur = 4;
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, a + 0.1)})`;
+            ctx.fill();
+          } else if (f.layer === 2) {
+            const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+            if (isLight) {
+              grad.addColorStop(0, `rgba(148, 163, 184, ${a})`);
+              grad.addColorStop(1, 'rgba(148, 163, 184, 0)');
+            } else if (isKuzey) {
+              grad.addColorStop(0, `rgba(224, 242, 254, ${a})`);
+              grad.addColorStop(0.55, `rgba(186, 230, 253, ${a * 0.45})`);
+              grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+            } else if (isSampanya) {
+              grad.addColorStop(0, `rgba(250, 244, 230, ${a})`);
+              grad.addColorStop(0.55, `rgba(240, 223, 186, ${a * 0.4})`);
+              grad.addColorStop(1, 'rgba(240, 223, 186, 0)');
+            } else {
+              grad.addColorStop(0, `rgba(255, 255, 255, ${a})`);
+              grad.addColorStop(0.55, `rgba(226, 238, 255, ${a * 0.45})`);
+              grad.addColorStop(1, 'rgba(226, 238, 255, 0)');
+            }
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fillStyle = isLight
+              ? `rgba(148, 163, 184, ${a * 0.85})`
+              : isKuzey
+                ? `rgba(224, 242, 254, ${a})`
+                : isSampanya
+                  ? `rgba(250, 244, 230, ${a})`
+                  : `rgba(248, 250, 252, ${a})`;
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        snowRafId = requestAnimationFrame(tick);
+      };
+      snowRafId = requestAnimationFrame(tick);
+    }
+
+    function applyChristmasMode() {
+      const enabled = !!appSettings.christmasMode;
+      const snowEnabled = appSettings.christmasSnow !== false;
+      const density = appSettings.christmasSnowDensity || 'medium';
+      document.documentElement.classList.toggle('is-christmas-mode', enabled);
+      const xmasSwitch = $('#setChristmasMode');
+      if (xmasSwitch) xmasSwitch.setAttribute('aria-checked', String(enabled));
+      const snowSwitch = $('#setChristmasSnow');
+      if (snowSwitch) {
+        snowSwitch.setAttribute('aria-checked', String(snowEnabled));
+        snowSwitch.disabled = !enabled;
+      }
+      $$('[data-snow-density]').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.snowDensity === density);
+        btn.disabled = !enabled || !snowEnabled;
+      });
+      if (enabled && snowEnabled) {
+        if (snowRafId === null || activeSnowDensity !== density) startSnowEffect();
+      } else {
+        stopSnowEffect();
+      }
     }
 
     function applyTheme(themeId, { refreshCharts = true } = {}) {
       const theme = ALLOWED_THEMES.includes(themeId) ? themeId : 'obsidian';
       const html = document.documentElement;
       html.dataset.theme = theme;
-      const isLight = theme === 'arctic-light';
+      const isLight = theme === 'arctic-light' || theme === 'xmas-somine';
       html.classList.toggle('dark', !isLight);
       html.style.colorScheme = isLight ? 'light' : 'dark';
       $$('[data-theme-opt]').forEach(btn => {
@@ -3541,7 +4103,6 @@
       const bandEl = $('#welcomeTimeBand');
       const headEl = $('#welcomeHeading');
       const subEl = $('#welcomeSub');
-      const cycleBtn = $('#welcomeCycleBtn');
       if (!headEl) return;
 
       const style = appSettings.greetingStyle || 'dinamik';
@@ -3551,12 +4112,7 @@
       const namePrefix = nameRaw ? `${nameRaw}, ` : '';
       const nameCap = nameRaw ? `${nameRaw} — ` : '';
 
-      const diffDays = Math.max(0, Math.floor((YKS_TARGET_MS - Date.now()) / 86400000));
-      const sortedTyts = data.filter(x => x.examType !== 'ayt').sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
-      const lastTyt = sortedTyts[sortedTyts.length - 1];
-      const contextSub = lastTyt
-        ? `YKS'27 için ${diffDays} gün kaldı · Son TYT: ${nfmt(lastTyt.total)} net (${lastTyt.name}).`
-        : `YKS'27 için ${diffDays} gün kaldı · Deneme analizi, çalışma planı veya görsel kart isteyebilirsin.`;
+      const contextSub = '';
 
       const bank = {
         Sabah: [
@@ -3604,11 +4160,9 @@
         if (bandEl) bandEl.textContent = 'YKS Stüdyo';
         headEl.textContent = 'Nereden başlayalım?';
         if (subEl) subEl.textContent = contextSub;
-        if (cycleBtn) cycleBtn.hidden = true;
         return;
       }
 
-      if (cycleBtn) cycleBtn.hidden = false;
       const list = (style === 'odakli' || style === 'samimi') && !useTime
         ? styleBank[style]
         : (style === 'odakli' || style === 'samimi')
@@ -3643,6 +4197,14 @@
 
       const metaEl = $('#setChatHistoryMeta');
       if (metaEl) metaEl.textContent = `${chatSessions.length} kayıtlı oturum`;
+
+      const smoothSlider = $('#setDrawSmoothing');
+      const smoothVal = $('#setDrawSmoothingVal');
+      const smoothNum = typeof appSettings.drawSmoothing === 'number' ? appSettings.drawSmoothing : 72;
+      if (smoothSlider) smoothSlider.value = String(smoothNum);
+      if (smoothVal) smoothVal.textContent = `${smoothNum}%`;
+
+      applyChristmasMode();
     }
 
     async function saveSettings(patch = {}, { syncIcon = false } = {}) {
@@ -3652,8 +4214,14 @@
       if (patch.theme) applyTheme(appSettings.theme);
       if (patch.iconVariant || syncIcon) applyIconVariant(appSettings.iconVariant, { syncNative: true });
       if ('greetingStyle' in patch || 'dynamicGreeting' in patch || 'userName' in patch) renderWelcome();
+      if ('christmasMode' in patch || 'christmasSnow' in patch || 'christmasSnowDensity' in patch) applyChristmasMode();
       if (window.desktopSettings?.save) {
         window.desktopSettings.save(appSettings).catch(err => console.error('Ayarlar diske yazılamadı:', err));
+      }
+      if (window.desktopEvents?.emit && 'drawSmoothing' in patch) {
+        window.desktopEvents.emit('settings:draw-changed', {
+          drawSmoothing: appSettings.drawSmoothing
+        }).catch(() => {});
       }
       if (window.desktopEvents?.emit && ('theme' in patch || 'iconVariant' in patch)) {
         window.desktopEvents.emit('settings:theme-changed', {
@@ -3675,7 +4243,6 @@
           if (!ver) return;
           const label = ver.startsWith('v') ? ver : `v${ver}`;
           if ($('#settingsVersionBadge')) $('#settingsVersionBadge').textContent = label;
-          if ($('#settingsSidebarVer')) $('#settingsSidebarVer').textContent = label;
         }).catch(() => {});
       }
 
@@ -3843,13 +4410,62 @@
     function setHistoryDrawerOpen(open) {
       historyDrawerOpen = !!open;
       const drawer = $('#chatHistoryDrawer');
+      const layout = $('#aiChatWorkspace');
       const btn = $('#historyToggleBtn');
-      if (drawer) drawer.hidden = !historyDrawerOpen;
+      if (drawer) {
+        drawer.classList.toggle('is-open', historyDrawerOpen);
+        drawer.setAttribute('aria-hidden', String(!historyDrawerOpen));
+      }
+      if (layout) layout.classList.toggle('has-history-open', historyDrawerOpen);
       if (btn) {
         btn.classList.toggle('is-active', historyDrawerOpen);
         btn.setAttribute('aria-expanded', String(historyDrawerOpen));
       }
       if (historyDrawerOpen) renderHistoryDrawer();
+    }
+
+    const autoTitledSessionIds = new Set();
+    async function autoNameChatSession(sessionId, userText, assistantReply, modelId) {
+      if (!sessionId || autoTitledSessionIds.has(sessionId)) return;
+      if (appSettings.saveChatHistory === false) return;
+      const ai = window.desktopAI;
+      if (!ai?.chat) return;
+      const target = chatSessions.find(s => s.id === sessionId);
+      if (!target) return;
+      const defaultTitle = deriveSessionTitle(target.messages);
+      if (target.title && target.title !== 'Yeni sohbet' && target.title !== defaultTitle) return;
+
+      autoTitledSessionIds.add(sessionId);
+      try {
+        const snippetUser = String(userText || '').trim().slice(0, 220);
+        const snippetReply = String(assistantReply || '').trim().slice(0, 260);
+        const res = await ai.chat({
+          message: `Aşağıdaki sohbete en fazla 4 kelimelik kısa, net bir Türkçe başlık ver. Sadece başlığı yaz; tırnak, nokta, emoji veya açıklama ekleme.\n\nKullanıcı: ${snippetUser}\nAsistan: ${snippetReply}`,
+          history: [],
+          model: isImageModel(modelId) ? DEFAULT_GEMINI_MODEL : (modelId || DEFAULT_GEMINI_MODEL),
+          provider: 'gemini',
+          exams: [],
+          branches: []
+        });
+        const rawTitle = String(res?.text || '')
+          .split(/\r?\n/)[0]
+          .replace(/^["'“”‘’#*\-\s]+|["'“”‘’.,:;!?\s]+$/g, '')
+          .trim();
+        if (!rawTitle || rawTitle.length < 2) return;
+        const cleanTitle = rawTitle.length > 48 ? rawTitle.slice(0, 48).trim() + '…' : rawTitle;
+        const current = chatSessions.find(s => s.id === sessionId);
+        if (!current) return;
+        // Kullanıcı bu sırada manuel yeniden adlandırmadıysa uygula
+        if (current.title === defaultTitle || current.title === 'Yeni sohbet') {
+          current.title = cleanTitle;
+          renderHistoryDrawer();
+          if (window.desktopChatHistory?.saveSession) {
+            await window.desktopChatHistory.saveSession(current, sessionId === activeSessionId).catch(() => {});
+          }
+        }
+      } catch {
+        // Başlık üretimi başarısız olursa sessizce varsayılan başlıkta kal
+      }
     }
 
     async function saveCurrentSessionToDisk({ setActive = true } = {}) {
@@ -4452,6 +5068,7 @@
           }
 
           const nowIso = new Date().toISOString();
+          const wasFirstExchange = currentSessionMessages.length === 0;
           currentSessionMessages.push({
             id: makeId(),
             role: 'user',
@@ -4468,6 +5085,9 @@
             createdAt: nowIso
           });
           await saveCurrentSessionToDisk({ setActive: true });
+          if (wasFirstExchange && activeSessionId) {
+            autoNameChatSession(activeSessionId, text, reply, replyModel);
+          }
         }
       } catch (err) {
         if (imgMode) await syncImageCooldown();
@@ -5781,10 +6401,6 @@
         renderHistoryDrawer();
       }, 90));
       $('#historyClearAllBtn')?.addEventListener('click', clearAllChatHistory);
-      $('#welcomeCycleBtn')?.addEventListener('click', () => {
-        welcomeVariantIdx++;
-        renderWelcome();
-      });
 
       $('#aiChatInput')?.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage($('#aiChatInput').value); }
@@ -5910,26 +6526,24 @@
         $(`#${id}`)?.addEventListener('change', renderForecast);
       });
 
-      // API Key Modal
-      const openKey = () => {
-        if (!window.desktopAI) { notify('API anahtarı için masaüstü uygulamasını kullan.'); return; }
-        $('#keyError').hidden = true;
-        openBackdrop($('#keyModal'));
-        setTimeout(() => $('#apiKeyInput')?.focus(), 40);
-      };
-      const closeKey = () => {
-        closeBackdrop($('#keyModal'));
+      // API Key artık Ayarlar > AI & Sohbet sekmesinde
+      const resetKeyInputState = () => {
         const inp = $('#apiKeyInput');
         if (inp) { inp.value = ''; inp.type = 'password'; }
-        $('#keyToggleVis').innerHTML = SVG_EYE;
-        $('#keyError').hidden = true;
+        const vis = $('#keyToggleVis');
+        if (vis) vis.innerHTML = SVG_EYE;
+        const err = $('#keyError');
+        if (err) err.hidden = true;
       };
-      $('#aiKeyBtn')?.addEventListener('click', openKey);
-      $('#keyModalClose')?.addEventListener('click', closeKey);
-      $('#keyCancel')?.addEventListener('click', closeKey);
-      $('#keyModal')?.addEventListener('click', e => { if (e.target.id === 'keyModal') closeKey(); });
+      const openKey = () => {
+        if (!window.desktopAI) { notify('API anahtarı için masaüstü uygulamasını kullan.'); return; }
+        openSettings('sec-ai');
+        setTimeout(() => $('#apiKeyInput')?.focus(), 60);
+      };
+      const closeKey = resetKeyInputState;
       $('#keyToggleVis')?.addEventListener('click', () => {
         const inp = $('#apiKeyInput');
+        if (!inp) return;
         const showing = inp.type === 'text';
         inp.type = showing ? 'password' : 'text';
         $('#keyToggleVis').innerHTML = showing ? SVG_EYE : SVG_EYE_OFF;
@@ -5998,13 +6612,29 @@
       });
 
       // Ayarlar Modalı (#settingsModal) & Ekran Çizimi Butonu
-      const openSettings = () => {
+      const switchSettingsTab = (tabId = 'sec-tema') => {
+        $$('[data-set-nav]').forEach(b => {
+          const active = b.dataset.setNav === tabId;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        $$('.st-settings-section').forEach(sec => {
+          sec.hidden = sec.id !== tabId;
+        });
+        const scrollArea = $('#settingsScrollArea');
+        if (scrollArea) scrollArea.scrollTop = 0;
+      };
+      const openSettings = (tabId = 'sec-tema') => {
         syncSettingsModalUI();
+        switchSettingsTab(tabId);
         openBackdrop($('#settingsModal'));
       };
-      const closeSettings = () => closeBackdrop($('#settingsModal'));
+      const closeSettings = () => {
+        closeBackdrop($('#settingsModal'));
+        resetKeyInputState();
+      };
 
-      $('#settingsBtn')?.addEventListener('click', openSettings);
+      $('#settingsBtn')?.addEventListener('click', () => openSettings('sec-tema'));
       $('#settingsModalClose')?.addEventListener('click', closeSettings);
       $('#settingsDoneBtn')?.addEventListener('click', closeSettings);
       $('#settingsModal')?.addEventListener('click', e => {
@@ -6012,15 +6642,14 @@
       });
 
       $$('[data-set-nav]').forEach(btn => btn.addEventListener('click', () => {
-        const targetId = btn.dataset.setNav;
-        $$('[data-set-nav]').forEach(b => b.classList.toggle('is-active', b === btn));
-        const sec = document.getElementById(targetId);
-        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        switchSettingsTab(btn.dataset.setNav);
       }));
 
       $$('[data-theme-opt]').forEach(btn => btn.addEventListener('click', () => {
         const theme = btn.dataset.themeOpt;
-        if (theme) saveSettings({ theme });
+        if (!theme) return;
+        const isXmas = btn.dataset.xmasTheme === 'true';
+        saveSettings(isXmas ? { theme, christmasMode: true } : { theme });
       }));
 
       $$('[data-icon-opt]').forEach(btn => btn.addEventListener('click', () => {
@@ -6087,9 +6716,23 @@
         saveSettings({ saveChatHistory: appSettings.saveChatHistory === false });
       });
 
-      $('#setOpenKeyModalBtn')?.addEventListener('click', () => {
-        closeSettings();
-        openKey();
+      $('#setChristmasMode')?.addEventListener('click', () => {
+        saveSettings({ christmasMode: !appSettings.christmasMode });
+      });
+
+      $('#setChristmasSnow')?.addEventListener('click', () => {
+        saveSettings({ christmasSnow: appSettings.christmasSnow === false });
+      });
+
+      $$('[data-snow-density]').forEach(btn => btn.addEventListener('click', () => {
+        const density = btn.dataset.snowDensity;
+        if (density) saveSettings({ christmasSnowDensity: density });
+      }));
+
+      $('#setDrawSmoothing')?.addEventListener('input', e => {
+        const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+        if ($('#setDrawSmoothingVal')) $('#setDrawSmoothingVal').textContent = `${val}%`;
+        saveSettings({ drawSmoothing: val });
       });
 
       $('#setClearChatHistoryBtn')?.addEventListener('click', clearAllChatHistory);
@@ -6163,11 +6806,10 @@
         if (e.key === 'Escape') {
           if (!$('#confirmModal').classList.contains('is-hidden')) { closeConfirm(false); return; }
           if (!$('#settingsModal').classList.contains('is-hidden')) { closeBackdrop($('#settingsModal')); return; }
-          if (!$('#keyModal').classList.contains('is-hidden')) { closeKey(); return; }
           if (document.body.classList.contains('is-task-flow')) { closeNewExamPage(true); return; }
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
-          if (!$('#imgLightbox').classList.contains('is-hidden') || !$('#keyModal').classList.contains('is-hidden') || !$('#settingsModal').classList.contains('is-hidden')) return;
+          if (!$('#imgLightbox').classList.contains('is-hidden') || !$('#settingsModal').classList.contains('is-hidden')) return;
           e.preventDefault();
           openNewExamPage({ type: currentView === 'branches' ? 'BRANS' : 'TYT' });
         }

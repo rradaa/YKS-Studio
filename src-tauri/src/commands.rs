@@ -846,14 +846,23 @@ pub fn position_launcher_initial(app: &AppHandle, settings: &AppSettings) {
         let preferred = match (settings.launcher_x, settings.launcher_y) {
             (Some(x), Some(y)) => Some((x.round() as i32, y.round() as i32)),
             _ => {
-                let margin = (18.0 * scale).round() as i32;
-                let default_x = work.position.x + (work.size.width as i32) - w - margin;
+                // Start snapped flush against the right edge of the work area
+                let default_x = work.position.x + (work.size.width as i32) - w;
                 let default_y = work.position.y + ((work.size.height as i32 - h) / 2);
                 Some((default_x, default_y))
             }
         };
 
         let _ = clamp_window_to_monitor_work_area(&launcher, w, h, preferred);
+        if let Ok(final_pos) = launcher.outer_position() {
+            if let Ok(mut guard) = COLLAPSED_POS.lock() {
+                *guard = Some((final_pos.x, final_pos.y));
+            }
+            let center_x = final_pos.x + w / 2;
+            let work_mid_x = work.position.x + (work.size.width as i32) / 2;
+            let side = if center_x <= work_mid_x { "left" } else { "right" };
+            let _ = app.emit("launcher:docked-side", side);
+        }
     }
 
     let _ = launcher.set_always_on_top(true);
@@ -1054,6 +1063,19 @@ pub fn launcher_set_visible(app: AppHandle, visible: bool) -> Result<(), String>
     launcher_set_visible_impl(&app, visible)
 }
 
+static COLLAPSED_POS: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
+static EXPANDED_POS: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
+pub static LAUNCHER_SNAPPING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn current_launcher_monitor(app: &AppHandle, launcher: &WebviewWindow) -> Option<Monitor> {
+    launcher
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten())
+}
+
 #[tauri::command]
 pub fn launcher_set_expanded(
     app: AppHandle,
@@ -1066,57 +1088,227 @@ pub fn launcher_set_expanded(
         return Err("Yüzen başlatıcı penceresi bulunamadı.".to_string());
     };
 
-    let target_monitor = launcher
-        .current_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| app.primary_monitor().ok().flatten());
-
+    let target_monitor = current_launcher_monitor(&app, &launcher);
     let scale = target_monitor
         .as_ref()
         .map(|m| m.scale_factor().max(1.0))
         .unwrap_or_else(|| launcher.scale_factor().unwrap_or(1.0).max(1.0));
 
-    let safe_w = if width.is_finite() {
-        width.clamp(40.0, 1200.0)
-    } else {
-        64.0
-    };
-    let safe_h = if height.is_finite() {
-        height.clamp(40.0, 900.0)
-    } else {
-        64.0
-    };
-
+    let safe_w = if width.is_finite() { width.clamp(40.0, 1200.0) } else { 56.0 };
+    let safe_h = if height.is_finite() { height.clamp(40.0, 900.0) } else { 228.0 };
     let target_w_px = (safe_w * scale).round() as i32;
     let target_h_px = (safe_h * scale).round() as i32;
 
-    clamp_window_to_monitor_work_area_on(
+    let cur_pos = launcher.outer_position().ok().map(|p| (p.x, p.y));
+    let was_expanded = state.get_overlay_state().launcher_expanded;
+
+    // Save the outgoing mode's independent position
+    if expanded && !was_expanded {
+        if let Some(mut pos) = cur_pos {
+            // Normalize docked position if the quick size popover was open during expand
+            if let (Some(mon), Ok(sz)) = (target_monitor.as_ref(), launcher.outer_size()) {
+                let popover_threshold = (64.0 * scale).round() as i32;
+                if (sz.width as i32) > popover_threshold {
+                    let work = mon.work_area();
+                    let min_x = work.position.x;
+                    let work_w = (work.size.width as i32).max(40);
+                    let collapsed_w = (56.0 * scale).round() as i32;
+                    let center_x = pos.0 + (sz.width as i32) / 2;
+                    let work_mid_x = min_x + work_w / 2;
+                    pos.0 = if center_x <= work_mid_x {
+                        min_x
+                    } else {
+                        min_x + (work_w - collapsed_w).max(0)
+                    };
+                }
+            }
+            if let Ok(mut guard) = COLLAPSED_POS.lock() {
+                *guard = Some(pos);
+            }
+        }
+    } else if !expanded && was_expanded {
+        if let Some(pos) = cur_pos {
+            if let Ok(mut guard) = EXPANDED_POS.lock() {
+                *guard = Some(pos);
+            }
+        }
+    }
+
+    // Resolve the incoming mode's independent position
+    let preferred_pos = if expanded {
+        let saved = EXPANDED_POS.lock().ok().and_then(|g| *g);
+        saved.or_else(|| {
+            target_monitor.as_ref().map(|mon| {
+                let work = mon.work_area();
+                let x = work.position.x + ((work.size.width as i32 - target_w_px) / 2);
+                let y = work.position.y + (28.0 * scale).round() as i32;
+                (x, y)
+            })
+        })
+    } else {
+        COLLAPSED_POS.lock().ok().and_then(|g| *g).or_else(|| {
+            target_monitor.as_ref().map(|mon| {
+                let work = mon.work_area();
+                let x = work.position.x + (work.size.width as i32) - target_w_px;
+                let y = work.position.y + ((work.size.height as i32 - target_h_px) / 2);
+                (x, y)
+            })
+        })
+    };
+
+    LAUNCHER_SNAPPING.store(true, std::sync::atomic::Ordering::Release);
+    let res = clamp_window_to_monitor_work_area_on(
         &launcher,
         target_monitor.as_ref(),
         target_w_px,
         target_h_px,
-        None,
-    )?;
+        preferred_pos,
+    );
     let _ = launcher.set_always_on_top(true);
 
     let next = state.update_overlay_state(|s| {
         s.launcher_expanded = expanded;
     });
     let _ = app.emit("overlay:state", &next);
-    Ok(())
+
+    // Release snap guard slightly after programmatic move settles
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(90)).await;
+        LAUNCHER_SNAPPING.store(false, std::sync::atomic::Ordering::Release);
+    });
+    res
+}
+
+#[tauri::command]
+pub fn launcher_set_popover(
+    app: AppHandle,
+    docked_side: String,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    let Some(launcher) = app.get_webview_window("floating-launcher") else {
+        return Err("Yüzen başlatıcı penceresi bulunamadı.".to_string());
+    };
+    let target_monitor = current_launcher_monitor(&app, &launcher);
+    let scale = target_monitor
+        .as_ref()
+        .map(|m| m.scale_factor().max(1.0))
+        .unwrap_or_else(|| launcher.scale_factor().unwrap_or(1.0).max(1.0));
+
+    let cur_pos = launcher.outer_position().ok().map(|p| (p.x, p.y));
+    let cur_size = launcher.outer_size().ok();
+    let new_w = (width.clamp(48.0, 260.0) * scale).round() as i32;
+    let new_h = (height.clamp(80.0, 400.0) * scale).round() as i32;
+
+    let preferred = match (cur_pos, cur_size) {
+        (Some((x, y)), Some(sz)) => {
+            if docked_side == "right" {
+                let right_edge = x + sz.width as i32;
+                Some((right_edge - new_w, y))
+            } else {
+                Some((x, y))
+            }
+        }
+        _ => None,
+    };
+
+    LAUNCHER_SNAPPING.store(true, std::sync::atomic::Ordering::Release);
+    let res = clamp_window_to_monitor_work_area_on(
+        &launcher,
+        target_monitor.as_ref(),
+        new_w,
+        new_h,
+        preferred,
+    );
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        LAUNCHER_SNAPPING.store(false, std::sync::atomic::Ordering::Release);
+    });
+    res
+}
+
+pub fn launcher_snap_nearest_edge_animated(app: AppHandle) {
+    let Some(launcher) = app.get_webview_window("floating-launcher") else {
+        return;
+    };
+    let state = app.state::<AppState>();
+    let is_expanded = state.get_overlay_state().launcher_expanded;
+
+    let Some(mon) = current_launcher_monitor(&app, &launcher) else {
+        return;
+    };
+    let Ok(cur_pos) = launcher.outer_position() else {
+        return;
+    };
+    let Ok(size) = launcher.outer_size() else {
+        return;
+    };
+
+    let work = mon.work_area();
+    let min_x = work.position.x;
+    let min_y = work.position.y;
+    let work_w = (work.size.width as i32).max(40);
+    let work_h = (work.size.height as i32).max(40);
+    let w = (size.width as i32).clamp(40, work_w);
+    let h = (size.height as i32).clamp(40, work_h);
+    let max_x = min_x + (work_w - w).max(0);
+    let max_y = min_y + (work_h - h).max(0);
+
+    // Expanded dock stays wherever user drops it (clamped inside screen)
+    if is_expanded {
+        let clamped_x = cur_pos.x.clamp(min_x, max_x);
+        let clamped_y = cur_pos.y.clamp(min_y, max_y);
+        if clamped_x != cur_pos.x || clamped_y != cur_pos.y {
+            let _ = launcher.set_position(PhysicalPosition::new(clamped_x, clamped_y));
+        }
+        if let Ok(mut guard) = EXPANDED_POS.lock() {
+            *guard = Some((clamped_x, clamped_y));
+        }
+        return;
+    }
+
+    // Collapsed rail ALWAYS animates to the nearest left or right edge
+    let center_x = cur_pos.x + w / 2;
+    let work_mid_x = min_x + work_w / 2;
+    let target_x = if center_x <= work_mid_x { min_x } else { max_x };
+    let target_y = cur_pos.y.clamp(min_y, max_y);
+    let side = if center_x <= work_mid_x { "left" } else { "right" };
+    let _ = app.emit("launcher:docked-side", side);
+
+    if let Ok(mut guard) = COLLAPSED_POS.lock() {
+        *guard = Some((target_x, target_y));
+    }
+
+    if cur_pos.x == target_x && cur_pos.y == target_y {
+        return;
+    }
+
+    let start_x = cur_pos.x as f64;
+    let start_y = cur_pos.y as f64;
+    let dx = target_x as f64 - start_x;
+    let dy = target_y as f64 - start_y;
+
+    LAUNCHER_SNAPPING.store(true, std::sync::atomic::Ordering::Release);
+    tauri::async_runtime::spawn(async move {
+        let steps = 12;
+        for i in 1..=steps {
+            let t = i as f64 / steps as f64;
+            // Cubic ease-out
+            let eased = 1.0 - (1.0 - t).powi(3);
+            let nx = (start_x + dx * eased).round() as i32;
+            let ny = (start_y + dy * eased).round() as i32;
+            let _ = launcher.set_position(PhysicalPosition::new(nx, ny));
+            tokio::time::sleep(std::time::Duration::from_millis(16)).await;
+        }
+        let _ = launcher.set_always_on_top(true);
+        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+        LAUNCHER_SNAPPING.store(false, std::sync::atomic::Ordering::Release);
+    });
 }
 
 #[tauri::command]
 pub fn launcher_clamp_bounds(app: AppHandle) -> Result<(), String> {
-    let Some(launcher) = app.get_webview_window("floating-launcher") else {
-        return Ok(());
-    };
-    let size = launcher
-        .outer_size()
-        .map_err(|e| format!("Yüzen başlatıcı boyutu alınamadı: {e}"))?;
-    clamp_window_to_monitor_work_area(&launcher, size.width as i32, size.height as i32, None)?;
-    let _ = launcher.set_always_on_top(true);
+    launcher_snap_nearest_edge_animated(app);
     Ok(())
 }
 
@@ -1135,21 +1327,36 @@ pub async fn launcher_reset_position(
         .flatten()
         .or_else(|| app.primary_monitor().ok().flatten());
 
+    if let Ok(mut guard) = COLLAPSED_POS.lock() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = EXPANDED_POS.lock() {
+        *guard = None;
+    }
+
+    let is_expanded = state.get_overlay_state().launcher_expanded;
+
     if let Some(mon) = monitor {
         let scale = mon.scale_factor().max(1.0);
         let work = mon.work_area();
-        let size = launcher.outer_size().unwrap_or_else(|_| {
-            PhysicalSize::new(
-                (64.0 * scale).round() as u32,
-                (64.0 * scale).round() as u32,
+        let (w, h) = if is_expanded {
+            let size = launcher.outer_size().unwrap_or_else(|_| {
+                PhysicalSize::new(
+                    (790.0 * scale).round() as u32,
+                    (102.0 * scale).round() as u32,
+                )
+            });
+            ((size.width as i32).max(48), (size.height as i32).max(48))
+        } else {
+            (
+                (56.0 * scale).round() as i32,
+                (228.0 * scale).round() as i32,
             )
-        });
-        let w = (size.width as i32).max(48);
-        let h = (size.height as i32).max(48);
-        let margin = (18.0 * scale).round() as i32;
-        let default_x = work.position.x + (work.size.width as i32) - w - margin;
+        };
+        let default_x = work.position.x + (work.size.width as i32) - w;
         let default_y = work.position.y + ((work.size.height as i32 - h) / 2);
 
+        LAUNCHER_SNAPPING.store(true, std::sync::atomic::Ordering::Release);
         clamp_window_to_monitor_work_area_on(
             &launcher,
             Some(&mon),
@@ -1157,6 +1364,16 @@ pub async fn launcher_reset_position(
             h,
             Some((default_x, default_y)),
         )?;
+        if !is_expanded {
+            if let Ok(mut guard) = COLLAPSED_POS.lock() {
+                *guard = Some((default_x, default_y));
+            }
+        }
+        let _ = app.emit("launcher:docked-side", "right");
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(90)).await;
+            LAUNCHER_SNAPPING.store(false, std::sync::atomic::Ordering::Release);
+        });
     }
     let _ = launcher.set_always_on_top(true);
 

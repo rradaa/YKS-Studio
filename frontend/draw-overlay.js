@@ -6,7 +6,8 @@
   const eventApi = tauri && tauri.event ? tauri.event : null;
 
   const MAX_HISTORY = 25;
-  const LASER_TTL_MS = 1200;
+  const LASER_TTL_MS = 900;
+  const MAX_LASER_POINTS = 120;
   const SETTINGS_STORAGE_KEY = 'yks-studio-settings-v1';
 
   const stage = document.getElementById('overlayStage');
@@ -28,6 +29,8 @@
     boardMode: 'transparent',
     color: '#10b981',
     size: 4,
+    eraserSize: 24,
+    smoothing: 72,
     passthrough: false,
     open: true
   };
@@ -44,6 +47,8 @@
   let isDrawing = false;
   let activePointerId = null;
   let strokePoints = [];
+  let emaPoint = null;
+  let liveRafId = 0;
   let shapeStart = null;
   let shapeCurrent = null;
   let lastEraserPos = null;
@@ -62,6 +67,9 @@
     if (!settings || typeof settings !== 'object') return;
     if (typeof settings.theme === 'string' && settings.theme.trim()) {
       document.documentElement.dataset.theme = settings.theme.trim();
+    }
+    if (typeof settings.drawSmoothing === 'number' && Number.isFinite(settings.drawSmoothing)) {
+      state.smoothing = Math.max(0, Math.min(100, Math.round(settings.drawSmoothing)));
     }
   }
 
@@ -146,12 +154,35 @@
   }
 
   function clearInk() {
+    commitTextEditor(false);
     inkCtx.save();
     inkCtx.setTransform(1, 0, 0, 1, 0, 0);
     inkCtx.clearRect(0, 0, inkCanvas.width, inkCanvas.height);
     inkCtx.restore();
     pushHistory();
     showToast('Tahta temizlendi');
+  }
+
+  function stopLaserLoop() {
+    if (laserRafId) {
+      cancelAnimationFrame(laserRafId);
+      laserRafId = 0;
+    }
+    laserTrail.length = 0;
+  }
+
+  function resetActiveDrawing() {
+    if (liveRafId) {
+      cancelAnimationFrame(liveRafId);
+      liveRafId = 0;
+    }
+    isDrawing = false;
+    activePointerId = null;
+    strokePoints = [];
+    emaPoint = null;
+    shapeStart = null;
+    shapeCurrent = null;
+    lastEraserPos = null;
   }
 
   // =========================================================================
@@ -271,8 +302,40 @@
   }
 
   // =========================================================================
-  // Stroke & Shape Primitives
+  // Stroke & Shape Primitives (Apple Pencil-style Smoothing)
   // =========================================================================
+  function filterAndSmoothPoint(rawPt, factor = 0.44) {
+    if (!emaPoint) {
+      emaPoint = { x: rawPt.x, y: rawPt.y };
+      return emaPoint;
+    }
+    emaPoint = {
+      x: emaPoint.x + (rawPt.x - emaPoint.x) * factor,
+      y: emaPoint.y + (rawPt.y - emaPoint.y) * factor
+    };
+    return emaPoint;
+  }
+
+  function relaxStrokePoints(points, passes = 2) {
+    if (!points || points.length < 3 || passes <= 0) return points;
+    let current = points;
+    for (let pass = 0; pass < passes; pass += 1) {
+      const out = [current[0]];
+      for (let i = 1; i < current.length - 1; i += 1) {
+        const prev = current[i - 1];
+        const curr = current[i];
+        const next = current[i + 1];
+        out.push({
+          x: prev.x * 0.24 + curr.x * 0.52 + next.x * 0.24,
+          y: prev.y * 0.24 + curr.y * 0.52 + next.y * 0.24
+        });
+      }
+      out.push(current[current.length - 1]);
+      current = out;
+    }
+    return current;
+  }
+
   function drawSmoothStroke(ctx, points, options) {
     if (!points || points.length === 0) return;
     ctx.save();
@@ -289,6 +352,15 @@
       ctx.beginPath();
       ctx.arc(points[0].x, points[0].y, options.width / 2, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (points.length === 2) {
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      ctx.lineTo(points[1].x, points[1].y);
+      ctx.stroke();
       ctx.restore();
       return;
     }
@@ -461,9 +533,18 @@
   }
 
   function renderLaserFrame() {
+    if (state.tool !== 'laser' || state.passthrough || !state.open) {
+      stopLaserLoop();
+      clearLive();
+      return;
+    }
+
     const now = performance.now();
     while (laserTrail.length > 0 && now - laserTrail[0].t > LASER_TTL_MS) {
       laserTrail.shift();
+    }
+    if (laserTrail.length > MAX_LASER_POINTS) {
+      laserTrail.splice(0, laserTrail.length - MAX_LASER_POINTS);
     }
 
     clearLive();
@@ -472,47 +553,54 @@
       liveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       liveCtx.lineCap = 'round';
       liveCtx.lineJoin = 'round';
+      // Zero shadowBlur per segment: use layered additive strokes for 10x smoother 60fps glow
+      const baseGlow = Math.max(9, state.size * 2.8);
+      const baseMid = Math.max(5, state.size * 1.5);
+      const baseCore = Math.max(2, state.size * 0.52);
 
       for (let i = 1; i < laserTrail.length; i += 1) {
         const p0 = laserTrail[i - 1];
         const p1 = laserTrail[i];
         if (p1.breakBefore) continue;
-        const age = now - p1.t;
-        const alpha = Math.max(0, 1 - age / LASER_TTL_MS);
+        const alpha = Math.max(0, 1 - (now - p1.t) / LASER_TTL_MS);
         const eased = alpha * alpha;
+        const scale = 0.35 + 0.65 * alpha;
 
-        liveCtx.globalAlpha = eased * 0.65;
-        liveCtx.strokeStyle = p1.color;
-        liveCtx.shadowColor = p1.color;
-        liveCtx.shadowBlur = 14;
-        liveCtx.lineWidth = Math.max(6, state.size * 2.2) * (0.4 + 0.6 * alpha);
         liveCtx.beginPath();
         liveCtx.moveTo(p0.x, p0.y);
         liveCtx.lineTo(p1.x, p1.y);
+
+        liveCtx.globalAlpha = eased * 0.18;
+        liveCtx.strokeStyle = p1.color;
+        liveCtx.lineWidth = baseGlow * scale;
         liveCtx.stroke();
 
-        liveCtx.globalAlpha = eased * 0.95;
+        liveCtx.globalAlpha = eased * 0.42;
+        liveCtx.lineWidth = baseMid * scale;
+        liveCtx.stroke();
+
+        liveCtx.globalAlpha = eased * 0.92;
         liveCtx.strokeStyle = '#ffffff';
-        liveCtx.shadowBlur = 0;
-        liveCtx.lineWidth = Math.max(1.8, state.size * 0.55) * (0.4 + 0.6 * alpha);
-        liveCtx.beginPath();
-        liveCtx.moveTo(p0.x, p0.y);
-        liveCtx.lineTo(p1.x, p1.y);
+        liveCtx.lineWidth = baseCore * scale;
         liveCtx.stroke();
       }
 
       const tip = laserTrail[laserTrail.length - 1];
       const tipAlpha = Math.max(0, 1 - (now - tip.t) / LASER_TTL_MS);
       if (tipAlpha > 0.05) {
-        liveCtx.globalAlpha = tipAlpha;
+        const tipR = Math.max(5, state.size * 1.15);
+        liveCtx.globalAlpha = tipAlpha * 0.25;
         liveCtx.fillStyle = tip.color;
-        liveCtx.shadowColor = tip.color;
-        liveCtx.shadowBlur = 16;
         liveCtx.beginPath();
-        liveCtx.arc(tip.x, tip.y, Math.max(5, state.size * 1.1), 0, Math.PI * 2);
+        liveCtx.arc(tip.x, tip.y, tipR * 1.9, 0, Math.PI * 2);
         liveCtx.fill();
 
-        liveCtx.shadowBlur = 0;
+        liveCtx.globalAlpha = tipAlpha * 0.85;
+        liveCtx.beginPath();
+        liveCtx.arc(tip.x, tip.y, tipR, 0, Math.PI * 2);
+        liveCtx.fill();
+
+        liveCtx.globalAlpha = tipAlpha;
         liveCtx.fillStyle = '#ffffff';
         liveCtx.beginPath();
         liveCtx.arc(tip.x, tip.y, Math.max(2.2, state.size * 0.45), 0, Math.PI * 2);
@@ -539,7 +627,7 @@
     if (state.tool !== 'eraser' || state.passthrough) return;
     clearLive();
     if (!pos) return;
-    const radius = Math.max(state.size * 1.8, 12) / 2;
+    const radius = Math.max(state.eraserSize, 8) / 2;
     liveCtx.save();
     liveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     liveCtx.strokeStyle = state.boardMode === 'whiteboard' || state.boardMode === 'grid' || state.boardMode === 'lined'
@@ -721,6 +809,7 @@
     } catch {}
 
     if (state.tool === 'pen' || state.tool === 'highlighter') {
+      emaPoint = { x: pt.x, y: pt.y };
       strokePoints = [pt];
       if (state.tool === 'pen') {
         drawSmoothStroke(liveCtx, strokePoints, { color: state.color, width: state.size, alpha: 1 });
@@ -735,7 +824,7 @@
       lastEraserPos = pt;
       drawSmoothStroke(inkCtx, [pt], {
         color: '#000',
-        width: Math.max(state.size * 1.8, 12),
+        width: Math.max(state.eraserSize, 8),
         alpha: 1,
         composite: 'destination-out'
       });
@@ -748,6 +837,26 @@
       shapeCurrent = pt;
     }
   });
+
+  function scheduleLivePreview() {
+    if (liveRafId) return;
+    liveRafId = requestAnimationFrame(() => {
+      liveRafId = 0;
+      if (!isDrawing) return;
+      clearLive();
+      if (state.tool === 'pen') {
+        drawSmoothStroke(liveCtx, strokePoints, { color: state.color, width: state.size, alpha: 1 });
+      } else if (state.tool === 'highlighter') {
+        drawSmoothStroke(liveCtx, strokePoints, {
+          color: state.color,
+          width: Math.max(state.size * 2.4, 14),
+          alpha: 0.34
+        });
+      } else if (shapeStart && shapeCurrent) {
+        drawShape(liveCtx, state.tool, shapeStart, shapeCurrent, state.color, state.size);
+      }
+    });
+  }
 
   liveCanvas.addEventListener('pointermove', (e) => {
     const pt = getPoint(e);
@@ -764,27 +873,22 @@
     const pts = (events && events.length > 0 ? events : [e]).map(getPoint);
 
     if (state.tool === 'pen' || state.tool === 'highlighter') {
+      const s = Math.max(0, Math.min(100, state.smoothing)) / 100;
+      const baseFactor = 0.88 - s * 0.64; // 0 => 0.88 (crisp), 100 => 0.24 (very silky)
+      const factor = state.tool === 'highlighter' ? Math.max(0.2, baseFactor - 0.06) : baseFactor;
       for (const p of pts) {
+        const sp = filterAndSmoothPoint(p, factor);
         const prev = strokePoints[strokePoints.length - 1];
-        if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) >= 1.5) {
-          strokePoints.push(p);
+        if (!prev || Math.hypot(sp.x - prev.x, sp.y - prev.y) >= 1.2) {
+          strokePoints.push({ x: sp.x, y: sp.y });
         }
       }
-      clearLive();
-      if (state.tool === 'pen') {
-        drawSmoothStroke(liveCtx, strokePoints, { color: state.color, width: state.size, alpha: 1 });
-      } else {
-        drawSmoothStroke(liveCtx, strokePoints, {
-          color: state.color,
-          width: Math.max(state.size * 2.4, 14),
-          alpha: 0.34
-        });
-      }
+      scheduleLivePreview();
     } else if (state.tool === 'eraser') {
       const batch = [lastEraserPos || pt, ...pts];
       drawSmoothStroke(inkCtx, batch, {
         color: '#000',
-        width: Math.max(state.size * 1.8, 12),
+        width: Math.max(state.eraserSize, 8),
         alpha: 1,
         composite: 'destination-out'
       });
@@ -793,33 +897,52 @@
     } else if (state.tool === 'laser') {
       const now = performance.now();
       for (const p of pts) {
-        laserTrail.push({ x: p.x, y: p.y, t: now, color: state.color, breakBefore: false });
+        const last = laserTrail[laserTrail.length - 1];
+        if (!last || last.breakBefore || Math.hypot(p.x - last.x, p.y - last.y) >= 2.5) {
+          laserTrail.push({ x: p.x, y: p.y, t: now, color: state.color, breakBefore: false });
+        }
+      }
+      if (laserTrail.length > MAX_LASER_POINTS) {
+        laserTrail.splice(0, laserTrail.length - MAX_LASER_POINTS);
       }
       ensureLaserLoop();
     } else if (shapeStart) {
       shapeCurrent = applyShapeSnap(shapeStart, pt, state.tool, shiftPressed || e.shiftKey);
-      clearLive();
-      drawShape(liveCtx, state.tool, shapeStart, shapeCurrent, state.color, state.size);
+      scheduleLivePreview();
     }
   });
 
   function finishStroke(e) {
     if (!isDrawing) return;
+    if (e && typeof e.pointerId === 'number' && activePointerId !== null && e.pointerId !== activePointerId) {
+      return;
+    }
+    if (liveRafId) {
+      cancelAnimationFrame(liveRafId);
+      liveRafId = 0;
+    }
     isDrawing = false;
     activePointerId = null;
 
+    const relaxPasses = state.smoothing >= 65 ? 3 : state.smoothing >= 35 ? 2 : state.smoothing > 0 ? 1 : 0;
     if (state.tool === 'pen') {
       clearLive();
-      drawSmoothStroke(inkCtx, strokePoints, { color: state.color, width: state.size, alpha: 1 });
-      pushHistory();
+      if (strokePoints.length > 0) {
+        const smoothed = relaxStrokePoints(strokePoints, relaxPasses);
+        drawSmoothStroke(inkCtx, smoothed, { color: state.color, width: state.size, alpha: 1 });
+        pushHistory();
+      }
     } else if (state.tool === 'highlighter') {
       clearLive();
-      drawSmoothStroke(inkCtx, strokePoints, {
-        color: state.color,
-        width: Math.max(state.size * 2.4, 14),
-        alpha: 0.34
-      });
-      pushHistory();
+      if (strokePoints.length > 0) {
+        const smoothed = relaxStrokePoints(strokePoints, relaxPasses);
+        drawSmoothStroke(inkCtx, smoothed, {
+          color: state.color,
+          width: Math.max(state.size * 2.4, 14),
+          alpha: 0.34
+        });
+        pushHistory();
+      }
     } else if (state.tool === 'eraser') {
       pushHistory();
       renderEraserCursor(e ? getPoint(e) : lastEraserPos);
@@ -827,12 +950,16 @@
       // Laser automatically fades out on liveCanvas; no ink commit
     } else if (shapeStart) {
       const end = shapeCurrent || shapeStart;
+      const dist = Math.hypot(end.x - shapeStart.x, end.y - shapeStart.y);
       clearLive();
-      drawShape(inkCtx, state.tool, shapeStart, end, state.color, state.size);
-      pushHistory();
+      if (state.tool === 'axes' || dist >= 3) {
+        drawShape(inkCtx, state.tool, shapeStart, end, state.color, state.size);
+        pushHistory();
+      }
     }
 
     strokePoints = [];
+    emaPoint = null;
     shapeStart = null;
     shapeCurrent = null;
     lastEraserPos = null;
@@ -853,6 +980,7 @@
   // =========================================================================
   async function saveOverlayPng() {
     if (!invoke) return;
+    commitTextEditor(true);
     try {
       const out = document.createElement('canvas');
       out.width = inkCanvas.width;
@@ -922,6 +1050,11 @@
     eventApi.listen('overlay:tool', (ev) => {
       const payload = ev && ev.payload ? ev.payload : {};
       if (typeof payload.tool === 'string' && payload.tool) {
+        if (state.tool !== payload.tool) {
+          resetActiveDrawing();
+          if (payload.tool !== 'laser') stopLaserLoop();
+          clearLive();
+        }
         state.tool = payload.tool;
         stage.dataset.tool = state.tool;
         if (state.tool !== 'text') {
@@ -931,9 +1064,6 @@
           } else if (overlayFocusableActive) {
             setOverlayFocusable(false);
           }
-        }
-        if (state.tool !== 'eraser' && state.tool !== 'laser') {
-          clearLive();
         }
       }
       if (typeof payload.boardMode === 'string' && payload.boardMode) {
@@ -952,6 +1082,9 @@
       }
       if (typeof payload.size === 'number' && Number.isFinite(payload.size)) {
         state.size = Math.min(48, Math.max(2, payload.size));
+      }
+      if (typeof payload.eraserSize === 'number' && Number.isFinite(payload.eraserSize)) {
+        state.eraserSize = Math.min(96, Math.max(8, payload.eraserSize));
       }
     }).catch(() => {});
 
@@ -977,13 +1110,21 @@
 
       if (state.passthrough || !state.open) {
         commitTextEditor(false);
-        isDrawing = false;
+        resetActiveDrawing();
+        stopLaserLoop();
         clearLive();
       }
     }).catch(() => {});
 
     eventApi.listen('settings:theme-changed', (ev) => {
       applyTheme(ev && ev.payload ? ev.payload : null);
+    }).catch(() => {});
+
+    eventApi.listen('settings:draw-changed', (ev) => {
+      const payload = ev && ev.payload ? ev.payload : null;
+      if (payload && typeof payload.drawSmoothing === 'number' && Number.isFinite(payload.drawSmoothing)) {
+        state.smoothing = Math.max(0, Math.min(100, Math.round(payload.drawSmoothing)));
+      }
     }).catch(() => {});
   }
 

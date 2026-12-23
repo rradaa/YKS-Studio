@@ -151,6 +151,24 @@ pub fn run() {
             ("floating-launcher", tauri::WindowEvent::ScaleFactorChanged { .. }) => {
                 let _ = commands::launcher_clamp_bounds(window.app_handle().clone());
             }
+            ("floating-launcher", tauri::WindowEvent::Moved(_)) => {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                use std::time::Duration;
+
+                static MOVE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+                if !commands::LAUNCHER_SNAPPING.load(Ordering::Acquire) {
+                    let seq = MOVE_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+                    let handle = window.app_handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(140)).await;
+                        if MOVE_SEQ.load(Ordering::SeqCst) != seq {
+                            return;
+                        }
+                        commands::launcher_snap_nearest_edge_animated(handle);
+                    });
+                }
+            }
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
@@ -193,6 +211,7 @@ pub fn run() {
             commands::launcher_set_visible,
             commands::launcher_set_expanded,
             commands::launcher_clamp_bounds,
+            commands::launcher_set_popover,
             commands::launcher_reset_position,
             updater::app_version,
             updater::update_check,

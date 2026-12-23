@@ -1,6 +1,6 @@
 [package]
 name = "yks-studio"
-version = "1.4.0"
+version = "1.4.1"
 description = "YKS (TYT & AYT) deneme takip, analiz ve AI koç masaüstü uygulaması"
 authors = ["YKS Studio"]
 edition = "2021"
