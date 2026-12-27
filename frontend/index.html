@@ -1395,7 +1395,7 @@
               <div class="st-setting-row-text">
                 <span style="display:inline-flex;align-items:center;gap:8px">
                   <span class="st-setting-label">YKS Studio</span>
-                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.5</span>
+                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.6</span>
                 </span>
                 <span id="settingsUpdateStatus" class="st-setting-desc">Otomatik güncelleme etkin · Çevrimdışı masaüstü sürümü</span>
               </div>
@@ -6754,6 +6754,9 @@
             $('#updateNotes').textContent = res.body ? String(res.body).trim() : 'Yeni iyileştirmeler ve hata düzeltmeleri içerir.';
             if ($('#updateBanner')) $('#updateBanner').hidden = false;
             closeSettings();
+          } else if (res?.error) {
+            if (statusEl) statusEl.textContent = `Güncelleme kontrolü başarısız: ${res.error}`;
+            notify('Güncelleme kontrolü başarısız oldu.', 'error');
           } else {
             if (statusEl) statusEl.textContent = 'Uygulama güncel. Yeni bir sürüm bulunamadı.';
             notify('YKS Studio güncel.');
