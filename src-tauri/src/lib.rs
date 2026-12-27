@@ -69,10 +69,8 @@ pub fn run() {
                         });
                     }
                     "tray-toggle-launcher" => {
-                        let currently_visible = app
-                            .get_webview_window("floating-launcher")
-                            .and_then(|w| w.is_visible().ok())
-                            .unwrap_or(false);
+                        let currently_visible = commands::LAUNCHER_EXPECTED_VISIBLE
+                            .load(std::sync::atomic::Ordering::Acquire);
                         let next_visible = !currently_visible;
                         let _ = commands::launcher_set_visible_impl(app, next_visible);
                         if let Ok(dir) = app.path().app_data_dir() {
@@ -131,6 +129,7 @@ pub fn run() {
                 let _ = commands::apply_app_icon(&handle, &state, "classic");
             }
             commands::position_launcher_initial(&handle, &settings);
+            commands::install_win_d_guards(&handle);
 
             let watchdog_handle = handle.clone();
             tauri::async_runtime::spawn(async move {

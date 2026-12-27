@@ -388,62 +388,7 @@ pub async fn save_image_file(
         .unwrap_or_else(|| format!("yks-studio-gorsel-{today}.{ext}"));
 
     let (tx, rx) = tokio::sync::oneshot::channel();
-    struct DialogTopmostGuard {
-        app: AppHandle,
-        restore_overlay: bool,
-        restore_launcher: bool,
-    }
-    impl Drop for DialogTopmostGuard {
-        fn drop(&mut self) {
-            TOP_MOST_PAUSED.store(false, std::sync::atomic::Ordering::Release);
-            if self.restore_overlay {
-                if let Some(overlay) = self.app.get_webview_window("draw-overlay") {
-                    if overlay.is_visible().unwrap_or(false) {
-                        let _ = overlay.set_always_on_top(true);
-                        apply_non_activating_ex_style(&overlay, true);
-                        let _ = show_topmost_no_activate(&overlay, None);
-                    }
-                }
-            }
-            if self.restore_launcher {
-                if let Some(launcher) = self.app.get_webview_window("floating-launcher") {
-                    if launcher.is_visible().unwrap_or(false) {
-                        let _ = launcher.set_always_on_top(true);
-                        apply_non_activating_ex_style(&launcher, true);
-                        let _ = show_topmost_no_activate(&launcher, None);
-                    }
-                }
-            }
-        }
-    }
-
-    TOP_MOST_PAUSED.store(true, std::sync::atomic::Ordering::Release);
-
-    let overlay_visible = app
-        .get_webview_window("draw-overlay")
-        .and_then(|w| w.is_visible().ok())
-        .unwrap_or(false);
-    let launcher_visible = app
-        .get_webview_window("floating-launcher")
-        .and_then(|w| w.is_visible().ok())
-        .unwrap_or(false);
-
-    if overlay_visible {
-        if let Some(overlay) = app.get_webview_window("draw-overlay") {
-            let _ = overlay.set_always_on_top(false);
-        }
-    }
-    if launcher_visible && overlay_visible {
-        if let Some(launcher) = app.get_webview_window("floating-launcher") {
-            let _ = launcher.set_always_on_top(false);
-        }
-    }
-
-    let _topmost_guard = DialogTopmostGuard {
-        app: app.clone(),
-        restore_overlay: overlay_visible,
-        restore_launcher: launcher_visible,
-    };
+    let _topmost_guard = DialogTopmostGuard::enter(&app);
 
     app.dialog()
         .file()
@@ -515,6 +460,7 @@ pub async fn backup_export(
     let default_name = format!("yks-studio-yedek-{today}.json");
 
     let (tx, rx) = tokio::sync::oneshot::channel();
+    let _topmost_guard = DialogTopmostGuard::enter(&app);
     app.dialog()
         .file()
         .set_title("YKS Studio Yedeğini Kaydet")
@@ -525,6 +471,7 @@ pub async fn backup_export(
         });
 
     let chosen = rx.await.map_err(|_| "Dosya penceresi kapatıldı.".to_string())?;
+    drop(_topmost_guard);
     let Some(file_path) = chosen else {
         return Ok(BackupExportResponse {
             ok: false,
@@ -551,6 +498,7 @@ pub async fn backup_export(
 #[tauri::command]
 pub async fn backup_import(app: AppHandle) -> Result<BackupImportResponse, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
+    let _topmost_guard = DialogTopmostGuard::enter(&app);
     app.dialog()
         .file()
         .set_title("YKS Studio Yedeği Yükle")
@@ -560,6 +508,7 @@ pub async fn backup_import(app: AppHandle) -> Result<BackupImportResponse, Strin
         });
 
     let chosen = rx.await.map_err(|_| "Dosya penceresi kapatıldı.".to_string())?;
+    drop(_topmost_guard);
     let Some(file_path) = chosen else {
         return Ok(BackupImportResponse {
             ok: false,
@@ -712,99 +661,255 @@ pub async fn chat_history_clear(
         .map_err(|e| format!("Sohbet geçmişi temizleme görevi başarısız: {e}"))?
 }
 
-#[cfg(windows)]
-fn apply_non_activating_ex_style(win: &WebviewWindow, no_activate: bool) {
-    use windows_sys::Win32::Foundation::HWND;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, SWP_FRAMECHANGED,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    };
+struct DialogTopmostGuard {
+    app: AppHandle,
+    restore_overlay: bool,
+    restore_launcher: bool,
+}
 
-    if let Ok(hwnd_raw) = win.hwnd() {
-        let hwnd = hwnd_raw.0 as HWND;
-        unsafe {
-            let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            let mut next = ex_style | (WS_EX_TOOLWINDOW as isize);
-            if no_activate {
-                next |= WS_EX_NOACTIVATE as isize;
-            } else {
-                next &= !(WS_EX_NOACTIVATE as isize);
+impl DialogTopmostGuard {
+    fn enter(app: &AppHandle) -> Self {
+        use std::sync::atomic::Ordering;
+
+        TOP_MOST_PAUSED.store(true, Ordering::Release);
+
+        let overlay_state = app.state::<AppState>().get_overlay_state();
+        let overlay_visible = overlay_state.open
+            || app
+                .get_webview_window("draw-overlay")
+                .and_then(|w| w.is_visible().ok())
+                .unwrap_or(false);
+        let launcher_visible = LAUNCHER_EXPECTED_VISIBLE.load(Ordering::Acquire)
+            || app
+                .get_webview_window("floating-launcher")
+                .and_then(|w| w.is_visible().ok())
+                .unwrap_or(false);
+
+        if overlay_visible {
+            if let Some(overlay) = app.get_webview_window("draw-overlay") {
+                let _ = overlay.set_always_on_top(false);
             }
-            if next != ex_style {
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
-                SetWindowPos(
-                    hwnd,
-                    std::ptr::null_mut(),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        }
+        if launcher_visible {
+            if let Some(launcher) = app.get_webview_window("floating-launcher") {
+                let _ = launcher.set_always_on_top(false);
+            }
+        }
+
+        Self {
+            app: app.clone(),
+            restore_overlay: overlay_visible,
+            restore_launcher: launcher_visible,
+        }
+    }
+}
+
+impl Drop for DialogTopmostGuard {
+    fn drop(&mut self) {
+        use std::sync::atomic::Ordering;
+
+        TOP_MOST_PAUSED.store(false, Ordering::Release);
+        let state = self.app.state::<AppState>();
+        let overlay_state = state.get_overlay_state();
+
+        if self.restore_overlay && overlay_state.open {
+            if let Some(overlay) = self.app.get_webview_window("draw-overlay") {
+                let _ = show_topmost_no_activate_with_focusable(
+                    &overlay,
+                    None,
+                    overlay_state.focusable,
                 );
             }
         }
+        if self.restore_launcher && LAUNCHER_EXPECTED_VISIBLE.load(Ordering::Acquire) {
+            if let Some(launcher) = self.app.get_webview_window("floating-launcher") {
+                let _ = show_topmost_no_activate(&launcher, None);
+            }
+        }
     }
+}
+
+#[cfg(windows)]
+const MINIMIZE_GUARD_SUBCLASS_ID: usize = 0x594B_5331;
+
+#[cfg(windows)]
+static HOOK_APP_HANDLE: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+#[cfg(windows)]
+static WIN_EVENT_HOOKS_INSTALLED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(windows)]
+unsafe extern "system" fn minimize_guard_subclass_proc(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows_sys::Win32::Foundation::WPARAM,
+    lparam: windows_sys::Win32::Foundation::LPARAM,
+    _id_subclass: usize,
+    _ref_data: usize,
+) -> windows_sys::Win32::Foundation::LRESULT {
+    use windows_sys::Win32::UI::Shell::DefSubclassProc;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SC_MINIMIZE, WM_SYSCOMMAND};
+
+    if msg == WM_SYSCOMMAND && (wparam & 0xFFF0) == (SC_MINIMIZE as usize) {
+        return 0;
+    }
+    DefSubclassProc(hwnd, msg, wparam, lparam)
+}
+
+#[cfg(windows)]
+fn install_minimize_guard_hwnd(hwnd: windows_sys::Win32::Foundation::HWND) {
+    use windows_sys::Win32::UI::Shell::SetWindowSubclass;
+
+    unsafe {
+        let _ = SetWindowSubclass(
+            hwnd,
+            Some(minimize_guard_subclass_proc),
+            MINIMIZE_GUARD_SUBCLASS_ID,
+            0,
+        );
+    }
+}
+
+#[cfg(windows)]
+fn apply_window_styles_hwnd(hwnd: windows_sys::Win32::Foundation::HWND, no_activate: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_APPWINDOW,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+    };
+
+    unsafe {
+        let mut changed = false;
+
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let mut next_ex = (ex_style | (WS_EX_TOOLWINDOW as isize)) & !(WS_EX_APPWINDOW as isize);
+        if no_activate {
+            next_ex |= WS_EX_NOACTIVATE as isize;
+        } else {
+            next_ex &= !(WS_EX_NOACTIVATE as isize);
+        }
+        if next_ex != ex_style {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_ex);
+            changed = true;
+        }
+
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let next_style = style & !((WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize);
+        if next_style != style {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, next_style);
+            changed = true;
+        }
+
+        if changed {
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
+    }
+    install_minimize_guard_hwnd(hwnd);
+}
+
+#[cfg(windows)]
+fn restore_hwnd_topmost(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    rect: Option<(i32, i32, i32, i32)>,
+    no_activate: bool,
+) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IsIconic, IsWindowVisible, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_RESTORE, SW_SHOWNOACTIVATE,
+    };
+
+    apply_window_styles_hwnd(hwnd, no_activate);
+
+    unsafe {
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        if IsWindowVisible(hwnd) == 0 {
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
+        let (x, y, w, h, flags) = match rect {
+            Some((x, y, w, h)) => (x, y, w.max(1), h.max(1), SWP_NOACTIVATE | SWP_SHOWWINDOW),
+            None => (
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            ),
+        };
+        SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, flags) != 0
+    }
+}
+
+#[cfg(windows)]
+fn apply_non_activating_ex_style(win: &WebviewWindow, no_activate: bool) {
+    let app = win.app_handle().clone();
+    let label = win.label().to_string();
+    let _ = app.clone().run_on_main_thread(move || {
+        if let Some(w) = app.get_webview_window(&label) {
+            if let Ok(hwnd_raw) = w.hwnd() {
+                apply_window_styles_hwnd(hwnd_raw.0 as windows_sys::Win32::Foundation::HWND, no_activate);
+            }
+        }
+    });
 }
 
 #[cfg(not(windows))]
 fn apply_non_activating_ex_style(_win: &WebviewWindow, _no_activate: bool) {}
 
 #[cfg(windows)]
+fn show_topmost_no_activate_with_focusable(
+    win: &WebviewWindow,
+    rect: Option<(i32, i32, i32, i32)>,
+    focusable: bool,
+) -> Result<(), String> {
+    // Ensure tao internal state keeps always_on_top = true so win.show() /
+    // flag updates never strip WS_EX_TOPMOST.
+    let _ = win.set_always_on_top(true);
+
+    // Ensure WebView2 updates ICoreWebView2Controller::put_IsVisible(TRUE).
+    if !win.is_visible().unwrap_or(false) {
+        let _ = win.show();
+    }
+
+    let app = win.app_handle().clone();
+    let label = win.label().to_string();
+    // Run Win32 style fixes and single SetWindowPos on the main UI thread so it
+    // executes strictly after tao's queued flag calls with no duplicate rect ops.
+    app.clone()
+        .run_on_main_thread(move || {
+            if let Some(w) = app.get_webview_window(&label) {
+                if let Ok(hwnd_raw) = w.hwnd() {
+                    let hwnd = hwnd_raw.0 as windows_sys::Win32::Foundation::HWND;
+                    let _ = restore_hwnd_topmost(hwnd, rect, !focusable);
+                }
+            }
+        })
+        .map_err(|e| format!("Ana iş parçacığında pencere güncellenemedi: {e}"))?;
+    Ok(())
+}
+
+#[cfg(windows)]
 fn show_topmost_no_activate(
     win: &WebviewWindow,
     rect: Option<(i32, i32, i32, i32)>,
 ) -> Result<(), String> {
-    use windows_sys::Win32::Foundation::HWND;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
-    };
-
-    if let Some((x, y, w, h)) = rect {
-        let _ = win.set_position(PhysicalPosition::new(x, y));
-        let _ = win.set_size(PhysicalSize::new(w.max(1) as u32, h.max(1) as u32));
-    }
-
-    // Ensure tao internal state keeps always_on_top = true so win.show() /
-    // set_position() / set_size() never strip WS_EX_TOPMOST.
-    let _ = win.set_always_on_top(true);
-
-    // Ensure non-activating style is active before calling Tauri's win.show(),
-    // which updates WebView2 ICoreWebView2Controller::put_IsVisible(TRUE).
-    // Re-apply afterwards because tao's win.show() overwrites GWL_EXSTYLE
-    // and strips WS_EX_TOOLWINDOW.
-    apply_non_activating_ex_style(win, true);
-    if !win.is_visible().unwrap_or(false) {
-        let _ = win.show();
-    }
-    apply_non_activating_ex_style(win, true);
-
-    let hwnd_raw = win
-        .hwnd()
-        .map_err(|e| format!("Pencere tutamacı alınamadı: {e}"))?;
-    let hwnd = hwnd_raw.0 as HWND;
-    let (x, y, w, h, flags) = match rect {
-        Some((x, y, w, h)) => (x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW),
-        None => (
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-        ),
-    };
-    unsafe {
-        let ok = SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, flags);
-        if ok == 0 {
-            return Err("Pencere konumu/görünürlüğü ayarlanamadı.".to_string());
-        }
-    }
-    Ok(())
+    show_topmost_no_activate_with_focusable(win, rect, false)
 }
 
 #[cfg(not(windows))]
-fn show_topmost_no_activate(
+fn show_topmost_no_activate_with_focusable(
     win: &WebviewWindow,
     rect: Option<(i32, i32, i32, i32)>,
+    _focusable: bool,
 ) -> Result<(), String> {
     if let Some((x, y, w, h)) = rect {
         let _ = win.set_position(PhysicalPosition::new(x, y));
@@ -816,53 +921,297 @@ fn show_topmost_no_activate(
     Ok(())
 }
 
-#[cfg(windows)]
-pub fn ensure_launcher_topmost_if_covered(app: &AppHandle) {
-    use windows_sys::Win32::Foundation::HWND;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindow, GetWindowLongPtrW, IsWindowVisible, SetWindowPos, GWL_EXSTYLE, GW_HWNDPREV,
-        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
-    };
+#[cfg(not(windows))]
+fn show_topmost_no_activate(
+    win: &WebviewWindow,
+    rect: Option<(i32, i32, i32, i32)>,
+) -> Result<(), String> {
+    show_topmost_no_activate_with_focusable(win, rect, false)
+}
 
-    if TOP_MOST_PAUSED.load(std::sync::atomic::Ordering::Acquire) {
+#[cfg(windows)]
+fn restore_expected_windows_ui_thread(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+
+    if TOP_MOST_PAUSED.load(Ordering::Acquire) {
         return;
     }
-    let Some(launcher) = app.get_webview_window("floating-launcher") else {
-        return;
-    };
-    if !launcher.is_visible().unwrap_or(false) {
-        return;
-    }
-    let Ok(hwnd_raw) = launcher.hwnd() else {
-        return;
-    };
-    let hwnd = hwnd_raw.0 as HWND;
-    unsafe {
-        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let missing_topmost = (ex_style & (WS_EX_TOPMOST as isize)) == 0;
-        let mut covered = missing_topmost;
-        if !covered {
-            let mut prev = GetWindow(hwnd, GW_HWNDPREV);
-            while !prev.is_null() {
-                if IsWindowVisible(prev) != 0 {
-                    covered = true;
-                    break;
-                }
-                prev = GetWindow(prev, GW_HWNDPREV);
+
+    let overlay_state = app.state::<AppState>().get_overlay_state();
+    // Restore draw-overlay first, then floating-launcher so launcher always
+    // remains strictly above draw-overlay.
+    if overlay_state.open {
+        if let Some(overlay) = app.get_webview_window("draw-overlay") {
+            if let Ok(hwnd_raw) = overlay.hwnd() {
+                let hwnd = hwnd_raw.0 as windows_sys::Win32::Foundation::HWND;
+                let _ = restore_hwnd_topmost(hwnd, None, !overlay_state.focusable);
             }
         }
-        if covered {
-            SetWindowPos(
-                hwnd,
-                HWND_TOPMOST,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            );
+    }
+
+    if LAUNCHER_EXPECTED_VISIBLE.load(Ordering::Acquire) {
+        if let Some(launcher) = app.get_webview_window("floating-launcher") {
+            if let Ok(hwnd_raw) = launcher.hwnd() {
+                let hwnd = hwnd_raw.0 as windows_sys::Win32::Foundation::HWND;
+                let _ = restore_hwnd_topmost(hwnd, None, true);
+            }
         }
     }
+}
+
+#[cfg(windows)]
+fn schedule_desktop_restore_burst(app: AppHandle) {
+    restore_expected_windows_ui_thread(&app);
+    tauri::async_runtime::spawn(async move {
+        for delay_ms in [60u64, 180u64] {
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+            let app_clone = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                restore_expected_windows_ui_thread(&app_clone);
+            });
+        }
+    });
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn win_event_proc(
+    _hook: windows_sys::Win32::UI::Accessibility::HWINEVENTHOOK,
+    event: u32,
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    _id_object: i32,
+    _id_child: i32,
+    _id_event_thread: u32,
+    _dwms_event_time: u32,
+) {
+    use std::sync::atomic::Ordering;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZESTART,
+    };
+
+    if hwnd.is_null() || TOP_MOST_PAUSED.load(Ordering::Acquire) {
+        return;
+    }
+    let Some(app) = HOOK_APP_HANDLE.get() else {
+        return;
+    };
+
+    if event == EVENT_SYSTEM_FOREGROUND {
+        let mut buf = [0u16; 64];
+        let len = GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+        if len > 0 {
+            let class_name = String::from_utf16_lossy(&buf[..len as usize]);
+            if class_name == "Progman" || class_name == "WorkerW" {
+                schedule_desktop_restore_burst(app.clone());
+            }
+        }
+    } else if event == EVENT_SYSTEM_MINIMIZESTART {
+        let launcher_hwnd = app
+            .get_webview_window("floating-launcher")
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as windows_sys::Win32::Foundation::HWND);
+        let overlay_hwnd = app
+            .get_webview_window("draw-overlay")
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as windows_sys::Win32::Foundation::HWND);
+
+        let is_launcher = launcher_hwnd == Some(hwnd)
+            && LAUNCHER_EXPECTED_VISIBLE.load(Ordering::Acquire);
+        let is_overlay = overlay_hwnd == Some(hwnd)
+            && app.state::<AppState>().get_overlay_state().open;
+
+        if is_launcher || is_overlay {
+            schedule_desktop_restore_burst(app.clone());
+        }
+    }
+}
+
+#[cfg(windows)]
+pub fn install_win_d_guards(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    use windows_sys::Win32::UI::Accessibility::SetWinEventHook;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZESTART, WINEVENT_OUTOFCONTEXT,
+    };
+
+    let _ = HOOK_APP_HANDLE.set(app.clone());
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(launcher) = app_clone.get_webview_window("floating-launcher") {
+            if let Ok(hwnd_raw) = launcher.hwnd() {
+                apply_window_styles_hwnd(
+                    hwnd_raw.0 as windows_sys::Win32::Foundation::HWND,
+                    true,
+                );
+            }
+        }
+        if let Some(overlay) = app_clone.get_webview_window("draw-overlay") {
+            if let Ok(hwnd_raw) = overlay.hwnd() {
+                let focusable = app_clone.state::<AppState>().get_overlay_state().focusable;
+                apply_window_styles_hwnd(
+                    hwnd_raw.0 as windows_sys::Win32::Foundation::HWND,
+                    !focusable,
+                );
+            }
+        }
+        if WIN_EVENT_HOOKS_INSTALLED
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            unsafe {
+                let _ = SetWinEventHook(
+                    EVENT_SYSTEM_FOREGROUND,
+                    EVENT_SYSTEM_FOREGROUND,
+                    std::ptr::null_mut(),
+                    Some(win_event_proc),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT,
+                );
+                let _ = SetWinEventHook(
+                    EVENT_SYSTEM_MINIMIZESTART,
+                    EVENT_SYSTEM_MINIMIZESTART,
+                    std::ptr::null_mut(),
+                    Some(win_event_proc),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT,
+                );
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+pub fn install_win_d_guards(_app: &AppHandle) {}
+
+#[cfg(windows)]
+fn window_needs_topmost_restore(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    ignore_hwnd: windows_sys::Win32::Foundation::HWND,
+) -> bool {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows_sys::Win32::Graphics::Gdi::IntersectRect;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindow, GetWindowLongPtrW, GetWindowRect, IsIconic, IsWindowVisible, GWL_EXSTYLE,
+        GW_HWNDPREV, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZEBOX,
+        WS_MINIMIZEBOX, GWL_STYLE,
+    };
+
+    unsafe {
+        if IsIconic(hwnd) != 0 || IsWindowVisible(hwnd) == 0 {
+            return true;
+        }
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if (ex_style & (WS_EX_TOPMOST as isize)) == 0
+            || (ex_style & (WS_EX_TOOLWINDOW as isize)) == 0
+            || (ex_style & (WS_EX_APPWINDOW as isize)) != 0
+        {
+            return true;
+        }
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        if (style & ((WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize)) != 0 {
+            return true;
+        }
+
+        let mut target_rect = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        if GetWindowRect(hwnd, &mut target_rect) == 0 {
+            return false;
+        }
+
+        let mut prev = GetWindow(hwnd, GW_HWNDPREV);
+        while !prev.is_null() {
+            if prev == ignore_hwnd || IsWindowVisible(prev) == 0 {
+                prev = GetWindow(prev, GW_HWNDPREV);
+                continue;
+            }
+            let mut prev_rect = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            if GetWindowRect(prev, &mut prev_rect) == 0
+                || prev_rect.right <= prev_rect.left
+                || prev_rect.bottom <= prev_rect.top
+            {
+                prev = GetWindow(prev, GW_HWNDPREV);
+                continue;
+            }
+            let mut cloaked: u32 = 0;
+            let hr = DwmGetWindowAttribute(
+                prev,
+                DWMWA_CLOAKED as u32,
+                &mut cloaked as *mut u32 as *mut _,
+                std::mem::size_of::<u32>() as u32,
+            );
+            if hr == 0 && cloaked != 0 {
+                prev = GetWindow(prev, GW_HWNDPREV);
+                continue;
+            }
+            let mut inter = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            if IntersectRect(&mut inter, &target_rect, &prev_rect) != 0 {
+                return true;
+            }
+            prev = GetWindow(prev, GW_HWNDPREV);
+        }
+        false
+    }
+}
+
+#[cfg(windows)]
+pub fn ensure_launcher_topmost_if_covered(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+
+    if TOP_MOST_PAUSED.load(Ordering::Acquire) {
+        return;
+    }
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if TOP_MOST_PAUSED.load(Ordering::Acquire) {
+            return;
+        }
+        let overlay_state = app_clone.state::<AppState>().get_overlay_state();
+        let launcher_win = app_clone.get_webview_window("floating-launcher");
+        let launcher_hwnd = launcher_win
+            .as_ref()
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as windows_sys::Win32::Foundation::HWND)
+            .unwrap_or(std::ptr::null_mut());
+        let launcher_expected = LAUNCHER_EXPECTED_VISIBLE.load(Ordering::Acquire);
+
+        let mut force_raise_launcher = false;
+        if overlay_state.open {
+            if let Some(overlay) = app_clone.get_webview_window("draw-overlay") {
+                if let Ok(hwnd_raw) = overlay.hwnd() {
+                    let overlay_hwnd = hwnd_raw.0 as windows_sys::Win32::Foundation::HWND;
+                    if window_needs_topmost_restore(overlay_hwnd, launcher_hwnd) {
+                        let _ =
+                            restore_hwnd_topmost(overlay_hwnd, None, !overlay_state.focusable);
+                        force_raise_launcher = true;
+                    }
+                }
+            }
+        }
+
+        if launcher_expected && !launcher_hwnd.is_null() {
+            if force_raise_launcher
+                || window_needs_topmost_restore(launcher_hwnd, std::ptr::null_mut())
+            {
+                let _ = restore_hwnd_topmost(launcher_hwnd, None, true);
+            }
+        }
+    });
 }
 
 #[cfg(not(windows))]
@@ -873,15 +1222,18 @@ pub fn reassert_launcher_topmost(app: &AppHandle) {
 }
 
 pub fn reassert_launcher_topmost_with_show(app: &AppHandle, force_show: bool) {
+    use std::sync::atomic::Ordering;
+
     if let Some(launcher) = app.get_webview_window("floating-launcher") {
         let should_raise = if force_show {
+            LAUNCHER_EXPECTED_VISIBLE.store(true, Ordering::Release);
             let _ = app.emit("launcher:visibility-changed", true);
             true
         } else {
-            launcher.is_visible().unwrap_or(false)
+            LAUNCHER_EXPECTED_VISIBLE.load(Ordering::Acquire)
+                || launcher.is_visible().unwrap_or(false)
         };
         if should_raise {
-            apply_non_activating_ex_style(&launcher, true);
             let _ = show_topmost_no_activate(&launcher, None);
         }
     }
@@ -1026,6 +1378,7 @@ pub fn position_launcher_initial(app: &AppHandle, settings: &AppSettings) {
         }
     }
 
+    LAUNCHER_EXPECTED_VISIBLE.store(settings.launcher_visible, std::sync::atomic::Ordering::Release);
     apply_non_activating_ex_style(&launcher, true);
     if settings.launcher_visible {
         let _ = show_topmost_no_activate(&launcher, None);
@@ -1062,6 +1415,8 @@ pub fn overlay_open_impl(app: &AppHandle, state: &AppState) -> Result<OverlaySta
         .skip_taskbar(true)
         .focusable(false)
         .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
         .visible(false);
 
         #[cfg(windows)]
@@ -1163,7 +1518,8 @@ pub async fn overlay_set_passthrough(
             let _ = win.set_focusable(false);
         }
         // tao's set_ignore_cursor_events overwrites GWL_EXSTYLE and strips WS_EX_TOOLWINDOW.
-        apply_non_activating_ex_style(&win, true);
+        let keep_no_activate = passthrough || !state.get_overlay_state().focusable;
+        apply_non_activating_ex_style(&win, keep_no_activate);
     }
     reassert_launcher_topmost(&app);
 
@@ -1184,12 +1540,13 @@ pub async fn overlay_set_focusable(
     focusable: bool,
 ) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("draw-overlay") {
-        apply_non_activating_ex_style(&win, !focusable);
         win.set_focusable(focusable)
             .map_err(|e| format!("Odaklanma modu ayarlanamadı: {e}"))?;
         if focusable {
             let _ = win.set_focus();
         }
+        // Re-apply Win32 styles strictly after tao's set_focusable/set_focus calls.
+        apply_non_activating_ex_style(&win, !focusable);
     }
     reassert_launcher_topmost(&app);
 
@@ -1210,6 +1567,7 @@ pub fn launcher_set_visible_impl(app: &AppHandle, visible: bool) -> Result<(), S
         return Err("Yüzen başlatıcı penceresi bulunamadı.".to_string());
     };
 
+    LAUNCHER_EXPECTED_VISIBLE.store(visible, std::sync::atomic::Ordering::Release);
     if visible {
         if let Ok(size) = launcher.outer_size() {
             let _ = clamp_window_to_monitor_work_area(
@@ -1219,7 +1577,6 @@ pub fn launcher_set_visible_impl(app: &AppHandle, visible: bool) -> Result<(), S
                 None,
             );
         }
-        apply_non_activating_ex_style(&launcher, true);
         show_topmost_no_activate(&launcher, None)
             .map_err(|e| format!("Yüzen başlatıcı gösterilemedi: {e}"))?;
     } else {
@@ -1238,6 +1595,8 @@ pub fn launcher_set_visible(app: AppHandle, visible: bool) -> Result<(), String>
 
 static COLLAPSED_POS: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
 static EXPANDED_POS: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
+pub static LAUNCHER_EXPECTED_VISIBLE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 pub static LAUNCHER_SNAPPING: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 pub static TOP_MOST_PAUSED: std::sync::atomic::AtomicBool =
