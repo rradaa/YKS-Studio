@@ -871,22 +871,23 @@ fn show_topmost_no_activate_with_focusable(
     rect: Option<(i32, i32, i32, i32)>,
     focusable: bool,
 ) -> Result<(), String> {
-    // Ensure tao internal state keeps always_on_top = true so win.show() /
-    // flag updates never strip WS_EX_TOPMOST.
-    let _ = win.set_always_on_top(true);
-
-    // Ensure WebView2 updates ICoreWebView2Controller::put_IsVisible(TRUE).
-    if !win.is_visible().unwrap_or(false) {
-        let _ = win.show();
-    }
-
     let app = win.app_handle().clone();
     let label = win.label().to_string();
-    // Run Win32 style fixes and single SetWindowPos on the main UI thread so it
-    // executes strictly after tao's queued flag calls with no duplicate rect ops.
+    // Run tao flag updates, Win32 style fixes, and single SetWindowPos on the
+    // main UI thread so styles are enforced BEFORE show() (no focus steal) and
+    // AFTER tao's flag calls (no WS_EX_TOOLWINDOW / WS_EX_TOPMOST race).
     app.clone()
         .run_on_main_thread(move || {
             if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.set_always_on_top(true);
+                if let Ok(hwnd_raw) = w.hwnd() {
+                    let hwnd = hwnd_raw.0 as windows_sys::Win32::Foundation::HWND;
+                    apply_window_styles_hwnd(hwnd, !focusable);
+                }
+                // Ensure WebView2 updates ICoreWebView2Controller::put_IsVisible(TRUE).
+                if !w.is_visible().unwrap_or(false) {
+                    let _ = w.show();
+                }
                 if let Ok(hwnd_raw) = w.hwnd() {
                     let hwnd = hwnd_raw.0 as windows_sys::Win32::Foundation::HWND;
                     let _ = restore_hwnd_topmost(hwnd, rect, !focusable);
@@ -961,7 +962,12 @@ fn restore_expected_windows_ui_thread(app: &AppHandle) {
 
 #[cfg(windows)]
 fn schedule_desktop_restore_burst(app: AppHandle) {
-    restore_expected_windows_ui_thread(&app);
+    // Defer via run_on_main_thread so we never call ShowWindow/SetWindowPos
+    // re-entrantly inside the WINEVENT_OUTOFCONTEXT callback.
+    let app_now = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        restore_expected_windows_ui_thread(&app_now);
+    });
     tauri::async_runtime::spawn(async move {
         for delay_ms in [60u64, 180u64] {
             tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
@@ -1093,9 +1099,9 @@ fn window_needs_topmost_restore(
     use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows_sys::Win32::Graphics::Gdi::IntersectRect;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindow, GetWindowLongPtrW, GetWindowRect, IsIconic, IsWindowVisible, GWL_EXSTYLE,
-        GW_HWNDPREV, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZEBOX,
-        WS_MINIMIZEBOX, GWL_STYLE,
+        GetClassNameW, GetWindow, GetWindowLongPtrW, GetWindowRect, IsIconic, IsWindowVisible,
+        GWL_EXSTYLE, GWL_STYLE, GW_HWNDPREV, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
     };
 
     unsafe {
@@ -1153,6 +1159,15 @@ fn window_needs_topmost_restore(
             if hr == 0 && cloaked != 0 {
                 prev = GetWindow(prev, GW_HWNDPREV);
                 continue;
+            }
+            let mut class_buf = [0u16; 32];
+            let class_len = GetClassNameW(prev, class_buf.as_mut_ptr(), class_buf.len() as i32);
+            if class_len > 0 {
+                let class_name = String::from_utf16_lossy(&class_buf[..class_len as usize]);
+                if class_name == "Shell_TrayWnd" || class_name == "Shell_SecondaryTrayWnd" {
+                    prev = GetWindow(prev, GW_HWNDPREV);
+                    continue;
+                }
             }
             let mut inter = RECT {
                 left: 0,
@@ -1379,10 +1394,10 @@ pub fn position_launcher_initial(app: &AppHandle, settings: &AppSettings) {
     }
 
     LAUNCHER_EXPECTED_VISIBLE.store(settings.launcher_visible, std::sync::atomic::Ordering::Release);
-    apply_non_activating_ex_style(&launcher, true);
     if settings.launcher_visible {
         let _ = show_topmost_no_activate(&launcher, None);
     } else {
+        apply_non_activating_ex_style(&launcher, true);
         let _ = launcher.hide();
     }
 }
@@ -1441,7 +1456,6 @@ pub fn overlay_open_impl(app: &AppHandle, state: &AppState) -> Result<OverlaySta
 
     let _ = win.set_focusable(false);
     let _ = win.set_ignore_cursor_events(false);
-    apply_non_activating_ex_style(&win, true);
     show_topmost_no_activate(&win, overlay_rect)
         .map_err(|e| format!("Ekran çizim katmanı gösterilemedi: {e}"))?;
 
