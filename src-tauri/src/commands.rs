@@ -395,9 +395,11 @@ pub async fn save_image_file(
     }
     impl Drop for DialogTopmostGuard {
         fn drop(&mut self) {
+            TOP_MOST_PAUSED.store(false, std::sync::atomic::Ordering::Release);
             if self.restore_overlay {
                 if let Some(overlay) = self.app.get_webview_window("draw-overlay") {
                     if overlay.is_visible().unwrap_or(false) {
+                        let _ = overlay.set_always_on_top(true);
                         apply_non_activating_ex_style(&overlay, true);
                         let _ = show_topmost_no_activate(&overlay, None);
                     }
@@ -406,6 +408,7 @@ pub async fn save_image_file(
             if self.restore_launcher {
                 if let Some(launcher) = self.app.get_webview_window("floating-launcher") {
                     if launcher.is_visible().unwrap_or(false) {
+                        let _ = launcher.set_always_on_top(true);
                         apply_non_activating_ex_style(&launcher, true);
                         let _ = show_topmost_no_activate(&launcher, None);
                     }
@@ -413,6 +416,8 @@ pub async fn save_image_file(
             }
         }
     }
+
+    TOP_MOST_PAUSED.store(true, std::sync::atomic::Ordering::Release);
 
     let overlay_visible = app
         .get_webview_window("draw-overlay")
@@ -759,6 +764,10 @@ fn show_topmost_no_activate(
         let _ = win.set_size(PhysicalSize::new(w.max(1) as u32, h.max(1) as u32));
     }
 
+    // Ensure tao internal state keeps always_on_top = true so win.show() /
+    // set_position() / set_size() never strip WS_EX_TOPMOST.
+    let _ = win.set_always_on_top(true);
+
     // Ensure non-activating style is active before calling Tauri's win.show(),
     // which updates WebView2 ICoreWebView2Controller::put_IsVisible(TRUE).
     // Re-apply afterwards because tao's win.show() overwrites GWL_EXSTYLE
@@ -806,6 +815,58 @@ fn show_topmost_no_activate(
         .map_err(|e| format!("Pencere gösterilemedi: {e}"))?;
     Ok(())
 }
+
+#[cfg(windows)]
+pub fn ensure_launcher_topmost_if_covered(app: &AppHandle) {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindow, GetWindowLongPtrW, IsWindowVisible, SetWindowPos, GWL_EXSTYLE, GW_HWNDPREV,
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TOPMOST,
+    };
+
+    if TOP_MOST_PAUSED.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
+    let Some(launcher) = app.get_webview_window("floating-launcher") else {
+        return;
+    };
+    if !launcher.is_visible().unwrap_or(false) {
+        return;
+    }
+    let Ok(hwnd_raw) = launcher.hwnd() else {
+        return;
+    };
+    let hwnd = hwnd_raw.0 as HWND;
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let missing_topmost = (ex_style & (WS_EX_TOPMOST as isize)) == 0;
+        let mut covered = missing_topmost;
+        if !covered {
+            let mut prev = GetWindow(hwnd, GW_HWNDPREV);
+            while !prev.is_null() {
+                if IsWindowVisible(prev) != 0 {
+                    covered = true;
+                    break;
+                }
+                prev = GetWindow(prev, GW_HWNDPREV);
+            }
+        }
+        if covered {
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn ensure_launcher_topmost_if_covered(_app: &AppHandle) {}
 
 pub fn reassert_launcher_topmost(app: &AppHandle) {
     reassert_launcher_topmost_with_show(app, false);
@@ -1179,6 +1240,8 @@ static COLLAPSED_POS: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::n
 static EXPANDED_POS: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
 pub static LAUNCHER_SNAPPING: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+pub static TOP_MOST_PAUSED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 fn current_launcher_monitor(app: &AppHandle, launcher: &WebviewWindow) -> Option<Monitor> {
     launcher
@@ -1335,6 +1398,10 @@ pub fn launcher_set_popover(
         new_h,
         preferred,
     );
+    apply_non_activating_ex_style(&launcher, true);
+    if launcher.is_visible().unwrap_or(false) {
+        let _ = show_topmost_no_activate(&launcher, None);
+    }
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(80)).await;
         LAUNCHER_SNAPPING.store(false, std::sync::atomic::Ordering::Release);

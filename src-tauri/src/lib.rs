@@ -132,6 +132,15 @@ pub fn run() {
             }
             commands::position_launcher_initial(&handle, &settings);
 
+            let watchdog_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut interval = tokio::time::interval(std::time::Duration::from_millis(600));
+                loop {
+                    interval.tick().await;
+                    commands::ensure_launcher_topmost_if_covered(&watchdog_handle);
+                }
+            });
+
             Ok(())
         })
         .on_window_event(|window, event| match (window.label(), event) {
@@ -146,6 +155,9 @@ pub fn run() {
                 app.exit(0);
             }
             ("draw-overlay", tauri::WindowEvent::Focused(true)) => {
+                commands::reassert_launcher_topmost(window.app_handle());
+            }
+            ("main", tauri::WindowEvent::Focused(true)) => {
                 commands::reassert_launcher_topmost(window.app_handle());
             }
             ("floating-launcher", tauri::WindowEvent::ScaleFactorChanged { .. }) => {
