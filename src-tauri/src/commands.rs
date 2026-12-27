@@ -761,10 +761,13 @@ fn show_topmost_no_activate(
 
     // Ensure non-activating style is active before calling Tauri's win.show(),
     // which updates WebView2 ICoreWebView2Controller::put_IsVisible(TRUE).
+    // Re-apply afterwards because tao's win.show() overwrites GWL_EXSTYLE
+    // and strips WS_EX_TOOLWINDOW.
     apply_non_activating_ex_style(win, true);
     if !win.is_visible().unwrap_or(false) {
         let _ = win.show();
     }
+    apply_non_activating_ex_style(win, true);
 
     let hwnd_raw = win
         .hwnd()
@@ -1000,6 +1003,11 @@ pub fn overlay_open_impl(app: &AppHandle, state: &AppState) -> Result<OverlaySta
         .resizable(false)
         .visible(false);
 
+        #[cfg(windows)]
+        {
+            builder = builder.no_redirection_bitmap(true);
+        }
+
         if let Some(ref mon) = target_monitor {
             let scale = mon.scale_factor().max(1.0);
             let pos = mon.position();
@@ -1093,6 +1101,8 @@ pub async fn overlay_set_passthrough(
         if passthrough {
             let _ = win.set_focusable(false);
         }
+        // tao's set_ignore_cursor_events overwrites GWL_EXSTYLE and strips WS_EX_TOOLWINDOW.
+        apply_non_activating_ex_style(&win, true);
     }
     reassert_launcher_topmost(&app);
 

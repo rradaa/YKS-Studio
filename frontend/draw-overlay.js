@@ -14,9 +14,9 @@
   const boardCanvas = document.getElementById('boardCanvas');
   const inkCanvas = document.getElementById('inkCanvas');
   const liveCanvas = document.getElementById('liveCanvas');
-  const boardCtx = boardCanvas.getContext('2d');
-  const inkCtx = inkCanvas.getContext('2d');
-  const liveCtx = liveCanvas.getContext('2d');
+  const boardCtx = boardCanvas.getContext('2d', { willReadFrequently: true });
+  const inkCtx = inkCanvas.getContext('2d', { willReadFrequently: true });
+  const liveCtx = liveCanvas.getContext('2d', { willReadFrequently: true });
 
   const textEditorWrap = document.getElementById('textEditorWrap');
   const textEditorInput = document.getElementById('textEditorInput');
@@ -195,6 +195,23 @@
   // Board Rendering (#boardCanvas)
   // =========================================================================
   function renderBoard() {
+    if (state.boardMode === 'transparent') {
+      boardCanvas.hidden = true;
+      if (boardCanvas.width !== 1 || boardCanvas.height !== 1) {
+        boardCanvas.width = 1;
+        boardCanvas.height = 1;
+      }
+      return;
+    }
+
+    const targetPxW = Math.round(viewW * dpr);
+    const targetPxH = Math.round(viewH * dpr);
+    boardCanvas.hidden = false;
+    if (boardCanvas.width !== targetPxW || boardCanvas.height !== targetPxH) {
+      boardCanvas.width = targetPxW;
+      boardCanvas.height = targetPxH;
+    }
+
     boardCtx.save();
     boardCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     boardCtx.clearRect(0, 0, viewW, viewH);
@@ -286,10 +303,19 @@
     viewH = nextH;
     dpr = nextDpr;
 
-    [boardCanvas, inkCanvas, liveCanvas].forEach((cv) => {
+    [inkCanvas, liveCanvas].forEach((cv) => {
       cv.width = targetPxW;
       cv.height = targetPxH;
     });
+    if (state.boardMode !== 'transparent') {
+      boardCanvas.hidden = false;
+      boardCanvas.width = targetPxW;
+      boardCanvas.height = targetPxH;
+    } else {
+      boardCanvas.hidden = true;
+      boardCanvas.width = 1;
+      boardCanvas.height = 1;
+    }
 
     inkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     liveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
