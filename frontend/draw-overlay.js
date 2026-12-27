@@ -177,7 +177,13 @@
       liveRafId = 0;
     }
     isDrawing = false;
+    const capturedId = activePointerId;
     activePointerId = null;
+    if (capturedId !== null) {
+      try {
+        liveCanvas.releasePointerCapture(capturedId);
+      } catch {}
+    }
     strokePoints = [];
     emaPoint = null;
     shapeStart = null;
@@ -645,11 +651,12 @@
   // =========================================================================
   function setOverlayFocusable(focusable) {
     const next = !!focusable;
-    if (!next && !overlayFocusableActive) return;
+    if (!next && !overlayFocusableActive) return Promise.resolve();
     overlayFocusableActive = next;
     if (invoke) {
-      invoke('overlay_set_focusable', { focusable: next }).catch(() => {});
+      return invoke('overlay_set_focusable', { focusable: next }).catch(() => {});
     }
+    return Promise.resolve();
   }
 
   function syncTextInputSize() {
@@ -695,9 +702,12 @@
     textEditorWrap.hidden = false;
     syncTextInputSize();
 
-    setOverlayFocusable(true);
-    requestAnimationFrame(() => {
-      textEditorInput.focus();
+    setOverlayFocusable(true).finally(() => {
+      requestAnimationFrame(() => {
+        if (textEditorWrap && !textEditorWrap.hidden && textEditorInput) {
+          textEditorInput.focus();
+        }
+      });
     });
   }
 
@@ -773,11 +783,18 @@
   }
 
   window.addEventListener('blur', () => {
+    if (isDrawing) {
+      finishStroke();
+    }
     if (textEditorWrap && !textEditorWrap.hidden) {
       handleTextEditorBlur();
     } else if (overlayFocusableActive) {
       setOverlayFocusable(false);
     }
+  });
+
+  window.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
   });
 
   // =========================================================================
@@ -922,7 +939,13 @@
       liveRafId = 0;
     }
     isDrawing = false;
+    const capturedId = activePointerId;
     activePointerId = null;
+    if (capturedId !== null) {
+      try {
+        liveCanvas.releasePointerCapture(capturedId);
+      } catch {}
+    }
 
     const relaxPasses = state.smoothing >= 65 ? 3 : state.smoothing >= 35 ? 2 : state.smoothing > 0 ? 1 : 0;
     if (state.tool === 'pen') {

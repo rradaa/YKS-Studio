@@ -398,14 +398,16 @@ pub async fn save_image_file(
             if self.restore_overlay {
                 if let Some(overlay) = self.app.get_webview_window("draw-overlay") {
                     if overlay.is_visible().unwrap_or(false) {
-                        let _ = overlay.set_always_on_top(true);
+                        apply_non_activating_ex_style(&overlay, true);
+                        let _ = show_topmost_no_activate(&overlay, None);
                     }
                 }
             }
             if self.restore_launcher {
                 if let Some(launcher) = self.app.get_webview_window("floating-launcher") {
                     if launcher.is_visible().unwrap_or(false) {
-                        let _ = launcher.set_always_on_top(true);
+                        apply_non_activating_ex_style(&launcher, true);
+                        let _ = show_topmost_no_activate(&launcher, None);
                     }
                 }
             }
@@ -705,6 +707,91 @@ pub async fn chat_history_clear(
         .map_err(|e| format!("Sohbet geçmişi temizleme görevi başarısız: {e}"))?
 }
 
+#[cfg(windows)]
+fn apply_non_activating_ex_style(win: &WebviewWindow, no_activate: bool) {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    };
+
+    if let Ok(hwnd_raw) = win.hwnd() {
+        let hwnd = hwnd_raw.0 as HWND;
+        unsafe {
+            let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let mut next = ex_style | (WS_EX_TOOLWINDOW as isize);
+            if no_activate {
+                next |= WS_EX_NOACTIVATE as isize;
+            } else {
+                next &= !(WS_EX_NOACTIVATE as isize);
+            }
+            if next != ex_style {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+                SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn apply_non_activating_ex_style(_win: &WebviewWindow, _no_activate: bool) {}
+
+#[cfg(windows)]
+fn show_topmost_no_activate(
+    win: &WebviewWindow,
+    rect: Option<(i32, i32, i32, i32)>,
+) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+    };
+
+    let hwnd_raw = win
+        .hwnd()
+        .map_err(|e| format!("Pencere tutamacı alınamadı: {e}"))?;
+    let hwnd = hwnd_raw.0 as HWND;
+    let (x, y, w, h, flags) = match rect {
+        Some((x, y, w, h)) => (x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW),
+        None => (
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+        ),
+    };
+    unsafe {
+        let ok = SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, flags);
+        if ok == 0 {
+            return Err("Pencere konumu/görünürlüğü ayarlanamadı.".to_string());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn show_topmost_no_activate(
+    win: &WebviewWindow,
+    rect: Option<(i32, i32, i32, i32)>,
+) -> Result<(), String> {
+    if let Some((x, y, w, h)) = rect {
+        let _ = win.set_position(PhysicalPosition::new(x, y));
+        let _ = win.set_size(PhysicalSize::new(w.max(1) as u32, h.max(1) as u32));
+    }
+    let _ = win.set_always_on_top(true);
+    win.show()
+        .map_err(|e| format!("Pencere gösterilemedi: {e}"))?;
+    Ok(())
+}
+
 pub fn reassert_launcher_topmost(app: &AppHandle) {
     reassert_launcher_topmost_with_show(app, false);
 }
@@ -712,16 +799,14 @@ pub fn reassert_launcher_topmost(app: &AppHandle) {
 pub fn reassert_launcher_topmost_with_show(app: &AppHandle, force_show: bool) {
     if let Some(launcher) = app.get_webview_window("floating-launcher") {
         let should_raise = if force_show {
-            let _ = launcher.show();
             let _ = app.emit("launcher:visibility-changed", true);
             true
         } else {
             launcher.is_visible().unwrap_or(false)
         };
         if should_raise {
-            // Toggle off/on to force Windows SetWindowPos(HWND_TOPMOST) strictly above draw-overlay.
-            let _ = launcher.set_always_on_top(false);
-            let _ = launcher.set_always_on_top(true);
+            apply_non_activating_ex_style(&launcher, true);
+            let _ = show_topmost_no_activate(&launcher, None);
         }
     }
 }
@@ -865,9 +950,9 @@ pub fn position_launcher_initial(app: &AppHandle, settings: &AppSettings) {
         }
     }
 
-    let _ = launcher.set_always_on_top(true);
+    apply_non_activating_ex_style(&launcher, true);
     if settings.launcher_visible {
-        let _ = launcher.show();
+        let _ = show_topmost_no_activate(&launcher, None);
     } else {
         let _ = launcher.hide();
     }
@@ -875,6 +960,15 @@ pub fn position_launcher_initial(app: &AppHandle, settings: &AppSettings) {
 
 pub fn overlay_open_impl(app: &AppHandle, state: &AppState) -> Result<OverlayState, String> {
     let target_monitor = resolve_target_monitor(app);
+    // Keep overlay 1 physical pixel shorter than full monitor height so Windows DWM/Shell
+    // does not classify it as a competing borderless fullscreen window over YouTube/video.
+    let overlay_rect = target_monitor.as_ref().map(|mon| {
+        let pos = mon.position();
+        let size = mon.size();
+        let w = (size.width as i32).max(1);
+        let h = (size.height.saturating_sub(1) as i32).max(1);
+        (pos.x, pos.y, w, h)
+    });
 
     let win = if let Some(existing) = app.get_webview_window("draw-overlay") {
         existing
@@ -898,9 +992,10 @@ pub fn overlay_open_impl(app: &AppHandle, state: &AppState) -> Result<OverlaySta
             let scale = mon.scale_factor().max(1.0);
             let pos = mon.position();
             let size = mon.size();
+            let safe_h = size.height.saturating_sub(1).max(1);
             builder = builder
                 .position(pos.x as f64 / scale, pos.y as f64 / scale)
-                .inner_size(size.width as f64 / scale, size.height as f64 / scale);
+                .inner_size(size.width as f64 / scale, safe_h as f64 / scale);
         }
 
         builder
@@ -908,15 +1003,10 @@ pub fn overlay_open_impl(app: &AppHandle, state: &AppState) -> Result<OverlaySta
             .map_err(|e| format!("Ekran çizim katmanı oluşturulamadı: {e}"))?
     };
 
-    if let Some(ref mon) = target_monitor {
-        let _ = win.set_position(*mon.position());
-        let _ = win.set_size(*mon.size());
-    }
-
-    let _ = win.set_always_on_top(true);
     let _ = win.set_focusable(false);
     let _ = win.set_ignore_cursor_events(false);
-    win.show()
+    apply_non_activating_ex_style(&win, true);
+    show_topmost_no_activate(&win, overlay_rect)
         .map_err(|e| format!("Ekran çizim katmanı gösterilemedi: {e}"))?;
 
     reassert_launcher_topmost_with_show(app, true);
@@ -1011,6 +1101,7 @@ pub async fn overlay_set_focusable(
     focusable: bool,
 ) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("draw-overlay") {
+        apply_non_activating_ex_style(&win, !focusable);
         win.set_focusable(focusable)
             .map_err(|e| format!("Odaklanma modu ayarlanamadı: {e}"))?;
         if focusable {
@@ -1045,9 +1136,8 @@ pub fn launcher_set_visible_impl(app: &AppHandle, visible: bool) -> Result<(), S
                 None,
             );
         }
-        let _ = launcher.set_always_on_top(true);
-        launcher
-            .show()
+        apply_non_activating_ex_style(&launcher, true);
+        show_topmost_no_activate(&launcher, None)
             .map_err(|e| format!("Yüzen başlatıcı gösterilemedi: {e}"))?;
     } else {
         launcher
@@ -1164,7 +1254,10 @@ pub fn launcher_set_expanded(
         target_h_px,
         preferred_pos,
     );
-    let _ = launcher.set_always_on_top(true);
+    apply_non_activating_ex_style(&launcher, true);
+    if launcher.is_visible().unwrap_or(false) {
+        let _ = show_topmost_no_activate(&launcher, None);
+    }
 
     let next = state.update_overlay_state(|s| {
         s.launcher_expanded = expanded;
@@ -1300,7 +1393,10 @@ pub fn launcher_snap_nearest_edge_animated(app: AppHandle) {
             let _ = launcher.set_position(PhysicalPosition::new(nx, ny));
             tokio::time::sleep(std::time::Duration::from_millis(16)).await;
         }
-        let _ = launcher.set_always_on_top(true);
+        apply_non_activating_ex_style(&launcher, true);
+        if launcher.is_visible().unwrap_or(false) {
+            let _ = show_topmost_no_activate(&launcher, None);
+        }
         tokio::time::sleep(std::time::Duration::from_millis(60)).await;
         LAUNCHER_SNAPPING.store(false, std::sync::atomic::Ordering::Release);
     });
@@ -1375,7 +1471,10 @@ pub async fn launcher_reset_position(
             LAUNCHER_SNAPPING.store(false, std::sync::atomic::Ordering::Release);
         });
     }
-    let _ = launcher.set_always_on_top(true);
+    apply_non_activating_ex_style(&launcher, true);
+    if launcher.is_visible().unwrap_or(false) {
+        let _ = show_topmost_no_activate(&launcher, None);
+    }
 
     if let Ok(dir) = app_data_dir(&app) {
         let _guard = state.settings_lock().write().await;

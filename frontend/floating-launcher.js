@@ -380,16 +380,27 @@
       closeQuickSizePopover();
     });
 
-    window.addEventListener('pointerup', () => {
+    window.addEventListener('pointerup', (e) => {
       if (dragged) {
         dragged = false;
         return;
       }
       if (!pointerDown) return;
       pointerDown = false;
+      const rect = el.getBoundingClientRect();
+      const inside =
+        e.clientX >= rect.left &&
+        e.clientX <= rect.right &&
+        e.clientY >= rect.top &&
+        e.clientY <= rect.bottom;
+      if (!inside) return;
       onClick();
     });
   }
+
+  window.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+  });
 
   bindRailDragAndClick(pillBtn, () => openOverlayAndExpand());
   bindRailDragAndClick(quickPenBtn, () => activateQuickTool('pen'));
@@ -400,7 +411,10 @@
       console.error('Geçiş modu değiştirilemedi:', err);
     });
   });
-  bindRailDragAndClick(quickClearBtn, () => emitAction('clear'));
+  bindRailDragAndClick(quickClearBtn, () => {
+    if (!overlayState.open) return;
+    emitAction('clear');
+  });
 
   // =========================================================================
   // Draggable Expanded Dock (Grip or non-interactive dock background)

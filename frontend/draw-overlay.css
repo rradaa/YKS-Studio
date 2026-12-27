@@ -40,6 +40,30 @@
   --do-on-accent: #ffffff;
 }
 
+:root[data-theme="xmas-sampanya"] {
+  --do-surface: rgba(11, 25, 20, 0.94);
+  --do-border: rgba(229, 193, 123, 0.28);
+  --do-text: #faf4e6;
+  --do-accent: #e5c17b;
+  --do-on-accent: #060f0c;
+}
+
+:root[data-theme="xmas-kuzey"] {
+  --do-surface: rgba(10, 21, 38, 0.92);
+  --do-border: rgba(103, 232, 249, 0.28);
+  --do-text: #e0f2fe;
+  --do-accent: #67e8f9;
+  --do-on-accent: #050b14;
+}
+
+:root[data-theme="xmas-somine"] {
+  --do-surface: rgba(253, 249, 243, 0.96);
+  --do-border: #eadcc8;
+  --do-text: #1f1612;
+  --do-accent: #9f1d2c;
+  --do-on-accent: #fdf9f3;
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
