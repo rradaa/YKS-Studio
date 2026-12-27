@@ -754,6 +754,18 @@ fn show_topmost_no_activate(
         SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
     };
 
+    if let Some((x, y, w, h)) = rect {
+        let _ = win.set_position(PhysicalPosition::new(x, y));
+        let _ = win.set_size(PhysicalSize::new(w.max(1) as u32, h.max(1) as u32));
+    }
+
+    // Ensure non-activating style is active before calling Tauri's win.show(),
+    // which updates WebView2 ICoreWebView2Controller::put_IsVisible(TRUE).
+    apply_non_activating_ex_style(win, true);
+    if !win.is_visible().unwrap_or(false) {
+        let _ = win.show();
+    }
+
     let hwnd_raw = win
         .hwnd()
         .map_err(|e| format!("Pencere tutamacı alınamadı: {e}"))?;
