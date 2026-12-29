@@ -9,7 +9,7 @@
       ? tauri.window.getCurrentWindow()
       : null;
 
-  const EXPANDED_WIDTH = 790;
+  const EXPANDED_WIDTH = 836;
   const EXPANDED_HEIGHT = 102;
   const COLLAPSED_WIDTH = 56;
   const COLLAPSED_HEIGHT = 228;
@@ -17,13 +17,6 @@
   const PEN_PRESETS = [2, 4, 8, 12];
   const ERASER_PRESETS = [16, 26, 38, 52];
   const SETTINGS_STORAGE_KEY = 'yks-studio-settings-v1';
-  const ICON_PATHS = {
-    classic: 'icons/classic.png',
-    emerald: 'icons/emerald.png',
-    amber: 'icons/amber.png',
-    crimson: 'icons/crimson.png',
-    'mono-light': 'icons/mono-light.png'
-  };
 
   const root = document.getElementById('launcherRoot');
   const compactRail = document.getElementById('compactRail');
@@ -57,7 +50,7 @@
     boardMode: 'transparent',
     color: '#10b981',
     penSize: 4,
-    eraserSize: 24
+    eraserSize: 26
   };
   let dockedSide = 'right';
   let activePopoverTool = null;
@@ -243,10 +236,14 @@
       passthroughBtn.setAttribute('aria-pressed', overlayState.passthrough ? 'true' : 'false');
     }
     if (quickPassthroughBtn) {
+      quickPassthroughBtn.disabled = !overlayState.open;
       quickPassthroughBtn.setAttribute('aria-pressed', overlayState.passthrough ? 'true' : 'false');
       quickPassthroughBtn.title = overlayState.passthrough
         ? 'Çizim Moduna Dön'
         : 'Fare Modu (Alttaki uygulamalara tıklamak için)';
+    }
+    if (quickClearBtn) {
+      quickClearBtn.disabled = !overlayState.open;
     }
     if (passthroughLabel) {
       passthroughLabel.textContent = overlayState.passthrough ? 'Çizime Dön' : 'Fare Modu';
@@ -323,6 +320,7 @@
   }
 
   async function openOverlayAndExpand() {
+    suppressAutoExpand = true;
     try {
       if (invoke && !overlayState.open) {
         await invoke('overlay_open');
@@ -330,73 +328,99 @@
       await setExpanded(true);
     } catch (err) {
       console.error('Ekran çizimi açılamadı:', err);
+    } finally {
+      setTimeout(() => { suppressAutoExpand = false; }, 250);
     }
   }
 
   // =========================================================================
-  // Draggable Compact Vertical Rail (click vs drag > 4px, snap-to-edge on drop)
+  // Draggable Compact Vertical Rail (shared listener, click vs drag > 4px)
   // =========================================================================
+  const railDrag = {
+    activeEl: null,
+    onClick: null,
+    pointerDown: false,
+    dragged: false,
+    startX: 0,
+    startY: 0
+  };
+
+  function resetRailDrag() {
+    railDrag.activeEl = null;
+    railDrag.onClick = null;
+    railDrag.pointerDown = false;
+    railDrag.dragged = false;
+  }
+
   function bindRailDragAndClick(el, onClick) {
     if (!el) return;
-    let pointerDown = false;
-    let dragged = false;
-    let startX = 0;
-    let startY = 0;
-
     el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      pointerDown = true;
-      dragged = false;
-      startX = e.screenX;
-      startY = e.screenY;
-    });
-
-    window.addEventListener('pointermove', (e) => {
-      if (!pointerDown || dragged) return;
-      const dist = Math.hypot(e.screenX - startX, e.screenY - startY);
-      if (dist > 4) {
-        dragged = true;
-        pointerDown = false;
-        closeQuickSizePopover({ resize: false });
-        if (currentWin && typeof currentWin.startDragging === 'function') {
-          currentWin.startDragging()
-            .then(() => {
-              dragged = false;
-            })
-            .catch(() => {
-              dragged = false;
-            });
-        }
-      }
-    });
-
-    const resetPointer = () => {
-      pointerDown = false;
-      dragged = false;
-    };
-    window.addEventListener('pointercancel', resetPointer);
-    window.addEventListener('blur', () => {
-      resetPointer();
-      closeQuickSizePopover();
-    });
-
-    window.addEventListener('pointerup', (e) => {
-      if (dragged) {
-        dragged = false;
-        return;
-      }
-      if (!pointerDown) return;
-      pointerDown = false;
-      const rect = el.getBoundingClientRect();
-      const inside =
-        e.clientX >= rect.left &&
-        e.clientX <= rect.right &&
-        e.clientY >= rect.top &&
-        e.clientY <= rect.bottom;
-      if (!inside) return;
-      onClick();
+      if (e.button !== 0 || el.disabled) return;
+      railDrag.activeEl = el;
+      railDrag.onClick = onClick || null;
+      railDrag.pointerDown = true;
+      railDrag.dragged = false;
+      railDrag.startX = e.screenX;
+      railDrag.startY = e.screenY;
     });
   }
+
+  if (compactRail) {
+    compactRail.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      railDrag.activeEl = compactRail;
+      railDrag.onClick = null;
+      railDrag.pointerDown = true;
+      railDrag.dragged = false;
+      railDrag.startX = e.screenX;
+      railDrag.startY = e.screenY;
+    });
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    if (!railDrag.pointerDown || railDrag.dragged) return;
+    const dist = Math.hypot(e.screenX - railDrag.startX, e.screenY - railDrag.startY);
+    if (dist > 4) {
+      railDrag.dragged = true;
+      railDrag.pointerDown = false;
+      closeQuickSizePopover({ resize: false });
+      if (currentWin && typeof currentWin.startDragging === 'function') {
+        currentWin.startDragging()
+          .then(() => {
+            railDrag.dragged = false;
+          })
+          .catch(() => {
+            railDrag.dragged = false;
+          });
+      }
+    }
+  });
+
+  window.addEventListener('pointercancel', resetRailDrag);
+  window.addEventListener('blur', () => {
+    resetRailDrag();
+    closeQuickSizePopover();
+  });
+
+  window.addEventListener('pointerup', (e) => {
+    if (railDrag.dragged) {
+      resetRailDrag();
+      return;
+    }
+    if (!railDrag.pointerDown) return;
+    const targetEl = railDrag.activeEl;
+    const handler = railDrag.onClick;
+    resetRailDrag();
+    if (!targetEl || typeof handler !== 'function') return;
+    const rect = targetEl.getBoundingClientRect();
+    const inside =
+      e.clientX >= rect.left &&
+      e.clientX <= rect.right &&
+      e.clientY >= rect.top &&
+      e.clientY <= rect.bottom;
+    if (!inside) return;
+    handler();
+  });
 
   window.addEventListener('contextmenu', (e) => {
     e.preventDefault();
@@ -577,7 +601,9 @@
       } catch (err) {
         console.error('Overlay kapatılamadı:', err);
       }
-      await setExpanded(false);
+      if (root.classList.contains('is-expanded')) {
+        await setExpanded(false);
+      }
     });
   }
 
@@ -591,11 +617,19 @@
       const wasOpen = overlayState.open;
       syncOverlayUI(payload);
 
+      if (payload.open && !wasOpen) {
+        emitToolState();
+      }
+
       if (!payload.open && root.classList.contains('is-expanded')) {
         setExpanded(false);
       } else if (payload.open && !wasOpen && !payload.launcherExpanded && !isExpandingOrCollapsing && !suppressAutoExpand) {
         setExpanded(true);
       }
+    }).catch(() => {});
+
+    eventApi.listen('overlay:pointerdown', () => {
+      closeQuickSizePopover();
     }).catch(() => {});
 
     eventApi.listen('overlay:ready', () => {

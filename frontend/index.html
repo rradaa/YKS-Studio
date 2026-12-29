@@ -1296,11 +1296,20 @@
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
                 <div class="st-setting-row-text">
                   <span class="st-setting-label">Çizim yumuşatma (Smoothing)</span>
-                  <span class="st-setting-desc">Apple Pencil benzeri akıcı, hafif yuvarlatılmış çizgiler için yumuşatma gücü.</span>
                 </div>
                 <span id="setDrawSmoothingVal" class="st-badge is-indigo font-mono">72%</span>
               </div>
-              <input id="setDrawSmoothing" type="range" min="0" max="100" step="1" value="72" aria-label="Çizim yumuşatma" style="width:100%;accent-color:var(--indigo-light);cursor:pointer"/>
+              <input id="setDrawSmoothing" type="range" min="0" max="200" step="1" value="72" aria-label="Çizim yumuşatma" style="width:100%;accent-color:var(--indigo-light);cursor:pointer"/>
+            </div>
+
+            <div class="st-settings-box">
+              <div class="st-setting-row-text">
+                <span class="st-setting-label">Akıllı şekil düzeltme</span>
+                <span class="st-setting-desc">Çizimi bitirip kısa süre basılı tuttuğunda çember, elips, çizgi, üçgen, dikdörtgen ve yayları otomatik düzgünleştirir.</span>
+              </div>
+              <button id="setDrawSmartShape" type="button" role="switch" aria-checked="true" aria-label="Akıllı şekil düzeltme" class="st-switch">
+                <span class="st-switch-thumb"></span>
+              </button>
             </div>
 
             <div style="display:flex;flex-wrap:wrap;gap:8px">
@@ -1395,7 +1404,7 @@
               <div class="st-setting-row-text">
                 <span style="display:inline-flex;align-items:center;gap:8px">
                   <span class="st-setting-label">YKS Studio</span>
-                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.6</span>
+                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.7</span>
                 </span>
                 <span id="settingsUpdateStatus" class="st-setting-desc">Otomatik güncelleme etkin · Çevrimdışı masaüstü sürümü</span>
               </div>
@@ -2083,6 +2092,7 @@
       launcherY: null,
       saveChatHistory: true,
       drawSmoothing: 72,
+      drawSmartShape: true,
       christmasMode: false,
       christmasSnow: true,
       christmasSnowDensity: 'medium'
@@ -2333,6 +2343,8 @@
     let modelsSyncedOnce = false;
     let lastMistakesItems = [];
     const dirty = { general: true, branches: true, mistakes: true, forecast: true, charts: true };
+    const localEdits = { exams: false, branches: false, mistakes: false, settings: false, chat: false };
+    let triggerUpdateCheck = null;
     const coachPrompts = { general: '', branch: '', mistake: '' };
 
     function readJson(key, fallback) {
@@ -2373,6 +2385,7 @@
     }
 
     function persistExams() {
+      localEdits.exams = true;
       const savedDisk = Boolean(window.desktopStorage?.save(data, branches, mistakesMeta));
       const savedLocal = safeSetStorage(STORE, JSON.stringify(data));
       if (!savedDisk && !savedLocal) {
@@ -2385,6 +2398,7 @@
     }
 
     function persistBranches() {
+      localEdits.branches = true;
       const savedDisk = Boolean(window.desktopStorage?.save(data, branches, mistakesMeta));
       const savedLocal = safeSetStorage(BRANCH_STORE, JSON.stringify(branches));
       if (!savedDisk && !savedLocal) {
@@ -2397,6 +2411,7 @@
     }
 
     function persistMistakesMeta() {
+      localEdits.mistakes = true;
       const savedDisk = Boolean(window.desktopStorage?.save(data, branches, mistakesMeta));
       const savedLocal = safeSetStorage(MISTAKES_META_STORE, JSON.stringify(mistakesMeta));
       if (!savedDisk && !savedLocal) {
@@ -2604,10 +2619,12 @@
       const tytDeltaCls = tytDelta === null ? '' : (tytDelta >= 0 ? 'is-success' : 'is-danger');
 
       const tytAvg = tyts.length ? tyts.reduce((acc, x) => acc + Number(x.total || 0), 0) / tyts.length : null;
+      const decTyts = tyts.filter(x => String(x.date || '').slice(5, 7) === '12');
+      const decAvg = decTyts.length ? decTyts.reduce((acc, x) => acc + Number(x.total || 0), 0) / decTyts.length : null;
       if ($('#xmasSampanyaStat2')) $('#xmasSampanyaStat2').textContent = `${sorted.length} Deneme`;
       if ($('#xmasKuzeyStat1')) $('#xmasKuzeyStat1').textContent = tytAvg !== null ? `${nfmt(tytAvg)} net` : '—';
       if ($('#xmasKuzeyStat2')) $('#xmasKuzeyStat2').textContent = `${sorted.length} Kayıt`;
-      if ($('#xmasSomineStat1')) $('#xmasSomineStat1').textContent = tytAvg !== null ? `${nfmt(tytAvg)} net` : '—';
+      if ($('#xmasSomineStat1')) $('#xmasSomineStat1').textContent = decAvg !== null ? `${nfmt(decAvg)} net` : (tytAvg !== null ? `${nfmt(tytAvg)} net` : '—');
 
       coachPrompts.general = coachPrompt;
       $('#summary').innerHTML = `
@@ -2647,7 +2664,11 @@
 
     function renderExamList() {
       const q = ($('#search')?.value || '').trim().toLocaleLowerCase('tr-TR');
-      let list = [...data].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      const basePool = filteredExams();
+      let list = basePool
+        .map((item, idx) => ({ item, idx }))
+        .sort((a, b) => String(b.item.date || '').localeCompare(String(a.item.date || '')) || (b.idx - a.idx))
+        .map(x => x.item);
       if (q) list = list.filter(x => (x.name || '').toLocaleLowerCase('tr-TR').includes(q) || examLabel(x).toLocaleLowerCase('tr-TR').includes(q));
 
       const box = $('#examList');
@@ -2758,6 +2779,13 @@
       }
 
       const palette = [accentColor, '#10b981', '#f59e0b', '#f43f5e', '#38bdf8', '#c084fc', '#fb923c', '#34d399', secColor, '#fb7185'];
+      const hiddenSubjectIds = new Set();
+      if (sChart && Array.isArray(sChart.data?.datasets)) {
+        sChart.data.datasets.forEach((ds, idx) => {
+          const meta = sChart.getDatasetMeta(idx);
+          if (meta?.hidden && ds.subjectId) hiddenSubjectIds.add(ds.subjectId);
+        });
+      }
       const subjects = ALL_SUBJECTS.filter(([id]) => all.some(e => e[id] !== undefined));
       const sLabels = all.map(e => dateText(e.date));
       const sDatasets = subjects.map(([id, label], i) => {
@@ -2766,6 +2794,7 @@
           label: label.replace(' Bilimleri', ''),
           subjectId: id,
           data: seriesData,
+          hidden: hiddenSubjectIds.has(id),
           borderColor: palette[i % palette.length],
           tension: 0.35, spanGaps: true,
           pointRadius: all.length > 16 ? 0 : 2.5, borderWidth: 2
@@ -2849,8 +2878,9 @@
       // Ders bazlı gruplama
       const groups = new Map();
       sorted.forEach(x => {
-        const key = `${x.examType}|${x.subject}`;
-        if (!groups.has(key)) groups.set(key, { examType: x.examType, subject: x.subject, items: [] });
+        const et = String(x.examType || 'tyt').toLowerCase();
+        const key = `${et}|${x.subject}`;
+        if (!groups.has(key)) groups.set(key, { examType: et, subject: x.subject, items: [] });
         groups.get(key).items.push(x);
       });
 
@@ -2858,20 +2888,24 @@
       let slowestMat = null;
       groups.forEach(g => {
         const info = branchSubjectInfo(g.examType, g.subject);
-        const avgNet = g.items.reduce((s, r) => s + Number(r.net || 0), 0) / g.items.length;
-        const acc = info[2] > 0 ? Math.max(0, Math.min(100, (avgNet / info[2]) * 100)) : 0;
-        if (!bestAcc || acc > bestAcc.acc) bestAcc = { acc, name: `${g.examType.toUpperCase()} ${info[1]}`, avgNet };
+        const defaultMax = Number(info[2]) || 40;
+        const totalNet = g.items.reduce((s, r) => s + Number(r.net || 0), 0);
+        const totalMaxQ = g.items.reduce((s, r) => s + (Number(r.questions) || defaultMax), 0);
+        const avgNet = totalNet / g.items.length;
+        const acc = totalMaxQ > 0 ? Math.max(0, Math.min(100, (totalNet / totalMaxQ) * 100)) : 0;
+        const etLabel = String(g.examType || 'tyt').toUpperCase();
+        if (!bestAcc || acc > bestAcc.acc) bestAcc = { acc, name: `${etLabel} ${info[1]}`, avgNet };
         const gdurs = g.items.map(r => Number(r.duration) || 0).filter(Boolean);
         const gavgDur = gdurs.length ? gdurs.reduce((a, b) => a + b, 0) / gdurs.length : 0;
         if (g.subject === 'matematik' || g.subject === 'aytMat') {
-          if (!slowestMat || gavgDur > slowestMat.dur) slowestMat = { dur: Math.round(gavgDur), name: `${g.examType.toUpperCase()} ${info[1]}` };
+          if (!slowestMat || gavgDur > slowestMat.dur) slowestMat = { dur: Math.round(gavgDur), name: `${etLabel} ${info[1]}` };
         }
       });
 
       const coachTip = slowestMat && slowestMat.dur > 0
         ? `${slowestMat.name} süresini ${Math.max(20, slowestMat.dur - 5)} dk altına çek.`
         : (bestAcc ? `${bestAcc.name} branşında ritmin çok iyi.` : 'İlk branş denemeni ekleyip takip başlat.');
-      const coachPrompt = slowestMat
+      const coachPrompt = slowestMat && slowestMat.dur > 0
         ? `${slowestMat.name} branş denemelerinde ortalama sürem ${slowestMat.dur} dk. Hızlanmak için nasıl strateji uygulamalıyım?`
         : 'Branş denemelerinde süre ve net artırmak için nasıl bir rutin kurmalıyım?';
 
@@ -2915,10 +2949,12 @@
       } else {
         grid.innerHTML = cardGroups.map(g => {
           const info = branchSubjectInfo(g.examType, g.subject);
-          const avgNet = g.items.reduce((s, r) => s + Number(r.net || 0), 0) / g.items.length;
+          const defaultMax = Number(info[2]) || 40;
+          const totalNet = g.items.reduce((s, r) => s + Number(r.net || 0), 0);
+          const totalMaxQ = g.items.reduce((s, r) => s + (Number(r.questions) || defaultMax), 0);
+          const avgNet = totalNet / g.items.length;
           const bestNet = Math.max(...g.items.map(r => Number(r.net || 0)));
-          const qMax = Number(g.items[g.items.length - 1]?.questions || info[2] || 40);
-          const pct = Math.max(0, Math.min(100, Math.round((avgNet / qMax) * 100)));
+          const pct = totalMaxQ > 0 ? Math.max(0, Math.min(100, Math.round((totalNet / totalMaxQ) * 100))) : 0;
           const gdurs = g.items.map(r => Number(r.duration) || 0).filter(Boolean);
           const gAvgDur = gdurs.length ? Math.round(gdurs.reduce((a, b) => a + b, 0) / gdurs.length) : 0;
           const last3 = g.items.slice(-3);
@@ -2973,13 +3009,14 @@
       }
 
       box.innerHTML = list.map(x => {
-        const isAyt = x.examType === 'ayt';
+        const et = String(x.examType || 'tyt').toLowerCase();
+        const isAyt = et === 'ayt';
         const empty = Math.max(0, (x.questions || 40) - (x.correct || 0) - (x.wrong || 0));
         const label = branchSubjectLabel(x);
         return `
           <div class="st-list-row">
             <div class="st-list-left">
-              <span class="st-badge ${isAyt ? 'is-neutral' : 'is-indigo'}">${x.examType.toUpperCase()}</span>
+              <span class="st-badge ${isAyt ? 'is-neutral' : 'is-indigo'}">${et.toUpperCase()}</span>
               <div class="st-list-col">
                 <p class="st-row-title">${esc(x.name)}</p>
                 <p class="st-row-meta">${esc(label)} · ${dateText(x.date)} · ${x.correct} Doğru · ${x.wrong} Yanlış · ${empty} Boş${x.duration ? ' · ' + x.duration + ' dk' : ''}</p>
@@ -3009,7 +3046,9 @@
           const key = `exam|${sid}|${topic.toLocaleLowerCase('tr-TR')}`;
           const cnt = Number(m.count || 1);
           const type = m.type || 'Konu eksiği';
-          reasonCounts[type] = (reasonCounts[type] || 0) + cnt;
+          if (!mistakesMeta.resolved[key]) {
+            reasonCounts[type] = (reasonCounts[type] || 0) + cnt;
+          }
 
           if (!grouped.has(key)) {
             grouped.set(key, {
@@ -3395,7 +3434,7 @@
       imgQueuedRequest = null;
       updateImageCooldownUI();
       notify('Bekleme süresi bitti, sıradaki prompt gönderiliyor…');
-      sendMessage(queued.text, { model: queued.model, translate: queued.translate });
+      sendMessage(queued.text, { model: queued.model, translate: queued.translate, skipUserBubble: true });
     }
 
     function startImageCooldown(secs) {
@@ -3720,6 +3759,9 @@
           try {
             await window.desktopAI.galleryDelete(item.id);
             persistentGallery = persistentGallery.filter(g => g.id !== item.id);
+            for (let ci = chatGallery.length - 1; ci >= 0; ci--) {
+              if (chatGallery[ci]?.id === item.id) chatGallery.splice(ci, 1);
+            }
             renderGalleryView();
             notify('Görsel galeriden silindi.');
           } catch {
@@ -3879,8 +3921,9 @@
         launcherVisible: typeof parsed.launcherVisible === 'boolean' ? parsed.launcherVisible : true,
         saveChatHistory: typeof parsed.saveChatHistory === 'boolean' ? parsed.saveChatHistory : true,
         drawSmoothing: typeof parsed.drawSmoothing === 'number' && Number.isFinite(parsed.drawSmoothing)
-          ? Math.max(0, Math.min(100, Math.round(parsed.drawSmoothing)))
+          ? Math.max(0, Math.min(200, Math.round(parsed.drawSmoothing)))
           : 72,
+        drawSmartShape: typeof parsed.drawSmartShape === 'boolean' ? parsed.drawSmartShape : true,
         christmasMode: typeof parsed.christmasMode === 'boolean' ? parsed.christmasMode : false,
         christmasSnow: typeof parsed.christmasSnow === 'boolean' ? parsed.christmasSnow : true,
         christmasSnowDensity: ['light', 'medium', 'heavy'].includes(parsed.christmasSnowDensity) ? parsed.christmasSnowDensity : 'medium'
@@ -3968,6 +4011,10 @@
 
       if (snowRafId !== null) cancelAnimationFrame(snowRafId);
       const tick = () => {
+        if (document.hidden || !appSettings.christmasMode || appSettings.christmasSnow === false) {
+          snowRafId = null;
+          return;
+        }
         snowTime += 0.008;
         const w = window.innerWidth;
         const h = window.innerHeight;
@@ -4204,10 +4251,14 @@
       if (smoothSlider) smoothSlider.value = String(smoothNum);
       if (smoothVal) smoothVal.textContent = `${smoothNum}%`;
 
+      const smartShapeSwitch = $('#setDrawSmartShape');
+      if (smartShapeSwitch) smartShapeSwitch.setAttribute('aria-checked', String(appSettings.drawSmartShape !== false));
+
       applyChristmasMode();
     }
 
     async function saveSettings(patch = {}, { syncIcon = false } = {}) {
+      localEdits.settings = true;
       appSettings = { ...appSettings, ...patch };
       safeSetStorage(SETTINGS_STORE, JSON.stringify(appSettings));
       syncSettingsModalUI();
@@ -4218,9 +4269,10 @@
       if (window.desktopSettings?.save) {
         window.desktopSettings.save(appSettings).catch(err => console.error('Ayarlar diske yazılamadı:', err));
       }
-      if (window.desktopEvents?.emit && 'drawSmoothing' in patch) {
+      if (window.desktopEvents?.emit && ('drawSmoothing' in patch || 'drawSmartShape' in patch)) {
         window.desktopEvents.emit('settings:draw-changed', {
-          drawSmoothing: appSettings.drawSmoothing
+          drawSmoothing: appSettings.drawSmoothing,
+          drawSmartShape: appSettings.drawSmartShape !== false
         }).catch(() => {});
       }
       if (window.desktopEvents?.emit && ('theme' in patch || 'iconVariant' in patch)) {
@@ -4249,7 +4301,7 @@
       if (window.desktopSettings?.load) {
         try {
           const disk = await window.desktopSettings.load();
-          if (disk && typeof disk === 'object') {
+          if (disk && typeof disk === 'object' && !localEdits.settings) {
             appSettings = {
               ...DEFAULT_SETTINGS,
               ...appSettings,
@@ -4469,6 +4521,7 @@
     }
 
     async function saveCurrentSessionToDisk({ setActive = true } = {}) {
+      localEdits.chat = true;
       if (appSettings.saveChatHistory === false) return;
       if (!currentSessionMessages.length) return;
       const nowIso = new Date().toISOString();
@@ -4617,7 +4670,7 @@
       if (!ok) return;
 
       const wasActive = id === activeSessionId;
-      chatSessions = chatSessions.filter(s => s.id !== id);
+      localEdits.chat = true;
       if (window.desktopChatHistory?.deleteSession) {
         try {
           await window.desktopChatHistory.deleteSession(id);
@@ -4626,6 +4679,7 @@
           return;
         }
       }
+      chatSessions = chatSessions.filter(s => s.id !== id);
 
       if (wasActive) {
         chatSessionId++;
@@ -4684,6 +4738,7 @@
       if (window.desktopChatHistory?.load) {
         try {
           const store = await window.desktopChatHistory.load();
+          if (localEdits.chat) return;
           let sessions = Array.isArray(store?.sessions) ? store.sessions : [];
           let activeId = store?.activeSessionId || null;
 
@@ -4736,7 +4791,7 @@
         }
       }
 
-      if (Array.isArray(legacy) && legacy.length) {
+      if (Array.isArray(legacy) && legacy.length && !localEdits.chat) {
         const nowIso = new Date().toISOString();
         const fallbackSession = {
           id: makeId(),
@@ -4986,7 +5041,7 @@
           let finalPrompt = text;
           let wasTranslated = false;
 
-          if (useTranslate && typeof ai.translatePrompt === 'function') {
+          if (useTranslate && typeof ai.translatePrompt === 'function' && !opts.skipUserBubble) {
             showLoadingRow(true, '1/2 İngilizceye çevriliyor…');
             const tr = await ai.translatePrompt(text).catch(() => null);
             if (sessionId !== chatSessionId) return;
@@ -4996,7 +5051,7 @@
             appendUserRow(finalPrompt, wasTranslated ? text : '');
             showLoadingRow(true, '2/2 Görsel oluşturuluyor (10–30 sn)…');
           } else {
-            appendUserRow(text);
+            if (!opts.skipUserBubble) appendUserRow(text);
             showLoadingRow(true, 'Görsel oluşturuluyor (10–30 sn)…');
           }
 
@@ -5300,7 +5355,7 @@
     let csActiveSelect = null;
     let csActiveTrigger = null;
     let csHighlightIdx = -1;
-    const csRegistry = new Map();
+    const csRegistry = new WeakMap();
 
     function ensureCsPortal() {
       if (csPortal) return csPortal;
@@ -5480,7 +5535,13 @@
       select.addEventListener('change', () => syncCustomSelect(select));
 
       // Seçenekler veya value dinamik değişirse etiketi güncel tut
-      const mo = new MutationObserver(() => syncCustomSelect(select));
+      const mo = new MutationObserver(() => {
+        if (!select.isConnected) {
+          mo.disconnect();
+          return;
+        }
+        syncCustomSelect(select);
+      });
       mo.observe(select, { childList: true, subtree: true, characterData: true });
     }
 
@@ -5552,7 +5613,11 @@
       sel.innerHTML = opts.map(([id, label, count]) =>
         `<option value="${esc(id)}" data-count="${count}">${esc(label)} (${count} soru)</option>`
       ).join('');
-      if (selected && opts.some(x => x[0] === selected)) sel.value = selected;
+      if (selected && opts.some(x => x[0] === selected)) {
+        sel.value = selected;
+      } else if (selected) {
+        sel.insertAdjacentHTML('beforeend', `<option value="${esc(selected)}" selected>${esc(selected)}</option>`);
+      }
       syncCustomSelect(sel);
       const activeOpt = sel.selectedOptions[0];
       if (!neState.editingId && activeOpt?.dataset.count && $('#neBranchMaxQ')) {
@@ -5658,7 +5723,17 @@
       const nums = parseNums($('#neQuickInput')?.value);
       const preview = $('#neQuickPreview');
       if (!preview) return;
-      if (!nums.length) { preview.innerHTML = ''; return; }
+      if (!nums.length) {
+        preview.innerHTML = '';
+        $$('#neSubjectsContainer .st-ne-subject-row').forEach(row => {
+          const dInp = row.querySelector('.ne-input-d');
+          const wInp = row.querySelector('.ne-input-w');
+          if (dInp) dInp.value = '';
+          if (wInp) wInp.value = '';
+        });
+        recalcNe();
+        return;
+      }
 
       if (neState.type === 'BRANS') {
         const row = $('#neSubjectsContainer .st-ne-subject-row');
@@ -5683,11 +5758,19 @@
       const chips = [];
       for (let i = 0; i < list.length; i++) {
         const dIdx = i * 2;
-        if (dIdx >= nums.length) break;
         const [sid, label, max] = list[i];
+        const row = $(`#neSubjectsContainer .st-ne-subject-row[data-sid="${sid}"]`);
+        if (dIdx >= nums.length) {
+          if (row) {
+            const dInp = row.querySelector('.ne-input-d');
+            const wInp = row.querySelector('.ne-input-w');
+            if (dInp) dInp.value = '';
+            if (wInp) wInp.value = '';
+          }
+          continue;
+        }
         const c = nums[dIdx] || 0;
         const w = (dIdx + 1 < nums.length) ? (nums[dIdx + 1] || 0) : 0;
-        const row = $(`#neSubjectsContainer .st-ne-subject-row[data-sid="${sid}"]`);
         if (row) {
           const dInp = row.querySelector('.ne-input-d');
           const wInp = row.querySelector('.ne-input-w');
@@ -6045,7 +6128,7 @@
           b.classList.toggle('is-active', active);
           b.setAttribute('aria-selected', String(active));
         });
-        renderCharts();
+        renderGeneral();
       }));
 
       // Arama (debounced, yalnızca liste bölümü yeniden çizilir)
@@ -6100,7 +6183,7 @@
         if (aiBtn) {
           const item = branches.find(b => b.id === aiBtn.dataset.brAi);
           if (!item) return;
-          askAiFromContext(`"${item.name}" (${item.examType.toUpperCase()} ${branchSubjectLabel(item)}) branş denemem: ${item.correct} doğru, ${item.wrong} yanlış, ${nfmt(item.net)} net${item.duration ? ', ' + item.duration + ' dk' : ''}. Bu performansı değerlendirip gelişim önerisi verir misin?`);
+          askAiFromContext(`"${item.name}" (${String(item.examType || 'tyt').toUpperCase()} ${branchSubjectLabel(item)}) branş denemem: ${item.correct} doğru, ${item.wrong} yanlış, ${nfmt(item.net)} net${item.duration ? ', ' + item.duration + ' dk' : ''}. Bu performansı değerlendirip gelişim önerisi verir misin?`);
           return;
         }
         const editBtn = e.target.closest('[data-br-edit]');
@@ -6223,7 +6306,7 @@
           eMap.set(item.id, item);
         });
         cleanBranches.forEach(x => {
-          const item = { ...x, id: x.id || makeId() };
+          const item = { ...x, id: x.id || makeId(), examType: String(x.examType || 'tyt').toLowerCase() };
           bMap.set(item.id, item);
         });
         data = [...eMap.values()];
@@ -6382,6 +6465,9 @@
         try {
           await window.desktopAI.galleryClear();
           persistentGallery = [];
+          for (let ci = chatGallery.length - 1; ci >= 0; ci--) {
+            if (chatGallery[ci]?.id) chatGallery.splice(ci, 1);
+          }
           renderGalleryView();
           notify('Galeri temizlendi.');
         } catch {
@@ -6476,7 +6562,7 @@
           return;
         }
         let model = $('#geminiModelSelect')?.value || localStorage.getItem(MODEL_STORE) || DEFAULT_GEMINI_MODEL;
-        if (isImageModel(model)) model = DEFAULT_GEMINI_MODEL;
+        if (isImageModel(model)) model = availableModels.find(m => m.kind !== 'image')?.id || DEFAULT_GEMINI_MODEL;
         const started = Date.now();
         box.hidden = false;
         if (actions) actions.hidden = true;
@@ -6671,10 +6757,12 @@
       }, 180));
 
       $('#setLauncherVisible')?.addEventListener('click', async () => {
-        const next = appSettings.launcherVisible === false;
+        const prev = appSettings.launcherVisible !== false;
+        const next = !prev;
         await saveSettings({ launcherVisible: next });
         if (window.desktopOverlay?.setLauncherVisible) {
-          window.desktopOverlay.setLauncherVisible(next).catch(err => {
+          window.desktopOverlay.setLauncherVisible(next).catch(async err => {
+            await saveSettings({ launcherVisible: prev });
             notify(err?.message || 'Yüzen düğme güncellenemedi.');
           });
         }
@@ -6717,7 +6805,12 @@
       });
 
       $('#setChristmasMode')?.addEventListener('click', () => {
-        saveSettings({ christmasMode: !appSettings.christmasMode });
+        const next = !appSettings.christmasMode;
+        if (!next && String(appSettings.theme || '').startsWith('xmas-')) {
+          saveSettings({ christmasMode: false, theme: 'obsidian' });
+        } else {
+          saveSettings({ christmasMode: next });
+        }
       });
 
       $('#setChristmasSnow')?.addEventListener('click', () => {
@@ -6729,10 +6822,24 @@
         if (density) saveSettings({ christmasSnowDensity: density });
       }));
 
-      $('#setDrawSmoothing')?.addEventListener('input', e => {
-        const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
-        if ($('#setDrawSmoothingVal')) $('#setDrawSmoothingVal').textContent = `${val}%`;
+      const persistDrawSmoothingDebounced = debounce((val) => {
         saveSettings({ drawSmoothing: val });
+      }, 180);
+      $('#setDrawSmoothing')?.addEventListener('input', e => {
+        const val = Math.max(0, Math.min(200, Number(e.target.value) || 0));
+        if ($('#setDrawSmoothingVal')) $('#setDrawSmoothingVal').textContent = `${val}%`;
+        appSettings.drawSmoothing = val;
+        if (window.desktopEvents?.emit) {
+          window.desktopEvents.emit('settings:draw-changed', {
+            drawSmoothing: val,
+            drawSmartShape: appSettings.drawSmartShape !== false
+          }).catch(() => {});
+        }
+        persistDrawSmoothingDebounced(val);
+      });
+
+      $('#setDrawSmartShape')?.addEventListener('click', () => {
+        saveSettings({ drawSmartShape: appSettings.drawSmartShape === false });
       });
 
       $('#setClearChatHistoryBtn')?.addEventListener('click', clearAllChatHistory);
@@ -6747,16 +6854,15 @@
         btn.disabled = true;
         if (statusEl) statusEl.textContent = 'Güncellemeler kontrol ediliyor…';
         try {
-          const res = await window.desktopUpdater.check();
+          const res = triggerUpdateCheck
+            ? await triggerUpdateCheck({ manual: true })
+            : await window.desktopUpdater.check();
           if (res?.available && res.version) {
             if (statusEl) statusEl.textContent = `Yeni sürüm mevcut: v${res.version}`;
-            $('#updateTitle').textContent = `Yeni güncelleme hazır (v${res.version})`;
-            $('#updateNotes').textContent = res.body ? String(res.body).trim() : 'Yeni iyileştirmeler ve hata düzeltmeleri içerir.';
-            if ($('#updateBanner')) $('#updateBanner').hidden = false;
             closeSettings();
           } else if (res?.error) {
             if (statusEl) statusEl.textContent = `Güncelleme kontrolü başarısız: ${res.error}`;
-            notify('Güncelleme kontrolü başarısız oldu.', 'error');
+            notify('Güncelleme kontrolü başarısız oldu.');
           } else {
             if (statusEl) statusEl.textContent = 'Uygulama güncel. Yeni bir sürüm bulunamadı.';
             notify('YKS Studio güncel.');
@@ -6808,15 +6914,20 @@
         if (window.PhotoStudio?.isOpen()) return;
         if (e.key === 'Escape') {
           if (!$('#confirmModal').classList.contains('is-hidden')) { closeConfirm(false); return; }
-          if (!$('#settingsModal').classList.contains('is-hidden')) { closeBackdrop($('#settingsModal')); return; }
+          if (!$('#settingsModal').classList.contains('is-hidden')) { closeSettings(); return; }
           if (document.body.classList.contains('is-task-flow')) { closeNewExamPage(true); return; }
         }
+        const hasModalOpen = !$('#imgLightbox').classList.contains('is-hidden')
+          || !$('#settingsModal').classList.contains('is-hidden')
+          || !$('#confirmModal').classList.contains('is-hidden')
+          || document.body.classList.contains('is-task-flow');
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
-          if (!$('#imgLightbox').classList.contains('is-hidden') || !$('#settingsModal').classList.contains('is-hidden')) return;
+          if (hasModalOpen) return;
           e.preventDefault();
           openNewExamPage({ type: currentView === 'branches' ? 'BRANS' : 'TYT' });
         }
         if (e.altKey && ['1', '2', '3', '4'].includes(e.key)) {
+          if (hasModalOpen) return;
           e.preventDefault();
           showView(['general', 'branches', 'mistakes', 'ai'][Number(e.key) - 1]);
         }
@@ -6843,24 +6954,30 @@
       $('#updateLaterBtn')?.addEventListener('click', hide);
       $('#updateDismissBtn')?.addEventListener('click', hide);
 
-      async function check() {
-        if (checking) return;
+      async function check({ manual = false } = {}) {
+        if (checking) return null;
         checking = true;
         lastCheckAt = Date.now();
         try {
           const res = await updater.check();
-          if (res?.available && res.version && res.version !== dismissedVersion) {
+          if (res?.available && res.version && (manual || res.version !== dismissedVersion)) {
             latestVersion = res.version;
-            $('#updateTitle').textContent = 'Yeni güncelleme hazır';
+            if (manual) dismissedVersion = null;
+            $('#updateTitle').textContent = manual ? `Yeni güncelleme hazır (v${res.version})` : 'Yeni güncelleme hazır';
             $('#updateNotes').textContent = res.body ? String(res.body).trim() : 'Yeni iyileştirmeler ve hata düzeltmeleri içerir.';
+            if ($('#updateActions')) $('#updateActions').hidden = false;
+            if ($('#updateProgressWrap')) $('#updateProgressWrap').hidden = true;
             if (banner) banner.hidden = false;
           }
-        } catch {
-          // Arka plan kontrolü sessiz kalır
+          return res;
+        } catch (err) {
+          if (manual) throw err;
+          return null;
         } finally {
           checking = false;
         }
       }
+      triggerUpdateCheck = check;
 
       $('#updateNowBtn')?.addEventListener('click', async () => {
         $('#updateActions').hidden = true;
@@ -6907,8 +7024,21 @@
       updateCountdown();
       setInterval(updateCountdown, 15000);
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) updateCountdown();
+        if (!document.hidden) {
+          updateCountdown();
+          if (appSettings.christmasMode && appSettings.christmasSnow !== false && snowRafId === null) {
+            startSnowEffect();
+          }
+        }
       });
+
+      if (window.desktopOverlay?.getState) {
+        window.desktopOverlay.getState().then(st => {
+          if (st && typeof st.open === 'boolean') {
+            $('#drawToolBtn')?.classList.toggle('is-active', !!st.open);
+          }
+        }).catch(() => {});
+      }
 
       if (window.desktopEvents?.listen) {
         window.desktopEvents.listen('launcher:visibility-changed', visible => {
@@ -6979,19 +7109,19 @@
             const nextMetaJson = JSON.stringify(diskMeta);
             let changed = false;
 
-            if (nextExamsJson !== JSON.stringify(data)) {
+            if (!localEdits.exams && nextExamsJson !== JSON.stringify(data)) {
               data = diskExams;
               safeSetStorage(STORE, nextExamsJson);
               dirty.general = dirty.mistakes = dirty.forecast = dirty.charts = true;
               changed = true;
             }
-            if (nextBranchesJson !== JSON.stringify(branches)) {
+            if (!localEdits.branches && nextBranchesJson !== JSON.stringify(branches)) {
               branches = diskBranches;
               safeSetStorage(BRANCH_STORE, nextBranchesJson);
               dirty.branches = true;
               changed = true;
             }
-            if (nextMetaJson !== JSON.stringify(mistakesMeta)) {
+            if (!localEdits.mistakes && nextMetaJson !== JSON.stringify(mistakesMeta)) {
               mistakesMeta = diskMeta;
               safeSetStorage(MISTAKES_META_STORE, nextMetaJson);
               dirty.mistakes = true;

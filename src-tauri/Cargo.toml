@@ -1,6 +1,6 @@
 [package]
 name = "yks-studio"
-version = "1.4.6"
+version = "1.4.7"
 description = "YKS (TYT & AYT) deneme takip, analiz ve AI koç masaüstü uygulaması"
 authors = ["YKS Studio"]
 edition = "2021"
@@ -46,3 +46,11 @@ codegen-units = 1
 opt-level = "s"
 strip = true
 panic = "abort"
+
+[profile.release-fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+opt-level = 2
+incremental = true
+strip = false

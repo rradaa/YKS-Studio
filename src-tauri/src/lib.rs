@@ -162,6 +162,7 @@ pub fn run() {
             ("floating-launcher", tauri::WindowEvent::ScaleFactorChanged { .. }) => {
                 let _ = commands::launcher_clamp_bounds(window.app_handle().clone());
             }
+            #[cfg(not(windows))]
             ("floating-launcher", tauri::WindowEvent::Moved(_)) => {
                 use std::sync::atomic::{AtomicU64, Ordering};
                 use std::time::Duration;

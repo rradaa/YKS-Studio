@@ -3,7 +3,7 @@ use regex::Regex;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -23,6 +23,8 @@ struct CooldownState {
 }
 
 static POLLINATIONS_COOLDOWN: Mutex<Option<CooldownState>> = Mutex::new(None);
+static POLLINATIONS_COOLDOWN_GEN: AtomicU64 = AtomicU64::new(0);
+const MAX_POLLINATIONS_IMAGE_BYTES: usize = 25 * 1024 * 1024;
 static HTTP_CLIENT: OnceLock<Client> = OnceLock::new();
 static INVALID_KEY_RE: OnceLock<Regex> = OnceLock::new();
 static MENTIONS_INTERACTIONS_RE: OnceLock<Regex> = OnceLock::new();
@@ -478,8 +480,27 @@ pub async fn list_active_models(api_key: Option<&str>) -> Result<(Vec<ModelInfo>
     Ok((models, gemini_live || pol_live))
 }
 
+fn sanitize_gemini_model(raw: &str) -> Option<String> {
+    let s = raw
+        .trim()
+        .strip_prefix("models/")
+        .unwrap_or_else(|| raw.trim())
+        .trim()
+        .trim_end_matches('.');
+    if s.is_empty() || s.len() > 80 {
+        return None;
+    }
+    if s.chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    {
+        Some(s.to_string())
+    } else {
+        None
+    }
+}
+
 pub async fn test_api_key(api_key: &str) -> Result<usize, String> {
-    let data = fetch_active_models_body(api_key).await?;
+    let data = fetch_active_models_body(api_key.trim()).await?;
     Ok(count_active_chat_models(&data))
 }
 
@@ -583,6 +604,7 @@ pub fn image_cooldown_info() -> ImageCooldownResponse {
 
 fn set_pollinations_cooldown(secs: u64) -> u64 {
     let clamped = secs.clamp(1, MAX_POLLINATIONS_WAIT_SECS);
+    POLLINATIONS_COOLDOWN_GEN.fetch_add(1, Ordering::AcqRel);
     let mut guard = POLLINATIONS_COOLDOWN
         .lock()
         .unwrap_or_else(|e| e.into_inner());
@@ -593,11 +615,22 @@ fn set_pollinations_cooldown(secs: u64) -> u64 {
     clamped
 }
 
+#[cfg(test)]
 fn clear_pollinations_cooldown() {
+    let gen = POLLINATIONS_COOLDOWN_GEN.load(Ordering::Acquire);
+    clear_pollinations_cooldown_if_unchanged(gen);
+}
+
+fn clear_pollinations_cooldown_if_unchanged(expected_gen: u64) {
+    if POLLINATIONS_COOLDOWN_GEN.load(Ordering::Acquire) != expected_gen {
+        return;
+    }
     let mut guard = POLLINATIONS_COOLDOWN
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    *guard = None;
+    if POLLINATIONS_COOLDOWN_GEN.load(Ordering::Acquire) == expected_gen {
+        *guard = None;
+    }
 }
 
 pub fn parse_retry_after_secs(retry_after_header: Option<&str>, body: &str) -> Option<u64> {
@@ -686,6 +719,7 @@ async fn generate_pollinations_image(
 
     const MAX_ATTEMPTS: usize = 2;
     for attempt in 0..MAX_ATTEMPTS {
+        let gen_before = POLLINATIONS_COOLDOWN_GEN.load(Ordering::Acquire);
         let resp = client
             .get(&url)
             .timeout(Duration::from_secs(50))
@@ -782,16 +816,25 @@ async fn generate_pollinations_image(
             ));
         }
 
+        if let Some(cl) = resp.content_length() {
+            if cl > MAX_POLLINATIONS_IMAGE_BYTES as u64 {
+                return Err("Ücretsiz görsel servisi beklenenden çok büyük bir yanıt döndürdü.".to_string());
+            }
+        }
+
         let bytes = resp
             .bytes()
             .await
             .map_err(|e| format!("Görsel indirilemedi: {e}"))?;
+        if bytes.len() > MAX_POLLINATIONS_IMAGE_BYTES {
+            return Err("Ücretsiz görsel servisi beklenenden çok büyük bir görüntü döndürdü.".to_string());
+        }
         if bytes.len() <= 512 {
             return Err("Ücretsiz görsel servisi boş veya eksik görüntü döndürdü. Biraz bekleyip tekrar dene.".to_string());
         }
 
         // Başarılı yanıtta bekleme süresi başlatma; yalnızca sunucu bekleme döndürürse başlar.
-        clear_pollinations_cooldown();
+        clear_pollinations_cooldown_if_unchanged(gen_before);
 
         let used_label = model_used_hdr
             .as_deref()
@@ -929,13 +972,24 @@ async fn translate_prompt_to_english(client: &Client, text: &str) -> Option<Stri
     {
         if resp.status().is_success() {
             if let Ok(json) = resp.json::<Value>().await {
-                if let Some(tr) = json
-                    .pointer("/responseData/translatedText")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case(text))
-                {
-                    return Some(tr.to_string());
+                let status_ok = json
+                    .get("responseStatus")
+                    .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok())))
+                    .unwrap_or(200)
+                    == 200;
+                if status_ok {
+                    if let Some(tr) = json
+                        .pointer("/responseData/translatedText")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| {
+                            !s.is_empty()
+                                && !s.eq_ignore_ascii_case(text)
+                                && !s.to_ascii_uppercase().starts_with("MYMEMORY WARNING")
+                        })
+                    {
+                        return Some(tr.to_string());
+                    }
                 }
             }
         }
@@ -1041,16 +1095,18 @@ pub async fn enhance_prompt(
     }
 
     let mut base = original.to_string();
+    let mut is_english = false;
     if translate_to_en {
         if let Ok(client) = http_client() {
             if let Some(tr) = translate_prompt_to_english(client, original).await {
                 if !tr.trim().is_empty() {
                     base = tr;
+                    is_english = true;
                 }
             }
         }
     }
-    let enhanced = fallback_enhance_prompt(&base, translate_to_en);
+    let enhanced = fallback_enhance_prompt(&base, is_english);
     Ok(EnhancePromptResponse {
         text: enhanced,
         original: original.to_string(),
@@ -1136,14 +1192,18 @@ pub async fn generate_image(
 
     // Gemini Native Image Generation
     let key = api_key
-        .filter(|k| !k.trim().is_empty())
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
         .ok_or_else(|| {
             "Gemini görsel modeli için API anahtarı gerekli. Ücretsiz ve anahtarsız çizim için 'Ücretsiz Görsel (Pollinations)' modelini seçebilirsin."
                 .to_string()
         })?;
 
-    let url =
-        format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
+    let safe_model = sanitize_gemini_model(model)
+        .ok_or_else(|| "Geçersiz Gemini görsel model adı.".to_string())?;
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/{safe_model}:generateContent"
+    );
     let body = json!({
         "contents": [{
             "role": "user",
@@ -1397,7 +1457,7 @@ async fn try_interactions_api(
         .post("https://generativelanguage.googleapis.com/v1beta/interactions")
         .timeout(Duration::from_millis(timeout_ms))
         .header("Content-Type", "application/json")
-        .header("x-goog-api-key", api_key)
+        .header("x-goog-api-key", api_key.trim())
         .header("X-Client-Request-Id", Uuid::new_v4().to_string())
         .json(&payload)
         .send()
@@ -1413,9 +1473,7 @@ async fn try_interactions_api(
 }
 
 pub fn build_model_order(requested: Option<&str>) -> Vec<String> {
-    let cleaned = requested
-        .map(|m| m.trim().trim_start_matches("models/"))
-        .filter(|m| !m.is_empty());
+    let cleaned = requested.and_then(sanitize_gemini_model);
 
     let mut order: Vec<String> = Vec::new();
     if let Some(m) = cleaned {
@@ -1428,7 +1486,7 @@ pub fn build_model_order(requested: Option<&str>) -> Vec<String> {
             || lower == DEFAULT_GEMINI_MODEL
             || lower == FALLBACK_GEMINI_MODEL;
         if !is_legacy_or_alias {
-            order.push(m.to_string());
+            order.push(m);
         }
     }
 
@@ -1449,6 +1507,7 @@ async fn call_gemini(
     gen_cfg: GenerationConfig,
     timeout_ms: u64,
 ) -> Result<GeminiCallResult, String> {
+    let api_key = api_key.trim();
     let client = http_client()?;
 
     let mut model_list = build_model_order(model);
@@ -1511,8 +1570,12 @@ async fn call_gemini(
             Ok(resp) => resp,
             Err(err) => {
                 if err.is_timeout() {
-                    last_error = "İstek zaman aşımına uğradı, diğer model deneniyor...".to_string();
-                    continue;
+                    if i < model_list.len() {
+                        last_error = "İstek zaman aşımına uğradı, diğer model deneniyor...".to_string();
+                        continue;
+                    }
+                    last_error = "İstek zaman aşımına uğradı. Lütfen internet bağlantını kontrol edip tekrar dene.".to_string();
+                    return Err(last_error);
                 }
                 last_error = format!("Gemini bağlantı hatası: {err}");
                 if i < model_list.len() {
@@ -1558,11 +1621,12 @@ async fn call_gemini(
         // Eğer API başka bir (omni olmayan) model önerdiyse sona ekle
         if let Some(caps) = suggested_model_re.captures(&msg) {
             if let Some(m) = caps.get(1) {
-                let suggested = m.as_str().to_string();
-                if !suggested.to_lowercase().contains("omni")
-                    && !model_list.iter().any(|x| x == &suggested)
-                {
-                    model_list.push(suggested);
+                if let Some(suggested) = sanitize_gemini_model(m.as_str()) {
+                    if !suggested.to_lowercase().contains("omni")
+                        && !model_list.iter().any(|x| x == &suggested)
+                    {
+                        model_list.push(suggested);
+                    }
                 }
             }
         }
@@ -1622,9 +1686,20 @@ pub async fn request_analysis(api_key: &str, payload: AnalyzePayload) -> Result<
 
     let _guard = AnalysisGuard::acquire()?;
 
+    let exams_slice = if payload.exams.len() > 40 {
+        &payload.exams[payload.exams.len() - 40..]
+    } else {
+        &payload.exams[..]
+    };
+    let branches_slice = if payload.branches.len() > 60 {
+        &payload.branches[payload.branches.len() - 60..]
+    } else {
+        &payload.branches[..]
+    };
+
     let snapshot_json = json!({
-        "exams": payload.exams,
-        "branches": payload.branches,
+        "exams": exams_slice,
+        "branches": branches_slice,
         "targetField": payload.field.as_deref().unwrap_or("say"),
         "targetRank": payload.target_rank.unwrap_or(Value::Null),
     })
@@ -1739,7 +1814,12 @@ pub async fn request_chat(api_key: &str, payload: ChatPayload) -> Result<AiRespo
     ]
     .join("\n");
 
-    let sanitized = sanitize_contents(&payload.history, user_message);
+    let history_slice = if payload.history.len() > 30 {
+        &payload.history[payload.history.len() - 30..]
+    } else {
+        &payload.history[..]
+    };
+    let sanitized = sanitize_contents(history_slice, user_message);
 
     let env_model = std::env::var("GEMINI_MODEL").ok();
     let chosen_model = payload
@@ -2133,5 +2213,24 @@ mod tests {
             .await;
             assert!(analyze_err.is_err());
         });
+    }
+
+    #[test]
+    fn sanitize_gemini_model_validates_and_trims() {
+        assert_eq!(
+            sanitize_gemini_model("models/gemini-2.5-flash.").as_deref(),
+            Some("gemini-2.5-flash")
+        );
+        assert_eq!(sanitize_gemini_model("gemini-2.5-flash?key=bad"), None);
+        assert_eq!(sanitize_gemini_model("gemini/evil#frag"), None);
+        assert_eq!(sanitize_gemini_model("   "), None);
+
+        let caps = suggested_model_re()
+            .captures("Please use gemini-2.5-flash.")
+            .expect("should match suggested model");
+        assert_eq!(
+            sanitize_gemini_model(caps.get(1).unwrap().as_str()).as_deref(),
+            Some("gemini-2.5-flash")
+        );
     }
 }

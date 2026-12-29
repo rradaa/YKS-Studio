@@ -646,12 +646,20 @@
     });
   }
 
+  function getDisplayedBaseWidth() {
+    const rad = ((state.transform.rotate % 360) + 360) % 360;
+    return (rad === 90 || rad === 270) ? baseCanvas.height : baseCanvas.width;
+  }
+
   function updateZoomTransform() {
     const wrap = $('#lbImgWrap');
     if (!wrap) return;
     wrap.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${state.zoom})`;
     const pill = $('#lbZoomPill');
     if (pill) pill.textContent = `${Math.round(state.zoom * 100)}%`;
+    if (state.activeTab === 'text') updateTextOverlay();
+    if (state.activeTab === 'decorate') updateStickerOverlay();
+    if (state.cropping) renderCropBox();
   }
 
   function updateBeforeCanvas() {
@@ -661,7 +669,7 @@
     if (!ov || !beforeCanvas || !mainCanvas) return;
     ov.hidden = !state.compareMode;
     if (!state.compareMode) return;
-    // Orijinal görseli yalnızca boyut/kaynak/yükleme değiştiğinde yeniden çiz
+    // Orijinal görseli yalnızca boyut/kaynak/yükleme değiştiğinde yeniden çiz (oranı koruyarak)
     const key = `${loadSeq}|${mainCanvas.width}x${mainCanvas.height}|${state.originalDataUrl.length}|${state.index}`;
     if (key !== beforeKey) {
       beforeKey = key;
@@ -671,8 +679,15 @@
       }
       const ctx = beforeCanvas.getContext('2d');
       ctx.clearRect(0, 0, beforeCanvas.width, beforeCanvas.height);
-      if (state.originalImgEl) {
-        ctx.drawImage(state.originalImgEl, 0, 0, beforeCanvas.width, beforeCanvas.height);
+      if (state.originalImgEl && state.originalImgEl.naturalWidth > 0 && state.originalImgEl.naturalHeight > 0) {
+        const iw = state.originalImgEl.naturalWidth;
+        const ih = state.originalImgEl.naturalHeight;
+        const scale = Math.min(beforeCanvas.width / iw, beforeCanvas.height / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        const dx = (beforeCanvas.width - dw) / 2;
+        const dy = (beforeCanvas.height - dh) / 2;
+        ctx.drawImage(state.originalImgEl, dx, dy, dw, dh);
       }
     }
     const clip = $('#lbCompareBeforeClip');
@@ -979,6 +994,7 @@
     strokeLayerDirty = true;
     redrawStrokes();
     rebuildPreviewSource();
+    releaseWorkCanvas();
     pushHistory('Çizim');
     syncControlsFromState();
     requestRender();
@@ -1074,6 +1090,7 @@
     state.transform = DEFAULT_TRANSFORM();
     exitCrop();
     rebuildPreviewSource();
+    releaseWorkCanvas();
     pushHistory('Kırpma');
     syncControlsFromState();
     requestRender();
@@ -1084,20 +1101,32 @@
   function applyResize(targetW, targetH) {
     const w = clamp(Math.round(Number(targetW) || 0), 32, 4096);
     const h = clamp(Math.round(Number(targetH) || 0), 32, 4096);
+    const src = document.createElement('canvas');
+    const hasTransform = state.transform.rotate !== 0 || state.transform.fineRotate !== 0 || state.transform.flipH !== 1 || state.transform.flipV !== 1;
+    if (hasTransform) {
+      renderPipeline(src, baseCanvas, DEFAULT_ADJ(), state.transform, false);
+      state.transform = DEFAULT_TRANSFORM();
+    } else {
+      src.width = baseCanvas.width;
+      src.height = baseCanvas.height;
+      src.getContext('2d').drawImage(baseCanvas, 0, 0);
+    }
     const temp = document.createElement('canvas');
     temp.width = w;
     temp.height = h;
     const tctx = temp.getContext('2d');
     tctx.imageSmoothingEnabled = true;
     tctx.imageSmoothingQuality = 'high';
-    tctx.drawImage(baseCanvas, 0, 0, w, h);
+    tctx.drawImage(src, 0, 0, w, h);
 
     baseCanvas.width = w;
     baseCanvas.height = h;
     baseCtx.clearRect(0, 0, w, h);
     baseCtx.drawImage(temp, 0, 0);
     rebuildPreviewSource();
+    releaseWorkCanvas();
     pushHistory('Yeniden Boyutlandır');
+    syncControlsFromState();
     requestRender();
     hooks.notify(`Boyut güncellendi: ${w} × ${h} px.`);
   }
@@ -1120,7 +1149,7 @@
     const imgR = main.getBoundingClientRect();
     if (imgR.width < 10 || imgR.height < 10) { box.hidden = true; return; }
 
-    const natW = baseCanvas.width || imgR.width;
+    const natW = getDisplayedBaseWidth() || imgR.width;
     const scale = imgR.width / natW;
     const px = Math.max(10, Math.round(state.text.size * scale));
 
@@ -1241,7 +1270,9 @@
     const inp = $('#lbTextInput'); if (inp) inp.value = '';
     updateTextOverlay();
     rebuildPreviewSource();
+    releaseWorkCanvas();
     pushHistory('Yazı');
+    syncControlsFromState();
     requestRender();
     hooks.notify('Yazı görsele uygulandı.');
   }
@@ -1260,7 +1291,7 @@
     }
     const stageR = stage.getBoundingClientRect();
     const imgR = main.getBoundingClientRect();
-    const scale = imgR.width / (baseCanvas.width || imgR.width);
+    const scale = imgR.width / (getDisplayedBaseWidth() || imgR.width);
     const px = Math.max(20, Math.round(state.sticker.size * scale));
 
     box.style.left = `${imgR.left - stageR.left + state.sticker.x * imgR.width}px`;
@@ -1296,7 +1327,9 @@
     $$('.lb-sticker-btn').forEach((b) => b.classList.remove('is-active'));
     updateStickerOverlay();
     rebuildPreviewSource();
+    releaseWorkCanvas();
     pushHistory('Çıkartma');
+    syncControlsFromState();
     requestRender();
     hooks.notify('Çıkartma görsele eklendi.');
   }
@@ -1308,7 +1341,7 @@
     ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
     const txt = state.watermark.text.trim();
     if (!txt) return;
-    const scale = drawCanvas.width / (baseCanvas.width || drawCanvas.width);
+    const scale = drawCanvas.width / (getDisplayedBaseWidth() || drawCanvas.width);
     drawWatermarkOnCtx(ctx, drawCanvas.width, drawCanvas.height, scale);
   }
 
@@ -1369,7 +1402,9 @@
     const dctx = $('#lbDrawCanvas')?.getContext('2d');
     if (dctx) dctx.clearRect(0, 0, dctx.canvas.width, dctx.canvas.height);
     rebuildPreviewSource();
+    releaseWorkCanvas();
     pushHistory('Filigran');
+    syncControlsFromState();
     requestRender();
     hooks.notify('Filigran görsele uygulandı.');
   }
@@ -1508,7 +1543,13 @@
     if (drawCanvas) drawCanvas.getContext('2d').clearRect(0, 0, drawCanvas.width, drawCanvas.height);
     exitCrop();
 
-    const img = await loadImageEl(entry.dataUrl);
+    let img;
+    try {
+      img = await loadImageEl(entry.dataUrl);
+    } catch {
+      if (loadSeq === seq) hooks.notify('Görsel yüklenemedi.');
+      return;
+    }
     if (loadSeq !== seq || state.index !== index) return; // Bu arada başka görsele geçildi
     state.originalImgEl = img;
     baseCanvas.width = img.naturalWidth;
@@ -1587,15 +1628,29 @@
       open(idx);
       hooks.notify(`"${file.name}" stüdyoda açıldı.`);
     };
+    reader.onerror = () => {
+      hooks.notify('Görsel dosyası okunamadı.');
+    };
     reader.readAsDataURL(file);
   }
 
   function close() {
     clearTimeout(interactiveTimer);
+    if (renderRaf) { cancelAnimationFrame(renderRaf); renderRaf = 0; }
+    if (histRaf) { cancelAnimationFrame(histRaf); histRaf = 0; }
+    loadSeq += 1;
+    presetJob += 1;
     interactive = false;
     state.holdOriginal = false;
     state.activeStroke = null;
     activeStrokeRef = null;
+    state.history = [];
+    state.historyIndex = -1;
+    state.originalImgEl = null;
+    if (typeof previewSrcCanvas !== 'undefined' && previewSrcCanvas) { previewSrcCanvas.width = 0; previewSrcCanvas.height = 0; }
+    if (typeof lowSrcCanvas !== 'undefined' && lowSrcCanvas) { lowSrcCanvas.width = 0; lowSrcCanvas.height = 0; }
+    if (typeof strokeLayer !== 'undefined' && strokeLayer) { strokeLayer.width = 0; strokeLayer.height = 0; }
+    releaseWorkCanvas();
     exitCrop();
     const boxT = $('#lbTextDragOverlay'); if (boxT) boxT.hidden = true;
     const boxS = $('#lbStickerDragOverlay'); if (boxS) boxS.hidden = true;
@@ -1716,6 +1771,8 @@
       updateBeforeCanvas();
     });
     window.addEventListener('pointerup', () => { draggingCompare = false; });
+    window.addEventListener('pointercancel', () => { draggingCompare = false; });
+    window.addEventListener('blur', () => { draggingCompare = false; });
 
     // Open Local File
     $('#lbOpenFileBtn')?.addEventListener('click', () => $('#lbLocalFileInput')?.click());
@@ -1785,6 +1842,7 @@
       baseCtx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
       baseCtx.drawImage(img, 0, 0);
       strokeLayerDirty = true;
+      redrawStrokes();
       rebuildPreviewSource();
       syncControlsFromState();
       pushHistory('Sıfırla');
@@ -1871,8 +1929,20 @@
     // Transform Actions
     $('#lbFlipH')?.addEventListener('click', () => { state.transform.flipH *= -1; syncControlsFromState(); pushHistory('Yatay Çevir'); requestRender(); });
     $('#lbFlipV')?.addEventListener('click', () => { state.transform.flipV *= -1; syncControlsFromState(); pushHistory('Dikey Çevir'); requestRender(); });
-    $('#lbRotateLeft')?.addEventListener('click', () => { state.transform.rotate = (state.transform.rotate + 270) % 360; pushHistory('Sola Döndür'); requestRender(); });
-    $('#lbRotateRight')?.addEventListener('click', () => { state.transform.rotate = (state.transform.rotate + 90) % 360; pushHistory('Sağa Döndür'); requestRender(); });
+    $('#lbRotateLeft')?.addEventListener('click', () => {
+      state.transform.rotate = (state.transform.rotate + 270) % 360;
+      if (state.cropping) initDefaultCropRect();
+      pushHistory('Sola Döndür');
+      requestRender();
+      if (state.cropping) requestAnimationFrame(renderCropBox);
+    });
+    $('#lbRotateRight')?.addEventListener('click', () => {
+      state.transform.rotate = (state.transform.rotate + 90) % 360;
+      if (state.cropping) initDefaultCropRect();
+      pushHistory('Sağa Döndür');
+      requestRender();
+      if (state.cropping) requestAnimationFrame(renderCropBox);
+    });
 
     const fineRot = $('#lbFineRotate');
     if (fineRot) {
@@ -1965,14 +2035,37 @@
           y = newY;
         }
         if (state.cropRatio) {
-          h = (w * d.imgAspect) / state.cropRatio;
-          if (y + h > 1) { h = 1 - y; w = (h * state.cropRatio) / d.imgAspect; }
+          const origRight = d.orig.x + d.orig.w;
+          const origBottom = d.orig.y + d.orig.h;
+          if (d.mode === 'n' || d.mode === 's') {
+            w = (h * state.cropRatio) / d.imgAspect;
+            x = d.orig.x + (d.orig.w - w) / 2;
+            if (x < 0) { x = 0; w = Math.min(1, d.orig.w + d.orig.x * 2); h = (w * d.imgAspect) / state.cropRatio; }
+            if (x + w > 1) { w = 1 - x; h = (w * d.imgAspect) / state.cropRatio; }
+            if (d.mode === 'n') y = origBottom - h;
+          } else {
+            h = (w * d.imgAspect) / state.cropRatio;
+            if (d.mode.includes('n')) {
+              y = origBottom - h;
+              if (y < 0) { y = 0; h = origBottom; w = (h * state.cropRatio) / d.imgAspect; if (d.mode.includes('w')) x = origRight - w; }
+            } else if (y + h > 1) {
+              h = 1 - y;
+              w = (h * state.cropRatio) / d.imgAspect;
+              if (d.mode.includes('w')) x = origRight - w;
+            }
+          }
+          x = clamp(x, 0, Math.max(0, 1 - w));
+          y = clamp(y, 0, Math.max(0, 1 - h));
+          w = Math.min(w, 1 - x);
+          h = Math.min(h, 1 - y);
         }
         state.cropRect = { x, y, w, h };
       }
       renderCropBox();
     });
     window.addEventListener('pointerup', () => { state.cropDrag = null; });
+    window.addEventListener('pointercancel', () => { state.cropDrag = null; });
+    window.addEventListener('blur', () => { state.cropDrag = null; });
 
     // Resize Controls
     $('#lbResizeLock')?.addEventListener('click', (e) => {
@@ -2205,6 +2298,8 @@
         updater();
       });
       window.addEventListener('pointerup', () => { dragging = false; });
+      window.addEventListener('pointercancel', () => { dragging = false; });
+      window.addEventListener('blur', () => { dragging = false; });
     };
     wireDraggableOverlay('lbTextDragOverlay', state.text, updateTextOverlay);
     wireDraggableOverlay('lbStickerDragOverlay', state.sticker, updateStickerOverlay);
@@ -2325,11 +2420,14 @@
       state.panY = e.clientY - startY;
       updateZoomTransform();
     });
-    window.addEventListener('pointerup', () => {
+    const stopPan = () => {
       if (!panning) return;
       panning = false;
       $('#lbImgWrap')?.classList.remove('is-dragging');
-    });
+    };
+    window.addEventListener('pointerup', stopPan);
+    window.addEventListener('pointercancel', stopPan);
+    window.addEventListener('blur', stopPan);
 
     // Resize listener for overlay alignment
     window.addEventListener('resize', () => {
@@ -2349,7 +2447,14 @@
         const k = e.key.toLowerCase();
         if (k === 'z' && !e.shiftKey) {
           e.preventDefault();
-          if (state.historyIndex > 0) restoreHistory(state.historyIndex - 1);
+          if (state.activeTab === 'draw' && state.drawStrokes.length > 0) {
+            state.drawStrokes.pop();
+            strokeLayerDirty = true;
+            redrawStrokes();
+          } else if (state.historyIndex > 0) {
+            restoreHistory(state.historyIndex - 1);
+            if (state.cropping) renderCropBox();
+          }
           return;
         }
         if (k === 'y' || (k === 'z' && e.shiftKey)) {

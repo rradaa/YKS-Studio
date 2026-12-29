@@ -14,3 +14,7 @@ src-tauri/gen/schemas/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local build/release scripts
+YKS_Studio_Derle.bat
+release.bat

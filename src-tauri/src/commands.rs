@@ -748,10 +748,25 @@ unsafe extern "system" fn minimize_guard_subclass_proc(
     _ref_data: usize,
 ) -> windows_sys::Win32::Foundation::LRESULT {
     use windows_sys::Win32::UI::Shell::DefSubclassProc;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{SC_MINIMIZE, WM_SYSCOMMAND};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SC_MINIMIZE, WM_EXITSIZEMOVE, WM_SYSCOMMAND};
 
     if msg == WM_SYSCOMMAND && (wparam & 0xFFF0) == (SC_MINIMIZE as usize) {
         return 0;
+    }
+    if msg == WM_EXITSIZEMOVE {
+        if let Some(app) = HOOK_APP_HANDLE.get() {
+            let is_launcher = app
+                .get_webview_window("floating-launcher")
+                .and_then(|w| w.hwnd().ok())
+                .map(|h| h.0 as windows_sys::Win32::Foundation::HWND)
+                == Some(hwnd);
+            if is_launcher && !LAUNCHER_SNAPPING.load(std::sync::atomic::Ordering::Acquire) {
+                let app_clone = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    launcher_snap_nearest_edge_animated(app_clone);
+                });
+            }
+        }
     }
     DefSubclassProc(hwnd, msg, wparam, lparam)
 }
@@ -1474,6 +1489,7 @@ pub fn overlay_close_impl(app: &AppHandle, state: &AppState) -> Result<OverlaySt
     if let Some(win) = app.get_webview_window("draw-overlay") {
         let _ = win.set_ignore_cursor_events(false);
         let _ = win.set_focusable(false);
+        apply_non_activating_ex_style(&win, true);
         win.hide()
             .map_err(|e| format!("Ekran çizim katmanı gizlenemedi: {e}"))?;
     }
@@ -1488,12 +1504,9 @@ pub fn overlay_close_impl(app: &AppHandle, state: &AppState) -> Result<OverlaySt
 }
 
 pub fn overlay_toggle_impl(app: &AppHandle, state: &AppState) -> Result<bool, String> {
-    let currently_visible = app
-        .get_webview_window("draw-overlay")
-        .and_then(|w| w.is_visible().ok())
-        .unwrap_or(false);
+    let currently_open = state.get_overlay_state().open;
 
-    if currently_visible {
+    if currently_open {
         overlay_close_impl(app, state)?;
         Ok(false)
     } else {
@@ -1684,7 +1697,15 @@ pub fn launcher_set_expanded(
 
     // Resolve the incoming mode's independent position
     let preferred_pos = if expanded {
-        let saved = EXPANDED_POS.lock().ok().and_then(|g| *g);
+        let saved = EXPANDED_POS.lock().ok().and_then(|g| *g).filter(|&(px, py)| {
+            target_monitor.as_ref().map_or(true, |mon| {
+                let work = mon.work_area();
+                px >= work.position.x
+                    && px < work.position.x + work.size.width as i32
+                    && py >= work.position.y
+                    && py < work.position.y + work.size.height as i32
+            })
+        });
         saved.or_else(|| {
             target_monitor.as_ref().map(|mon| {
                 let work = mon.work_area();
@@ -1832,6 +1853,24 @@ pub fn launcher_snap_nearest_edge_animated(app: AppHandle) {
 
     if let Ok(mut guard) = COLLAPSED_POS.lock() {
         *guard = Some((target_x, target_y));
+    }
+
+    // Persist collapsed launcher position to settings.json
+    if let Ok(dir) = app_data_dir(&app) {
+        let app_clone = app.clone();
+        let save_x = target_x as f64;
+        let save_y = target_y as f64;
+        tauri::async_runtime::spawn(async move {
+            let st = app_clone.state::<AppState>();
+            let _guard = st.settings_lock().write().await;
+            let _ = tokio::task::spawn_blocking(move || {
+                let mut s = storage::settings_load(&dir);
+                s.launcher_x = Some(save_x);
+                s.launcher_y = Some(save_y);
+                let _ = storage::settings_save(&dir, &s);
+            })
+            .await;
+        });
     }
 
     if cur_pos.x == target_x && cur_pos.y == target_y {
