@@ -2239,14 +2239,26 @@ pub async fn pdf_request(
     key: &str,
     prompt: String,
     image: Option<String>,
+    mime: Option<String>,
+    model: Option<String>,
 ) -> Result<String, String> {
     let mut parts = vec![json!({"text":prompt})];
     if let Some(data) = image {
-        parts.push(json!({"inlineData":{"mimeType":"image/jpeg","data":data}}));
+        let mime = mime.as_deref().unwrap_or("image/jpeg");
+        if !matches!(mime, "image/jpeg" | "image/png" | "image/webp" | "application/pdf") {
+            return Err("Geçersiz ek türü.".into());
+        }
+        parts.push(json!({"inlineData":{"mimeType":mime,"data":data}}));
     }
     let body = json!({"contents":[{"role":"user","parts":parts}],
         "generationConfig":{"temperature":0.1,"maxOutputTokens":8192}});
-    for model in build_model_order(None) {
+    let models = match model.as_deref().filter(|s| !s.is_empty()) {
+        Some(raw) => vec![sanitize_gemini_model(raw)
+            .filter(|name| name.starts_with("gemini-"))
+            .ok_or("Geçersiz Gemini modeli.")?],
+        None => build_model_order(None),
+    };
+    for model in models {
         let response = http_client()?
             .post(format!(
                 "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"

@@ -11,32 +11,57 @@
   root.setAttribute('aria-label', 'PDF Stüdyo');
   root.innerHTML = `
     <header>
-      <strong>PDF Stüdyo</strong>
-      <button data-act="open" class="primary">＋ PDF aç</button>
-      <input type="file" multiple accept=".pdf,application/pdf" hidden>
-      <div class="tabs"></div>
-      <button data-panel="file">Dosya</button>
-      <button data-act="full" title="Tam ekran (F11)">Tam ekran</button>
-      <button data-act="exit" title="Stüdyoya dön (Esc)">Kapat ×</button>
+      <div class="brand glass-bar"><img src="logo.png" alt=""><strong>PDF Görüntüleyici</strong>
+        <div class="tabs"></div>
+        <label class="switcher" title="Açık PDF’ler (Ctrl+Tab)">
+          <span></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          <select data-native aria-label="Açık PDF’ler"></select>
+        </label>
+        <button data-act="open" title="PDF aç (Ctrl+O)" aria-label="PDF aç">＋</button>
+        <input type="file" multiple accept=".pdf,application/pdf" hidden>
+      </div>
+      <div class="navigation"></div>
+      <div class="header-actions">
+        <button class="glass-bar" data-act="sidebar" title="Kenar çubuğu" aria-controls="pdfRail"></button>
+        <button class="glass-bar" data-act="tools" aria-controls="pdfTools" title="Stüdyo araçları" aria-expanded="false">Araçlar</button>
+        <button class="glass-bar" data-act="exit" title="Stüdyoya dön (Esc)" aria-label="Kapat">×</button>
+      </div>
     </header>
-    <div class="tools">
-      <button data-panel="pages">Sayfalar</button>
+    <div class="tools" id="pdfTools">
+      <button data-panel="file">Dosya</button>
       <button data-panel="marks">Yer imleri</button>
-      <button data-panel="search" title="Ctrl+F">Ara</button>
       <i></i>
       <button data-panel="edit">İşaretle</button>
       <button data-panel="read">Sesli oku</button>
       <button data-panel="ocr">OCR</button>
       <button data-panel="ai">Gemini</button>
-      <button data-act="undo" title="Son eklemeyi geri al (Ctrl+Z)">↶</button>
+      <button data-act="undo" title="Geri al (Ctrl+Z)">↶</button>
+      <button data-act="redo" title="Yinele (Ctrl+Y)">↷</button>
       <button data-mode="focus" title="Alanı sürükleyerek seç">Odak</button>
       <button data-mode="lens" title="Geçici büyütmek için M tuşunu basılı tut">Büyüteç · M</button>
       <span></span>
+      <select class="layout-count" data-native aria-label="Aynı anda gösterilecek sayfa sayısı" title="Görünüm düzeni"></select>
       <button data-act="swap" title="Panellerin yerini değiştir">⇄</button>
       <button data-act="split" title="Aynı belgeyi yan yana aç, ardından etkin panel için bir sekme seç">◫ Böl</button>
     </div>
-    <div class="desk"><aside></aside><div class="panes"></div></div>
-    <canvas class="lens" width="400" height="400" hidden></canvas>
+    <div class="desk">
+      <div class="rail glass-bar" id="pdfRail">
+        <nav aria-label="Belge gezintisi">
+          <button data-panel="pages">Sayfalar</button>
+          <button data-panel="outline">İçindekiler</button>
+          <button data-panel="notes">Notlar</button>
+        </nav>
+        <aside></aside>
+      </div>
+      <div class="panes"></div>
+    </div>
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+      <defs><filter id="pdfLensRefraction" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feImage width="100%" height="100%" preserveAspectRatio="none" result="normal"/>
+        <feDisplacementMap in="SourceGraphic" in2="normal" scale="96" xChannelSelector="R" yChannelSelector="G"/>
+      </filter></defs>
+    </svg>
+    <div class="lens" aria-hidden="true"><canvas width="560" height="560"></canvas></div>
     <output role="status" hidden></output>`;
   document.body.append(root);
   const $ = sel => root.querySelector(sel);
@@ -53,6 +78,44 @@
     el.setAttribute('aria-label', title);
     el.onclick = action;
     return el;
+  }
+  const icons = {
+    fit:'M3 9V5h5m8 0h5v4M3 15v4h5m8 0h5v-4M7 9h10v6H7z',
+    rotate:'M12 4a8 8 0 1 1-8 8M12 1l-3 3 3 3M8 12h6v5H8z',
+    search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+    bookmark:'M6 3h12v18l-6-4-6 4z',
+    star:'m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z',
+    close:'M5 5l14 14M19 5 5 19', plus:'M5 12h14M12 5v14', minus:'M5 12h14',
+    prev:'m15 5-7 7 7 7', next:'m9 5 7 7-7 7',
+    sidebar:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16',
+    undo:'M9 5 3 11l6 6M3 11h11q7 0 7 8',
+    redo:'m15 5 6 6-6 6m6-6H10q-7 0-7 8',
+    history:'M3 11a9 9 0 1 1 2 7M3 4v7h6m3-4v6l4 2',
+    chat:'M20 14V5H4v15l5-4h5m5 0v6m-3-3h6',
+    copy:'M8 8h12v13H8zM4 16V3h12',
+    attach:'M8 13l7-7a3 3 0 0 1 4 4L9 20a5 5 0 0 1-7-7L13 2M6 15l10-10',
+    refresh:'M20 11a8 8 0 1 0-2 7M20 5v6h-6',
+    send:'M12 20V4M5 11l7-7 7 7',
+    swap:'M3 8h18l-4-4M21 16H3l4 4'
+  };
+  function icon(b,name) {
+    b.dataset.icon=name;
+    if (!b.hasAttribute('aria-label')) b.setAttribute('aria-label',b.title);
+    b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>';
+    return b;
+  }
+  for(const [action,name] of Object.entries({open:'plus',exit:'close',sidebar:'sidebar',undo:'undo',redo:'redo',swap:'swap'})) {
+    icon($('[data-act='+action+']'),name);
+  }
+  const pickerTabs=$('.switcher select');
+  pickerTabs.onchange=()=>{ pickerTabs.blur(); choose(pickerTabs.value); };
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  function reveal(el,from) {
+    if(!el || reducedMotion.matches || el.hidden) return;
+    el.getAnimations().filter(a=>a.id==='pdfReveal').forEach(a=>a.cancel());
+    el.animate([from,{opacity:1,translate:'0 0'}],{
+      duration:210,easing:'cubic-bezier(.2,.75,.25,1)',id:'pdfReveal'
+    });
   }
   let noticeTimer;
   function notice(message) {
@@ -154,6 +217,14 @@
   const blank = () => ({ page: 1, zoom: 1, x: 0, y: 0 });
   const tab = id => state.tabs.find(t => t.id === id);
   const current = () => panels[state.active];
+  const layout=$('.layout-count');
+  for(let n=1;n<=12;n++) layout.add(new Option(n+' sayfa',n));
+  layout.onchange=()=>{layout.blur(); split(+layout.value);};
+  // Each panel owns its own viewport, even when several show the same file.
+  state.views ??= state.sides.map((id,i)=>{
+    const t=tab(id);
+    return {...(i && id===state.sides[0] ? t.second||t.view : t.view)};
+  });
   let panels = [], mode = '', held = false, pointer, importing = false;
   async function addFiles(files) {
     if (importing) return;
@@ -199,78 +270,112 @@
 
   // A second view is allocated only when both panes show the same document.
   function choose(id) {
-    const other = 1 - state.active;
-    if (state.sides.length === 2 && state.sides[0] === state.sides[1] && other === 1 && id !== state.sides[0]) {
-      const t = tab(state.sides[0]);
-      t.view = t.second;
-    }
-    if (state.sides[other] === id && state.sides[state.active] !== id) {
-      activate(other);
-      return;
-    }
-    state.sides[state.active] = id;
+    if(state.sides[state.active]===id) return;
+    const other=state.sides.indexOf(id);
+    if(other>=0) return activate(other);
+    const p=current();
+    if(p) p.tab.view={...p.view};
+    state.sides[state.active]=id;
+    state.views[state.active]={...tab(id).view};
     refresh();
   }
   function closeTab(t) {
     if (t.pin) return;
     handles.delete(t.id);
     state.tabs.splice(state.tabs.indexOf(t), 1);
-    state.sides = state.sides.filter(id => id !== t.id);
-    if (!state.sides.length && state.tabs.length) state.sides.push(state.tabs[0].id);
+    state.views=state.views.filter((v,i)=>state.sides[i]!==t.id);
+    state.sides=state.sides.filter(id=>id!==t.id);
+    if(!state.sides.length && state.tabs.length) {
+      state.sides.push(state.tabs[0].id);
+      state.views.push({...state.tabs[0].view});
+    }
     state.active = Math.min(state.active, Math.max(0, state.sides.length - 1));
     storage('files', t.id, 'delete').catch(() => notice('Yerel PDF kopyası silinemedi.'));
     refresh();
   }
-  function split() {
-    const p = current();
-    if (!p) return;
-    if (panels.length === 2) {
-      p.tab.view = p.view;
-      state.sides = [p.tab.id];
-      state.active = 0;
-    } else {
-      p.tab.second = { ...p.view };
+  function split(count) {
+    const p=current();
+    if(!p?.r) return;
+    const duplicate=!count && panels.length===1;
+    count=count || (duplicate?2:1);
+    for(const q of panels) q.tab.view={...q.view};
+    const end=p.r.pdf.numPages;
+    const start=Math.max(1,Math.min(p.view.page,end-count+1));
+    if(count===1) {
+      state.sides=[p.tab.id];
+      state.views=[{...p.view}];
+      state.active=0;
+    } else if(duplicate) {
       state.sides.push(p.tab.id);
-      state.active = 1;
-      notice('Sağ panel açık. Başka bir PDF için sekmesini seç veya PDF aç.');
+      state.views.push({...p.view});
+      state.active=1;
+    } else {
+      // Preserve explicitly mixed documents while increasing or reducing the grid.
+      const mixed=new Set(state.sides).size>1;
+      const existing=mixed?state.sides.length:0;
+      state.sides=Array.from({length:count},(_,i)=>i<existing?state.sides[i]:p.tab.id);
+      state.views=state.sides.map((_,i)=>i<existing?state.views[i]:
+        {...blank(),page:1+(start+i-1)%end,turn:p.view.turn});
+      state.active=mixed?Math.min(count-1,state.active):p.view.page-start;
     }
     refresh();
   }
   function tabs() {
     const bar = $('.tabs');
     bar.replaceChildren();
+    $('.switcher').hidden=state.tabs.length<2;
+    $('.switcher span').textContent=state.tabs.length;
+    pickerTabs.replaceChildren();
+    const selected=state.sides[state.active];
     for (const t of state.tabs) {
       const item = element('div','tab');
-      item.classList.toggle('active', state.sides[state.active] === t.id);
-      item.append(button(t.name, t.name, () => choose(t.id)),
+      pickerTabs.add(new Option((t.pin?'★ ':'')+t.name,t.id,false,t.id===selected));
+      item.hidden=t.id!==selected;
+      item.classList.toggle('active',!item.hidden);
+      item.append(button(t.name,t.name,()=>current()?.box.focus({preventScroll:true})),
         button(t.pin ? '★' : '☆', t.pin ? 'Sabitlemeyi kaldır' : 'Sabitle', () => {
           t.pin = !t.pin;
           state.tabs.sort((a,b) => Number(!!b.pin) - Number(!!a.pin));
           tabs(); save();
         }));
-      if (!t.pin) item.append(button('×','Sekmeyi kapat', () => closeTab(t)));
+      icon(item.lastChild,'star').setAttribute('aria-pressed',!!t.pin);
+      if (!t.pin) item.append(icon(button('','Sekmeyi kapat', () => closeTab(t)),'close'));
       bar.append(item);
     }
-    bar.querySelector('.active')?.scrollIntoView({block:'nearest', inline:'nearest'});
+    reveal(bar.querySelector('.active button'),{opacity:.35,translate:'0 3px'});
   }
   function activate(i) {
     if (state.active === i) return;
     state.active = i;
-    panels.forEach((p,j) => p.el.classList.toggle('active', i === j));
-    tabs(); sidebar(); save();
+    panels.forEach((p,j) => {
+      p.el.classList.toggle('active',i===j);
+      p.controls.hidden=i!==j;
+    });
+    tabs(); sidebar(); save(); publish();
   }
   function refresh() {
-    stopSpeech(); publish();
+    stopSpeech(); toggleLens(false); publish();
     panels.forEach(p => p.dispose());
     panels = [];
     panes.replaceChildren();
+    $('.navigation').replaceChildren();
     releaseUnused();
     save();
     if (!root.open) return;
     tabs();
-    $('.tools').hidden = !state.tabs.length;
+    $('[data-act=sidebar]').hidden = $('[data-act=tools]').hidden = !state.tabs.length;
+    $('[data-act=tools]').setAttribute('aria-expanded',!!state.tools);
+    $('.tools').hidden = !state.tabs.length || !state.tools;
     $('[data-act=swap]').hidden = state.sides.length < 2;
-    $('[data-act=split]').textContent = state.sides.length === 2 ? 'Tek görünüm' : '◫ Böl';
+    const count=state.sides.length;
+    layout.value=count||1;
+    const cols=count<=2?count:count<=4?2:count<=9?3:4;
+    panes.style.setProperty('--cols',Math.max(1,cols));
+    panes.style.setProperty('--rows',Math.ceil(count/cols)||1);
+    panes.classList.toggle('multi',count>2);
+    const toggle=$('[data-act=split]');
+    toggle.textContent=count>1?'Tek görünüm':'◫ Böl';
+    toggle.title=count>1?'Etkin sayfaya dön':'Aynı sayfayı iki bölmede aç';
     if (!state.tabs.length) {
       const welcome = element('div','welcome');
       welcome.innerHTML = `<strong>Bir PDF ile başla</strong>
@@ -281,7 +386,7 @@
     }
     state.sides.forEach((id, i) => {
       const t = tab(id);
-      const view = i && id === state.sides[0] ? t.second : t.view;
+      const view = state.views[i];
       panels.push(new Pane(t, view, i));
     });
     sidebar();
@@ -290,7 +395,21 @@
     const {marks,ink,legacyOCR}=p.r.notes;
     return storage('notes',p.tab.id,'put',{marks,ink,ocr:p.r.protected?undefined:legacyOCR});
   }
+  function syncBookmark(p) {
+    const active=p.r.notes.marks.some(m=>m.page===p.view.page);
+    p.bookmark.setAttribute('aria-pressed',active);
+    p.bookmark.title=active?'Yer imini kaldır':'Sayfayı işaretle';
+    p.bookmark.setAttribute('aria-label',p.bookmark.title);
+  }
   function notesChanged(p) {
+    publish(); queueLens();
+    for(const q of panels) if(q.r===p.r) syncBookmark(q);
+    updateEditPanel();
+    if(state.panel==='notes') {
+      const draft=side.querySelector('input')?.value;
+      sidebar();
+      if(draft) side.querySelector('input').value=draft;
+    }
     persistNotes(p).catch(() => notice('Notlar kaydedilemedi. Disk alanını kontrol et.'));
     invalidateText(p.r,p.view.page);
     for (const q of panels) if (q.r === p.r && q.view.page===p.view.page) q.draw();
@@ -303,19 +422,25 @@
       this.view = view;
       this.serial = 0;
       const el = this.el = element('section', 'pane');
+      el.setAttribute('aria-busy','true');
       el.classList.toggle('active', index === state.active);
-      el.innerHTML = `<div class="controls"><b></b>
-        <button title="Önceki sayfa (Page Up)">‹</button>
+      el.innerHTML = `<div class="controls glass-bar">
+        <button data-icon="prev" title="Önceki sayfa (Page Up)">‹</button>
         <input type="number" min="1" aria-label="Sayfa numarası">
-        <small></small><button title="Sonraki sayfa (Page Down)">›</button>
-        <button title="Uzaklaştır">−</button><button title="Genişliğe sığdır"></button>
-        <button title="Yakınlaştır">＋</button></div>
-        <div class="scroll" tabindex="0"><div class="paper" hidden>
+        <small></small><button data-icon="next" title="Sonraki sayfa (Page Down)">›</button>
+        <i></i><button data-icon="minus" title="Uzaklaştır">−</button><button title="Genişliğe sığdır"></button>
+        <button data-icon="plus" title="Yakınlaştır">＋</button><i></i>
+        <button title="Genişliğe sığdır (Ctrl+0)" data-icon="fit"></button>
+        <button title="90° döndür" data-icon="rotate"></button>
+        <button title="Belgede ara (Ctrl+F)" data-panel="search" data-icon="search"></button>
+        <button title="Sayfayı işaretle" data-icon="bookmark"></button></div>
+        <div class="scroll" tabindex="0"><div class="sheet"><div class="paper" hidden>
         <canvas></canvas><canvas class="ink"></canvas><div class="hit" hidden></div>
-        <div class="shade" hidden></div></div><p>Yükleniyor…</p></div>`;
+        <div class="shade" hidden></div></div></div><p>Yükleniyor…</p></div>`;
       panes.append(el);
       const get = s => el.querySelector(s);
-      get('b').textContent = get('b').title = t.name;
+      for (const b of el.querySelectorAll('[data-icon]')) icon(b,b.dataset.icon);
+      this.sheet = get('.sheet');
       this.box = get('.scroll');
       this.paper = get('.paper');
       this.canvas = get('canvas');
@@ -324,25 +449,57 @@
       this.hit = get('.hit');
       this.input = get('input');
       this.msg = get('p');
+      this.badge=element('span','page-badge');
+      this.badge.title=t.name;
+      el.append(this.badge);
       const [prev,next,minus,fit,plus] = el.querySelectorAll('button');
       this.fit = fit;
+      this.controls = get('.controls');
+      const total = get('small');
+      this.syncControls = () => {
+        prev.disabled=view.page<=1;
+        next.disabled=view.page>=this.r.pdf.numPages;
+        minus.disabled=view.zoom<=.4;
+        plus.disabled=view.zoom>=5;
+      };
       prev.onclick = () => this.go(view.page - 1);
       next.onclick = () => this.go(view.page + 1);
       minus.onclick = () => this.zoom(view.zoom / 1.2);
       plus.onclick = () => this.zoom(view.zoom * 1.2);
-      fit.onclick = () => this.zoom(1);
-      this.input.onchange = () => this.go(+this.input.value);
-      this.input.onkeydown = e => { if (e.key === 'Enter') this.input.blur(); };
+      get('[data-icon=fit]').onclick = fit.onclick = () => { view.fit=true; this.zoom(1); };
+      get('[data-icon=rotate]').onclick = () => {
+        if (!this.rendered) return;
+        view.turn = ((view.turn||0)+1)%4;
+        view.x=view.y=0;
+        this.render();
+      };
+      this.bookmark=get('[data-icon=bookmark]');
+      this.bookmark.onclick=()=>{
+        if (!this.r) return;
+        const marks=this.r.notes.marks, i=marks.findIndex(m=>m.page===view.page);
+        if(i<0) marks.push({page:view.page,name:'Sayfa '+view.page});
+        else marks.splice(i,1);
+        notesChanged(this);
+        if(state.panel==='marks') sidebar();
+      };
+      this.controls.hidden=index!==state.active;
+      $('.navigation').append(this.controls);
+      this.input.onfocus = () => this.input.select();
+      this.input.onchange = () => this.go(+this.input.value || view.page);
+      this.input.onkeydown = e => {
+        if (e.key === 'Enter') this.box.focus({preventScroll:true});
+      };
       el.onpointerdown = el.onfocusin = () => activate(index);
       this.box.onscroll = () => {
         if (!this.rendered) return;
-        view.x = this.box.scrollLeft / this.canvas.clientWidth;
-        view.y = this.box.scrollTop / this.canvas.clientHeight;
+        view.x = this.box.scrollLeft / this.sheet.clientWidth;
+        view.y = this.box.scrollTop / this.sheet.clientHeight;
         queueSave();
-        magnify(); publish();
+        queueLens(); publish();
       };
       let lastWheel = 0;
       this.box.onwheel = e => {
+        if(e.deltaY && (e.ctrlKey || !e.shiftKey)) activate(index);
         if (e.ctrlKey) {
           e.preventDefault();
           this.zoom(view.zoom * (e.deltaY > 0 ? 0.9 : 1.1));
@@ -360,12 +517,13 @@
       };
       this.ink.onpointerdown = e => this.start(e);
       this.ink.onpointermove = e => this.move(e);
+      this.ink.onpointerleave=()=>{if(mode==='edit') this.shade.hidden=true;};
       this.ink.onpointerup = e => this.finish(e);
       this.ink.onpointercancel = () => { this.stroke = null; this.draw(); };
       this.resize = new ResizeObserver(() => {
         clearTimeout(this.timer);
         this.timer = setTimeout(() => {
-          if (this.width !== this.box.clientWidth && this.r) this.render();
+          if (this.r && (this.width !== this.box.clientWidth || (panels.length>2 && this.height!==this.box.clientHeight))) this.render();
         }, 100);
       });
       this.resize.observe(this.box);
@@ -373,10 +531,11 @@
         if (!el.isConnected) return;
         this.r = r;
         this.input.max = r.pdf.numPages;
-        get('small').textContent = '/ ' + r.pdf.numPages;
+        total.textContent = '/ ' + r.pdf.numPages;
         this.render();
         if (current() === this) sidebar();
       }).catch(err => {
+        el.removeAttribute('aria-busy');
         this.msg.textContent = 'PDF açılamadı. ' + err.message;
         this.msg.append(button('Tekrar dene','Tekrar dene',()=>{resources.delete(t.id);refresh();}));
       });
@@ -423,19 +582,28 @@
       const serial = ++this.serial;
       this.job?.cancel();
       this.rendered = false; this.el.setAttribute('aria-busy','true');
-      this.paper.hidden = this.pageNumber !== this.view.page;
+      if(lens.classList.contains('visible')) magnify();
+      // Keep the previous page visible until the replacement bitmap is ready.
+      this.hit.hidden=true;
       this.msg.hidden = !this.paper.hidden;
       publish();
       this.msg.textContent = 'Yükleniyor…';
       this.width = this.box.clientWidth;
+      this.height = this.box.clientHeight;
       const v = this.view;
+      this.syncControls();
       this.input.value = v.page;
+      this.badge.textContent=v.page+' / '+this.r.pdf.numPages;
       this.fit.textContent = '%' + Math.round(v.zoom * 100);
       try {
         const page = await this.r.pdf.getPage(v.page);
         if (serial !== this.serial) return;
         const unit = page.getViewport({scale:1});
-        const scale = Math.max(80, this.width - 32) * v.zoom / unit.width;
+        const turn=v.turn||0, sideways=turn%2;
+        const grid=panels.length>2;
+        const available=Math.max(32,this.width-(grid?16:32));
+        const natural=(v.fit?available:Math.min(660,available))/(sideways?unit.height:unit.width);
+        const scale=v.zoom*(grid && !v.fit ? Math.min(natural,Math.max(32,this.height-16)/(sideways?unit.width:unit.height)) : natural);
         const width = unit.width * scale, height = unit.height * scale;
         // Bound bitmap memory even for posters and high DPI screens.
         const ratio = Math.min(Math.max(devicePixelRatio,1.6), Math.sqrt(8000000/(width*height)), 8192/Math.max(width,height));
@@ -446,7 +614,13 @@
         this.job = page.render({canvas:next, viewport});
         await this.job.promise;
         if (serial !== this.serial) return;
+        const pageChanged=this.pageNumber!==v.page;
         this.pageNumber = v.page;
+        const sw=sideways?height:width, sh=sideways?width:height;
+        this.sheet.style.width=sw+'px';
+        this.sheet.style.height=sh+'px';
+        this.paper.style.transform='rotate('+turn*90+'deg)';
+        this.ink.dataset.turn=turn;
         this.paper.style.width = width + 'px';
         this.paper.style.height = height + 'px';
         this.canvas.replaceWith(next);
@@ -457,19 +631,24 @@
         this.draw();
         this.msg.hidden = true;
         this.paper.hidden = false;
+        // Keep the pen's screen-to-page mapping stationary during the transition.
+        if(pageChanged) reveal(this.sheet,{opacity:.75});
         this.hit.hidden = !this.match;
         if (this.match) {
           const { x,y,w,h } = this.match;
           Object.assign(this.hit.style, rect(x,y,w,h));
           if (this.jump) {
-            v.x = Math.max(0, x - this.box.clientWidth / width * .3);
-            v.y = Math.max(0, y - this.box.clientHeight / height * .35);
+            const [sx,sy]=unturn(x,y,(4-turn)%4);
+            v.x = Math.max(0, sx - this.box.clientWidth / sw * .3);
+            v.y = Math.max(0, sy - this.box.clientHeight / sh * .35);
             this.jump = false;
           }
         }
-        this.box.scrollTo(v.x * width, v.y * height);
-        v.x = this.box.scrollLeft / this.canvas.clientWidth;
-        v.y = this.box.scrollTop / this.canvas.clientHeight;
+        this.box.scrollTo(v.x * sw, v.y * sh);
+        syncBookmark(this);
+        if(this===current()) updateEditPanel();
+        v.x = this.box.scrollLeft / this.sheet.clientWidth;
+        v.y = this.box.scrollTop / this.sheet.clientHeight;
         this.rendered = true; this.el.removeAttribute('aria-busy'); publish(); magnify();
         if(['highlight','underline','strike'].includes(mode)) content(this,v.page).catch(()=>{});
         save();
@@ -477,7 +656,10 @@
       } catch (err) {
         if (serial === this.serial) {
           this.el.removeAttribute('aria-busy');
-          notice('Sayfa görüntülenemedi. ' + err.message);
+          this.paper.hidden=true;
+          this.msg.hidden=false;
+          this.msg.textContent='Sayfa görüntülenemedi. ' + err.message;
+          this.msg.append(button('Tekrar dene','Sayfayı tekrar yükle',()=>this.render()));
         }
       }
     }
@@ -488,8 +670,7 @@
       ctx.clearRect(0,0,c.width,c.height);
       for (const line of this.lines()) this.paint(line);
     }
-    paint(line, from = 0) {
-      const c = this.ink, ctx = c.getContext('2d');
+    paint(line, from = 0, c = this.ink, ctx = c.getContext('2d')) {
       if (line.kind) return paintMark(ctx,line,c.width,c.height);
       ctx.globalAlpha = line.alpha ?? 1;
       ctx.lineWidth = c.width * (line.width || .003);
@@ -515,6 +696,15 @@
     }
     move(e) {
       const s = this.stroke;
+      if(!s && mode==='edit' && this.rendered) {
+        const line=markAt(this,...point(e,this.ink));
+        this.ink.style.cursor=line?'pointer':'';
+        this.shade.hidden=!line;
+        if(line) {
+          const {x,y,w,h}=bounds(line);
+          Object.assign(this.shade.style,rect(x,y,Math.max(w,.005),Math.max(h,.005)));
+        }
+      }
       if (!s || s.id !== e.pointerId) return;
       const [x,y] = point(e,this.ink);
       if (s.mode === 'focus') {
@@ -523,8 +713,18 @@
         Object.assign(this.shade.style,rect(Math.min(x,a), Math.min(y,b), Math.abs(x-a), Math.abs(y-b)));
       } else {
         this.draw();
-        s.mark = makeMark(s.mode,s.points[0],[x,y]);
-        this.paint(s.mark);
+        const rows=this.r.notes.ocr?.[this.view.page]||this.r.cache?.get(this.view.page)?.lines||[];
+        s.marks=selectionMarks(s.mode,s.points[0],[x,y],rows,this.ink);
+        const ctx=this.ink.getContext('2d'), W=this.ink.width,H=this.ink.height;
+        for(const m of s.marks) {
+          ctx.save();
+          ctx.fillStyle='#6366f12e';ctx.strokeStyle='#6366f1';
+          ctx.lineWidth=Math.max(1,W*.0015);
+          ctx.fillRect(m.x*W,m.y*H,m.w*W,m.h*H);
+          ctx.strokeRect(m.x*W,m.y*H,m.w*W,m.h*H);
+          ctx.restore();
+          this.paint(m);
+        }
       }
     }
     finish(e) {
@@ -533,43 +733,120 @@
       this.move(e);
       this.stroke = null;
       if (s.mode !== 'focus') {
-        if (s.mark.w < .003) return this.draw();
-        const rows=this.r.notes.ocr?.[this.view.page]||this.r.cache?.get(this.view.page)?.lines||[];
-        const m=s.mark;
-        const selected=rows.filter(r=>r.w>0 && r.x<m.x+m.w && r.x+r.w>m.x &&
-          r.y<m.y+m.h && r.y+r.h>m.y);
-        if(selected.length){
-          for(const r of selected){
-            const left=Math.max(r.x,m.x),right=Math.min(r.x+r.w,m.x+m.w);
-            this.lines().push({...m,x:left,y:r.y,w:right-left,h:r.h});
-          }
-        }else this.lines().push(m);
+        if(!s.marks?.length) return this.draw();
+        rememberInk(this);
+        this.lines().push(...s.marks);
         notesChanged(this);
+        content(this,this.view.page).catch(()=>{});
       } else if (this.shade.offsetWidth < 4 || this.shade.offsetHeight < 4) this.shade.hidden = true;
     }
   }
   function rect(x,y,w,h) {
     return {left:x*100+'%', top:y*100+'%', width:w*100+'%', height:h*100+'%'};
   }
+  function unturn(x,y,turn) {
+    return [[x,y],[y,1-x],[1-x,1-y],[1-y,x]][turn];
+  }
   function point(e, c) {
     const r = c.getBoundingClientRect();
-    return [ (e.clientX-r.left)/r.width, (e.clientY-r.top)/r.height ].map(v => Math.max(0, Math.min(1,v)));
+    return unturn((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,+c.dataset.turn||0).map(v => Math.max(0, Math.min(1,v)));
+  }
+  // The central field stays flat for reading. A precomputed radial displacement
+  // samples progressively farther from the centre near the bevel, without CPU
+  // pixel readback during pointer movement.
+  const glass=lens.querySelector('canvas'), glassCtx=glass.getContext('2d');
+  const lensZoom=2.5, sampleWidth=280/lensZoom, density=glass.width/sampleWidth;
+  let detailTimer, detail, pendingDetail, opticsReady=false;
+  function initOptics(){
+    if(opticsReady) return;
+    const map=element('canvas'), n=map.width=map.height=560;
+    const ctx=map.getContext('2d'), pixels=ctx.createImageData(n,n);
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++){
+      const i=(y*n+x)*4, u=(x+.5-n/2)/224, v=(y+.5-n/2)/224;
+      const r2=u*u+v*v, bend=Math.min(118,15*r2*r2+103*r2**7);
+      pixels.data[i]=128+u*bend;
+      pixels.data[i+1]=128+v*bend;
+      pixels.data[i+3]=255;
+    }
+    ctx.putImageData(pixels,0,0);
+    $('#pdfLensRefraction feImage').setAttribute('href',map.toDataURL());
+    opticsReady=true;
+  }
+  function cancelDetail(){
+    clearTimeout(detailTimer);
+    pendingDetail?.job?.cancel();
+    pendingDetail=null;
+  }
+  function stopDetail(){
+    cancelDetail();
+    detail=null;
+  }
+  function toggleLens(show) {
+    if(!show) stopDetail();
+    if (show===lens.classList.contains('visible')) return;
+    lens.classList.toggle('visible',show);
+  }
+  // Rasterise a small patch directly from the PDF instead of enlarging a
+  // screen bitmap. Cache extra space on each side for small pointer movements.
+  const tileSize=896;
+  function covers(tile,p,x,y){
+    return tile && tile.source===p.canvas &&
+      Math.max(Math.abs(tile.x-x),Math.abs(tile.y-y)) <= (tileSize-glass.width)/2;
+  }
+  function requestDetail(p,x,y,w,h){
+    if(covers(pendingDetail,p,x,y)) return;
+    clearTimeout(detailTimer);
+    pendingDetail?.job?.cancel();
+    const tile=pendingDetail={source:p.canvas,x,y};
+    detailTimer=setTimeout(async()=>{
+      try{
+        const page=await p.r.pdf.getPage(p.view.page);
+        if(pendingDetail!==tile || tile.source!==p.canvas || !p.rendered) return;
+        const viewport=page.getViewport({scale:w/page.getViewport({scale:1}).width});
+        const canvas=tile.canvas=element('canvas');
+        canvas.width=canvas.height=tileSize;
+        tile.job=page.render({canvas,viewport,transform:[1,0,0,h/viewport.height,tileSize/2-x,tileSize/2-y]});
+        await tile.job.promise;
+        if(pendingDetail!==tile || tile.source!==p.canvas || !p.rendered) return;
+        detail=tile;
+        pendingDetail=null;
+        magnify();
+      }catch(error){
+        if(error.name!=='RenderingCancelledException') console.warn('Büyüteç sayfa önizlemesini kullanıyor.',error);
+      }finally{if(pendingDetail===tile) pendingDetail=null;}
+    },85);
   }
   function magnify() {
-    lens.hidden = true;
-    if (!(held || mode === 'lens') || !pointer) return;
+    if (!root.open || !(held || mode === 'lens') || !pointer) return toggleLens(false);
     const target=document.elementFromPoint(pointer.clientX,pointer.clientY);
-    const p = panels.find(p => !p.paper.hidden && p.ink === target);
-    if (!p) return;
-    const [x,y] = point(pointer,p.ink);
-    const ctx = lens.getContext('2d');
-    ctx.fillStyle = 'white';
-    ctx.fillRect(0,0,400,400);
-    const size = 80*p.canvas.width/p.canvas.clientWidth;
-    for (const c of [p.canvas,p.ink]) ctx.drawImage(c,x*c.width-size/2,y*c.height-size/2,size,size,0,0,400,400);
-    lens.style.left = pointer.clientX+'px';
-    lens.style.top = pointer.clientY+'px';
-    lens.hidden = false;
+    const p=panels.find(p=>p.rendered && p.ink===target);
+    if(!p) return toggleLens(false);
+    initOptics();
+    const [u,v]=point(pointer,p.ink);
+    const w=p.canvas.clientWidth*density,h=p.canvas.clientHeight*density;
+    const x=u*w,y=v*h,half=glass.width/2;
+    const ctx=glassCtx;
+    ctx.fillStyle='#eceef2';
+    ctx.fillRect(0,0,glass.width,glass.height);
+    ctx.save();
+    ctx.translate(half-x,half-y);
+    ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
+    if(covers(detail,p,x,y)){
+      if(pendingDetail) cancelDetail();
+      ctx.drawImage(detail.canvas,detail.x-tileSize/2,detail.y-tileSize/2);
+      for(const line of p.lines()) p.paint(line,0,{width:w,height:h},ctx);
+    }else{
+      for(const c of [p.canvas,p.ink]) ctx.drawImage(c,0,0,w,h);
+      requestDetail(p,x,y,w,h);
+    }
+    ctx.restore();
+    const cx=Math.max(117,Math.min(innerWidth-117,pointer.clientX));
+    const cy=Math.max(117,Math.min(innerHeight-117,pointer.clientY));
+    glass.style.transform='scale(.5) rotate('+((p.view.turn||0)*90)+'deg)';
+    lens.style.transform='translate3d('+(cx-116)+'px,'+(cy-116)+'px,0)';
+    lens.style.setProperty('--glint-x',(35-17*cx/innerWidth)+'%');
+    lens.style.setProperty('--glint-y',(18-10*cy/innerHeight)+'%');
+    toggleLens(true);
   }
 
   let observer, generation = 0, query = '', thumbJobs = new Map();
@@ -581,11 +858,25 @@
     side.replaceChildren();
     const p = current();
     side.hidden = !state.panel || !p;
+    const rail=$('.rail');
+    const opening=rail.hidden && !side.hidden;
+    rail.hidden=side.hidden;
+    $('[data-act=sidebar]').setAttribute('aria-expanded',!side.hidden);
+    if(!opening && side.className!==state.panel) reveal(side,{opacity:.25,translate:'0 5px'});
+    const nav=rail.querySelector('nav');
+    const position=['pages','outline','notes'].indexOf(state.panel);
+    nav.classList.toggle('selected',position!==-1);
+    if(position!==-1) nav.style.setProperty('--selected',position);
+    for(const b of nav.children) b.setAttribute('aria-pressed',b.dataset.panel===state.panel);
     side.className = state.panel;
     root.querySelectorAll('[data-panel]').forEach(b => b.classList.toggle('active',b.dataset.panel === state.panel));
+    for(const b of root.querySelectorAll('[data-panel=search]')) b.setAttribute('aria-expanded',state.panel==='search');
     if (!p?.r || side.hidden) return;
+    side.scrollTop=0;
     if (state.panel === 'pages') thumbnails(p);
     if (state.panel === 'marks') bookmarks(p);
+    if (state.panel === 'outline') run(outline(p,generation));
+    if (state.panel === 'notes') studyNotes(p);
     if (state.panel === 'search') advancedSearch(p);
     toolsPanel(p);
   }
@@ -594,16 +885,21 @@
     if (!p?.r || state.panel !== 'pages') return;
     const { marks, ink } = p.r.notes;
     const n=p.view.page;
-    const label=i=>i+(marked.has(i)?'  ◆':'')+(ink[i]?.length?'  ✎':'');
+    const label=i=>'Sayfa '+i+(marked.has(i)?'  ◆':'')+(ink[i]?.length?'  ✎':'');
     const marked=new Set(marks.map(m=>m.page));
     if(init) for(let i=0;i<side.children.length;i++) side.children[i].lastChild.textContent=label(i+1);
     const active=side.children[n-1];
     if(!active) return;
-    side.children[side.activeThumb-1]?.classList.remove('active');
+    const previous=side.children[side.activeThumb-1];
+    previous?.classList.remove('active');
+    previous?.removeAttribute('aria-current');
     active.classList.add('active');
+    active.setAttribute('aria-current','page');
     side.activeThumb=n;
     if(!init && active.lastChild.textContent!==label(n)) active.lastChild.textContent=label(n);
-    if(scroll) active.scrollIntoView({block:'nearest'});
+    if(scroll) active.scrollIntoView({
+      block:'nearest',behavior:!init && !reducedMotion.matches && Math.abs((previous?.dataset.n||0)-n)===1?'smooth':'instant'
+    });
   }
   function thumbnails(p) {
     const gen = generation;
@@ -660,7 +956,10 @@
     }, {root:side,rootMargin:'240px'});
     const frag = document.createDocumentFragment();
     for (let n=1;n<=p.r.pdf.numPages;n++) {
-      const el = button('', 'Sayfa '+n, () => p.go(n));
+      const el = button('', 'Sayfa '+n, () => {
+        p.go(n);
+        if (matchMedia('(max-width:520px)').matches) panel('');
+      });
       el.className = 'thumb';
       el.dataset.n = n;
       el.append(element('span'));
@@ -669,6 +968,53 @@
     }
     side.append(frag);
     updateBadges(true,true);
+  }
+  async function outline(p,gen) {
+    const pdf=p.r.pdf, tree=await pdf.getOutline();
+    if(gen!==generation) return;
+    function append(items,depth) {
+      for(const item of items) {
+        const b=button(item.title,item.title,()=>run((async()=>{
+          const dest=typeof item.dest==='string' ? await pdf.getDestination(item.dest) : item.dest;
+          if(!dest) return notice('Bu başlığın sayfa bağlantısı yok.');
+          const n=Number.isInteger(dest[0]) ? dest[0] : await pdf.getPageIndex(dest[0]);
+          if(gen===generation) p.go(n+1);
+        })()));
+        b.style.paddingLeft=10+Math.min(depth,6)*12+'px';
+        side.append(b);
+        append(item.items||[],depth+1);
+      }
+    }
+    if(tree?.length) append(tree,0);
+    else side.append(element('p','','Bu PDF’de içindekiler tablosu yok.'));
+  }
+  function studyNotes(p) {
+    const field=element('input');
+    field.placeholder='Bu sayfaya kısa not ekle…';
+    field.maxLength=2000;
+    const add=button('Not ekle','Etkin sayfaya not ekle',()=>{
+      const text=field.value.trim();
+      if(!text || !p.rendered) return;
+      rememberInk(p);
+      const h=.039*p.ink.width/p.ink.height;
+      const n=p.lines().filter(l=>l.kind==='note').length;
+      p.lines().push({kind:'note',text,x:.04+(n%16)*.055,y:Math.min(1-h,.04+Math.floor(n/16)*h*1.3),w:.039,h,color:'#152546'});
+      notesChanged(p);
+    });
+    field.onkeydown=e=>{if(e.key==='Enter') add.click();};
+    side.append(field,add);
+    for(const [page,lines] of Object.entries(p.r.notes.ink)) for(const l of lines) {
+      if(l.kind!=='note') continue;
+      const row=element('div','mark');
+      row.append(button(page+' · '+l.text,l.text,()=>p.go(+page,{...l})),
+        button('×','Notu sil',()=>{
+          if(+page!==p.view.page) p.go(+page);
+          rememberInk(p);
+          lines.splice(lines.indexOf(l),1);
+          notesChanged(p);
+        }));
+      side.append(row);
+    }
   }
   function bookmarks(p) {
     const list = p.r.notes.marks;
@@ -693,22 +1039,119 @@
   }
   const fold = s => s.replace(/[İIı]/g,'i').toLowerCase().replace(/\s/g,' ');
   function setMode(next) {
+    panels.forEach(p=>{p.ink.style.cursor='';if(mode==='edit') p.shade.hidden=true;});
     mode = next;
     root.dataset.mode = mode;
     if(['highlight','underline','strike'].includes(mode)) for(const p of panels) if(p.r) content(p,p.view.page).catch(()=>{});
     root.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active',b.dataset.mode === mode));
     root.querySelectorAll('[data-mode-tool]').forEach(b=>b.classList.toggle('active',b.dataset.modeTool===mode));
     if (mode !== 'focus') panels.forEach(p => p.shade.hidden = true);
+    updateEditPanel();
     magnify();
   }
-  function undo() {
+  // Page snapshots share immutable lines. One eraser drag may arrive in many frames.
+  function historyFor(p) {
+    const histories = p.r.histories ??= new Map();
+    const page = p.view.page;
+    if (!histories.has(page)) histories.set(page,{undo:[],redo:[]});
+    return histories.get(page);
+  }
+  function rememberInk(p, gesture) {
+    const h = historyFor(p);
+    if (gesture && h.gesture === gesture) return;
+    h.gesture = gesture;
+    h.undo.push(p.lines().slice());
+    if (h.undo.length > 60) h.undo.shift();
+    h.redo.length = 0;
+  }
+  function inkAction(action) {
     const p = current();
-    if (p?.r && p.lines().pop()) notesChanged(p);
+    if (!p?.rendered || !root.open || root.querySelector('dialog[open]')) return;
+    const lines = p.lines(), h = historyFor(p);
+    if (action === 'clear') {
+      const keep = lines.filter(l=>l.kind);
+      if (keep.length === lines.length) return;
+      rememberInk(p);
+      p.r.notes.ink[p.view.page] = keep;
+    } else {
+      if (action==='undo' && !h.undo.length && lines.length && !h.redo.length) h.undo.push(lines.slice(0,-1));
+      if (!['undo','redo'].includes(action) || !h[action].length) return;
+      h.gesture = null;
+      h[action === 'undo' ? 'redo' : 'undo'].push(lines);
+      p.r.notes.ink[p.view.page] = h[action].pop();
+    }
+    notesChanged(p);
+  }
+
+  // Cut line segments at circle intersections, including sparse, fast strokes.
+  // Use page-width units on both axes so the eraser stays round at every zoom.
+  const inkBounds = new WeakMap();
+  function eraseInk(p, brush, gesture) {
+    const ratio = p.ink.height / p.ink.width;
+    const radius = brush.width / 2;
+    if (!(radius > 0) || !brush.points.length) return;
+    let lines = p.lines(), changed = false;
+    function cut(x,y) {
+      const next = [];
+      for (const line of lines) {
+        if (line.kind) { next.push(line); continue; }
+        const r = radius + (line.width || .003)/2, pts = line.points;
+        let box=inkBounds.get(line);
+        if(!box) { box=bounds(line); inkBounds.set(line,box); }
+        if(x+r<box.x || x-r>box.x+box.w || y+r/ratio<box.y || y-r/ratio>box.y+box.h) {
+          next.push(line);
+          continue;
+        }
+        let start = 0, head = null;
+        if (pts.length === 1 && Math.hypot(pts[0][0]-x,(pts[0][1]-y)*ratio) <= r) {
+          changed = true;
+          continue;
+        }
+        for (let i=1;i<pts.length;i++) {
+          const [ax,ay]=pts[i-1], [bx,by]=pts[i];
+          if (x+r<Math.min(ax,bx) || x-r>Math.max(ax,bx) ||
+              y+r/ratio<Math.min(ay,by) || y-r/ratio>Math.max(ay,by)) continue;
+          const dx=bx-ax, dy=(by-ay)*ratio, u=x-ax, v=(y-ay)*ratio;
+          const len=dx*dx+dy*dy;
+          const t=len ? (u*dx+v*dy)/len : 0;
+          const d=r*r-(u-t*dx)**2-(v-t*dy)**2;
+          if (d<=0) continue;
+          const span=len ? Math.sqrt(d/len) : 1;
+          if (t+span<=0 || t-span>=1) continue;
+          changed=true;
+          const at=k=>[ax+k*dx,ay+k*(by-ay)];
+          if (t-span>0) {
+            const part=pts.slice(start,i);
+            if (head) part.unshift(head);
+            part.push(at(t-span));
+            next.push({...line,points:part});
+          }
+          start=i;
+          head=t+span<1 ? at(t+span) : null;
+        }
+        if (!start) next.push(line);
+        else if (head) next.push({...line,points:[head,...pts.slice(start)]});
+      }
+      lines=next;
+    }
+    let [x,y]=brush.points[0];
+    cut(x,y);
+    for (const [a,b] of brush.points.slice(1)) {
+      const steps=Math.ceil(Math.hypot(a-x,(b-y)*ratio)/(radius*.6));
+      for (let i=1;i<=steps;i++) cut(x+(a-x)*i/steps,y+(b-y)*i/steps);
+      x=a; y=b;
+    }
+    if (changed) {
+      rememberInk(p,gesture);
+      p.r.notes.ink[p.view.page]=lines;
+      notesChanged(p);
+    }
   }
   function show() {
     if (root.open) return;
     state.open = true;
     root.showModal();
+    if(!opticsReady) requestIdleCallback(initOptics,{timeout:500});
     refresh();
   }
   function exit() {
@@ -720,70 +1163,117 @@
     refresh();
     sidebar();
   }
+  let railMotion;
   function panel(name) {
-    state.panel = name;
-    sidebar(); save();
-    side.querySelector('input')?.focus();
+    const rail=$('.rail'),opening=!!name,change=opening!==!!state.panel;
+    railMotion?.cancel();
+    railMotion=null;
+    state.panel=name;
+    save();
+    if(!change || reducedMotion.matches) {
+      sidebar(); publish();
+    } else {
+      if(opening) sidebar();
+      $('[data-act=sidebar]').setAttribute('aria-expanded',opening);
+      const distance=rail.offsetWidth+parseFloat(getComputedStyle($('.desk')).columnGap);
+      const frames=[
+        {marginRight:-distance+'px',translate:'-100% 0',opacity:0},
+        {marginRight:'0px',translate:'0 0',opacity:1}
+      ];
+      railMotion=rail.animate(opening?frames:frames.reverse(),{
+        duration:opening?360:290,easing:'cubic-bezier(.22,.75,.23,1)'
+      });
+      railMotion.onfinish=()=>{
+        railMotion=null;
+        if(!state.panel) sidebar();
+        publish();
+      };
+      publish();
+    }
+    if(opening) side.querySelector('input:not([type=file])')?.focus({preventScroll:true});
   }
   root.onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
     const {panel:name,mode:tool,act} = b.dataset;
-    if (name) panel(state.panel === name ? '' : name);
+    if (name && (name!==state.panel || !b.closest('nav'))) {
+      panel(state.panel===name ? (name==='search'?'pages':'') : name);
+    }
     if (tool) setMode(mode === tool ? '' : tool);
+    if (act === 'tools') {
+      state.tools=!state.tools;
+      b.setAttribute('aria-expanded',state.tools);
+      $('.tools').hidden=!state.tools;
+      if(state.tools) reveal($('.tools'),{opacity:0,translate:'0 -6px'});
+      save(); publish();
+    }
+    if (act === 'sidebar') {
+      if(state.panel) state.lastPanel=state.panel;
+      panel(state.panel?'':state.lastPanel||'pages');
+    }
     if (act === 'open') openFiles();
-    if (act === 'full') full();
     if (act === 'exit') exit();
-    if (act === 'undo') undo();
+    if (act === 'undo' || act === 'redo') inkAction(act);
     if (act === 'split') split();
     if (act === 'swap') {
-      if (state.sides[0] === state.sides[1]) {
-        const t = current().tab;
-        [t.second,t.view] = [t.view,t.second];
-      }
       state.sides.reverse();
-      state.active = 1-state.active;
+      state.views.reverse();
+      state.active=state.sides.length-1-state.active;
       refresh();
     }
   };
   root.oncancel = e => { e.preventDefault(); if (mode) setMode(''); else exit(); };
   let lensFrame;
+  function queueLens(){
+    if((held || mode==='lens')&&!lensFrame) lensFrame=requestAnimationFrame(()=>{lensFrame=0;magnify();});
+  }
   root.onpointermove = e => {
     pointer=e;
-    if((held || mode==='lens')&&!lensFrame) lensFrame=requestAnimationFrame(()=>{lensFrame=0;magnify();});
+    queueLens();
   };
-  root.onpointerleave = () => { pointer = null; lens.hidden = true; };
-  window.addEventListener('blur', () => { held = false; lens.hidden = true; });
+  root.onpointerleave = () => { pointer = null; toggleLens(false); };
+  window.addEventListener('blur', () => { held = false; pointer=null; toggleLens(false); });
   window.addEventListener('keyup', e => { if (e.code === 'KeyM') { held = false; magnify(); } });
   window.addEventListener('keydown', e => {
     if (!root.open) {
-      if (e.altKey && e.key === '5' && !window.PhotoStudio?.isOpen()) show();
+      if (e.altKey && e.key==='5' && !window.PhotoStudio?.isOpen() &&
+          !document.querySelector('#settingsModal:not(.is-hidden),#confirmModal:not(.is-hidden),body.is-task-flow')) {
+        e.preventDefault();
+        show();
+      }
       return;
     }
+    if (e.isComposing) return;
     if (e.key === 'F5' || (e.ctrlKey && e.code === 'KeyR')) return;
     const p = current();
     if (root.querySelector('dialog[open]')) return;
     const editing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
     if (!editing) e.stopPropagation();
     if (e.key === 'F11') full();
-    else if (e.ctrlKey && p && ['+','=','-','0'].includes(e.key)) p.zoom(e.key==='0'?1:p.view.zoom*(e.key==='-'?1/1.2:1.2));
+    else if (e.ctrlKey && p && ['+','=','-','0'].includes(e.key)) {
+      if(e.key==='0') p.view.fit=true;
+      p.zoom(e.key==='0'?1:p.view.zoom*(e.key==='-'?1/1.2:1.2));
+    }
     else if (e.ctrlKey && p && e.code==='KeyS') run(exportFile(p,e.shiftKey));
     else if (e.ctrlKey && e.key === 'Tab' && p) {
       const list = state.tabs;
       choose(list[(list.indexOf(p.tab)+(e.shiftKey?-1:1)+list.length)%list.length].id);
     } else if (e.ctrlKey && e.code === 'KeyO') openFiles();
     else if (e.ctrlKey && e.code === 'KeyF' && p) panel('search');
+    else if (e.key === 'Escape' && state.panel==='search') panel('pages');
     else if (e.key === 'Escape') { if(nativeFull || document.fullscreenElement) full(); else if (mode) setMode(''); else exit(); }
     else if (!p || editing) return;
-    else if (e.ctrlKey && e.code === 'KeyZ') undo();
-    else if (e.code === 'KeyM' && !e.ctrlKey && !e.altKey) { held = true; magnify(); }
+    else if (e.ctrlKey && ['KeyZ','KeyY'].includes(e.code)) inkAction(e.shiftKey || e.code==='KeyY' ? 'redo' : 'undo');
+    else if (e.code === 'KeyM' && !e.ctrlKey && !e.altKey) { if(!held){held=true;magnify();} }
     else if (['PageDown','ArrowRight'].includes(e.key)) p.go(p.view.page+1);
     else if (['PageUp','ArrowLeft'].includes(e.key)) p.go(p.view.page-1);
     else return;
     e.stopPropagation();
     e.preventDefault();
   },true);
-  root.addEventListener('keydown', e => e.stopPropagation());
+  root.addEventListener('keydown', e => {
+    if(e.key!=='F5' && !((e.ctrlKey||e.metaKey) && e.code==='KeyR')) e.stopPropagation();
+  });
   const bridge=window.__TAURI__, handles=new Map(), libraries=new Map();
   const vendor = new URL('vendor/pdf-tools/',document.baseURI).href;
   function library(file) {
@@ -805,10 +1295,10 @@
       await addFiles(await Promise.all(list.map(async handle=>Object.assign(await handle.getFile(),{handle}))));
     } catch(e){if(e.name!=='AbortError') picker.click();}
   }
-  function ask(label,value='',secret=false,remove=false) {
+  function ask(label,value='',secret=false,remove=false,type='text') {
     return new Promise(resolve=>{
       const d=element('dialog','pdfPrompt'), form=element('form'), field=element('input');
-      field.type=secret?'password':'text'; field.value=value; field.autocomplete='off';
+      field.type=secret?'password':type; field.value=value; field.autocomplete='off';
       field.maxLength=secret?256:2000;
       field.setAttribute('aria-label',label);
       form.method='dialog';
@@ -817,18 +1307,17 @@
       if(remove) form.append(button('Sil','Sil',e=>{e.preventDefault();d.close('delete');}));
       d.append(form); root.append(d);
       d.onclose=()=>{resolve(d.returnValue==='ok'?field.value:d.returnValue==='delete'?false:null); d.remove();};
-      d.showModal(); field.focus(); field.select();
+      d.showModal(); field.focus(); if(type!=='color') field.select();
     });
   }
   let nativeFull=false;
   function full(){
     if(bridge?.window){
       run(bridge.window.getCurrentWindow().setFullscreen(!nativeFull).then(()=>{
-        nativeFull=!nativeFull; $('[data-act=full]').textContent=nativeFull?'Tam ekrandan çık':'Tam ekran';
+        nativeFull=!nativeFull;
       }));
     } else run(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen());
   }
-  document.addEventListener('fullscreenchange',()=>{$('[data-act=full]').textContent=document.fullscreenElement?'Tam ekrandan çık':'Tam ekran';});
   let frame,origin;
   async function updateOrigin(){
     const win=bridge?.window?.getCurrentWindow();
@@ -839,30 +1328,52 @@
     } catch {origin=null;}
     publish();
   }
+  function canUndo(p,h){
+    return !!h.undo.length || (!h.redo.length && !!p.r.notes.ink[p.view.page]?.length);
+  }
+  const undoButton=$('[data-act=undo]'),redoButton=$('[data-act=redo]');
   function publish(){
+    const pane=current();
+    const history=pane?.rendered && historyFor(pane);
+    undoButton.disabled=!history || !canUndo(pane,history);
+    redoButton.disabled=!history || !history.redo.length;
     if(!bridge?.event || frame) return;
     frame=requestAnimationFrame(()=>{
       frame=0;
       const areas=[];
-      if(root.open && !document.hidden && !root.querySelector('dialog[open]')) panels.forEach((p,index)=>{
+      const rail=$('.rail');
+      const covered=!rail.hidden && getComputedStyle(rail).position==='absolute'
+        ? rail.getBoundingClientRect().right : 0;
+      if(root.open && !railMotion && !document.hidden && !root.querySelector('dialog[open]')) panels.forEach((p,index)=>{
         if(!p.rendered) return;
         const r=p.paper.getBoundingClientRect(), b=p.box.getBoundingClientRect();
         const dx=origin?.x??screenX+(outerWidth-innerWidth)/2, dy=origin?.y??screenY+outerHeight-innerHeight-(outerWidth-innerWidth)/2;
-        areas.push({index,id:p.tab.id,page:p.view.page,x:dx+r.left,y:dy+r.top,w:r.width,h:r.height,
-          left:dx+Math.max(b.left,r.left),right:dx+Math.min(b.right,r.right),
+        const history=historyFor(p);
+        areas.push({index,active:p===current(),canUndo:canUndo(p,history),canRedo:!!history.redo.length,turn:p.view.turn||0,id:p.tab.id,page:p.view.page,x:dx+r.left,y:dy+r.top,w:r.width,h:r.height,
+          left:dx+Math.max(covered,b.left,r.left),right:dx+Math.min(b.right,r.right),
           top:dy+Math.max(b.top,r.top),bottom:dy+Math.min(b.bottom,r.bottom)});
       });
       bridge.event.emit('pdf:areas',areas).catch(()=>{});
     });
   }
   if(bridge?.event){
-    bridge.event.listen('pdf:stroke',({payload:{index,id,page,line}})=>{
+    bridge.event.listen('pdf:action',({payload})=>{
+      const p=current();
+      if (p?.rendered && payload.id===p.tab.id && payload.page===p.view.page) inkAction(payload.action);
+    });
+    bridge.event.listen('pdf:stroke',({payload:{index,id,page,line,erase,gesture,turn=0}})=>{
       const p=panels[index];
-      if(p?.tab.id!==id || p.view.page!==page || !p.rendered) return;
+      if(!root.open || p?.tab.id!==id || p.view.page!==page || !p.rendered || root.querySelector('dialog[open]')) return;
+      if ((p.view.turn||0)!==turn) return;
+      activate(index);
+      if (turn) line.points=line.points.map(([x,y])=>unturn(x,y,turn));
+      if (erase) return eraseInk(p,line,gesture);
+      rememberInk(p);
       p.lines().push(line);
+      publish();queueLens();
       persistNotes(p).catch(()=>notice('Çizim kaydedilemedi.'));
       for(const q of panels) if(q.r===p.r && q.view.page===page && q.rendered) q.paint(line);
-      if(current()?.r===p.r && current().view.page===page) updateBadges();
+      if(current()?.r===p.r && current().view.page===page) {updateBadges();updateEditPanel();}
     });
     for(const name of ['overlay:ready','overlay:state']) bridge.event.listen(name,publish);
     bridge.window?.getCurrentWindow().onMoved(updateOrigin);
@@ -875,6 +1386,50 @@
   function makeMark(kind,[x,y],[a,b]){
     return {kind,x:Math.min(x,a),y:Math.min(y,b),w:Math.abs(x-a),h:Math.max(.012,Math.abs(y-b)),
       color:kind==='highlight'?'#ffdc24':'#dc3545'};
+  }
+  function updateEditPanel(){
+    const help=side.querySelector('.edit-help'),p=current();
+    if(!help||!p?.r) return;
+    const tips={
+      underline:'Metnin ilk harfinden sonuna sürükle. Mavi alan seçimini, kırmızı çizgi alt sınırı gösterir.',
+      strike:'Üstünü çizeceğin metin boyunca sürükle. Kırmızı çizgi seçili satırın ortasından geçer.',
+      highlight:'Vurgulamak istediğin metnin üzerinde sürükle.',
+      edit:'Sayfadaki işarete veya aşağıdaki adına tıkla. Rengini, not metnini değiştirebilir veya işareti silebilirsin.',
+      note:'Notu eklemek istediğin yere tıkla.',text:'Metin eklemek istediğin yere tıkla.'
+    };
+    help.replaceChildren(element('p','',tips[mode]||'Bir araç seç. Esc ile seçimden çıkabilirsin.'));
+    if(mode!=='edit') return;
+    if(!p.lines().length) help.append(element('p','','Bu sayfada henüz işaret yok.'));
+    for(const [i,line] of p.lines().entries()){
+      const title=(i+1)+' · '+(line.text||labels[line.kind]||'Kalem çizimi');
+      const b=button(title,title,()=>run(editAt(p,[0,0],line)));
+      b.style.borderLeft='3px solid '+line.color;
+      help.append(b);
+    }
+  }
+  function selectionMarks(kind,start,end,rows,canvas) {
+    let [x,y]=start,[u,v]=end;
+    const base=makeMark(kind,start,end);
+    if(Math.hypot((u-x)*canvas.clientWidth,(v-y)*canvas.clientHeight)<3) return [];
+    const hits=rows.filter(r=>r.h>0 && r.h<.25 && r.w>0 && r.y<=Math.max(y,v)+.002 &&
+      r.y+r.h>=Math.min(y,v)-.002 && (Math.abs(v-y)>r.h || (r.x<=Math.max(x,u) && r.x+r.w>=Math.min(x,u))))
+      .sort((a,b)=>a.y-b.y || a.x-b.x);
+    if(!hits.length) {
+      if(base.w<.003) return [];
+      if(kind!=='highlight') {
+        base.h=Math.min(.06,18/Math.max(canvas.clientHeight,1));
+        base.y=Math.max(0,Math.min(1-base.h,y-base.h*(kind==='underline'?.9:.5)));
+      }
+      return [base];
+    }
+    if(v<y) [x,u]=[u,x];
+    const multiline=hits.at(-1).y-hits[0].y>hits[0].h*.6;
+    return hits.flatMap(r=>{
+      const a=multiline?(r.y-hits[0].y<r.h*.55?x:0):Math.min(x,u);
+      const b=multiline?(hits.at(-1).y-r.y<r.h*.55?u:1):Math.max(x,u);
+      const left=Math.max(a,r.x),right=Math.min(b,r.x+r.w);
+      return right-left<.001?[]:[{...base,x:left,w:right-left,y:r.y,h:r.h}];
+    });
   }
   function bounds(l){
     if(l.kind) return l;
@@ -896,23 +1451,38 @@
     }else ctx.fillRect(x,y+h*(l.kind==='underline'?.95:.5),w,Math.max(1,W*.0024));
     ctx.restore();
   }
-  async function editAt(p,[x,y]){
-    const list=p.lines(), kind=mode;
-    const hit=list.findLast(l=>{
-      const b=bounds(l);
-      return x>=b.x-.004 && x<=b.x+b.w+.004 && y>=b.y-.004 && y<=b.y+b.h+.004;
+  function markAt(p,x,y) {
+    const W=p.ink.clientWidth,H=p.ink.clientHeight;
+    return p.lines().findLast(l=>{
+      const b=bounds(l),pad=6+(l.width||0)*W/2;
+      if(x<b.x-pad/W || x>b.x+b.w+pad/W || y<b.y-pad/H || y>b.y+b.h+pad/H) return false;
+      if(l.kind) return true;
+      return l.points.some(([a,b],i)=>{
+        const [c,d]=l.points[i-1]||[a,b];
+        const dx=(a-c)*W,dy=(b-d)*H,u=(x-c)*W,v=(y-d)*H;
+        const t=Math.max(0,Math.min(1,(u*dx+v*dy)/(dx*dx+dy*dy||1)));
+        return Math.hypot(u-dx*t,v-dy*t)<=pad;
+      });
     });
+  }
+  async function editAt(p,[x,y],target){
+    const list=p.lines(), kind=mode;
+    const hit=target||markAt(p,x,y);
+    if(!hit && kind==='edit') return notice('Düzenlemek için bir işaretin üzerine tıkla veya soldaki listeden seç.');
     if(hit && (!kind||kind==='edit'||kind===hit.kind)){
       if(hit.text){
         const t=await ask(labels[hit.kind],hit.text,false,true);
         if(t===null) return;
+        if(t!==false && !t.trim()) return;
+        rememberInk(p);
         if(t===false) list.splice(list.indexOf(hit),1);
-        else if(t.trim()) hit.text=t.trim();
+        else list[list.indexOf(hit)]={...hit,text:t.trim()};
       }else if(kind==='edit'){
-        const color=await ask('Renk (#RRGGBB)',hit.color,false,true);
+        const color=await ask((labels[hit.kind]||'Kalem')+' · Renk seç',hit.color,false,true,'color');
+        if(color!==false && !/^#[0-9a-f]{6}$/i.test(color)) return;
+        rememberInk(p);
         if(color===false) list.splice(list.indexOf(hit),1);
-        else if(/^#[0-9a-f]{6}$/i.test(color)) hit.color=color;
-        else return;
+        else list[list.indexOf(hit)]={...hit,color};
       }else return;
     }else if(['note','text'].includes(kind)){
       const text=(await ask(labels[kind]))?.trim();
@@ -920,6 +1490,7 @@
       const ratio=p.ink.width/p.ink.height, h=(kind==='note'?.039:.028)*ratio;
       const ctx=p.ink.getContext('2d');ctx.font='22.4px sans-serif';
       const w=kind==='note'?.039:Math.min(1,ctx.measureText(text).width/1000+.004);
+      rememberInk(p);
       list.push({kind,text,x:Math.min(x,1-w),y:Math.min(y,1-h),w,h,color:'#152546'});
     }else return;
     notesChanged(p);
@@ -1058,9 +1629,9 @@
     ocrQueue=job.catch(()=>{});
     return job;
   }
-  function gemini(prompt,image=null){
+  function gemini(prompt,image=null,mime=null,model=null){
     if(!bridge?.core) throw Error('Gemini için masaüstü uygulamasını aç.');
-    return bridge.core.invoke('pdf_gemini',{prompt,image});
+    return bridge.core.invoke('pdf_gemini',{prompt,image,mime,model});
   }
   async function scan(p,n,online=false){
     const page=await p.r.pdf.getPage(n), unit=page.getViewport({scale:1});
@@ -1221,7 +1792,9 @@
       check.onchange=()=>{filters[k]=check.checked;field.oninput();};
       el.append(check,label);opts.append(el);
     }
-    side.append(field,opts,status,results);
+    const bar=element('search','search-bar glass-bar');
+    bar.append(field,icon(button('','Aramayı kapat',()=>panel('pages')),'close'));
+    side.append(bar,opts,status,results);
     let timer;
     field.oninput=()=>{
       clearTimeout(timer);
@@ -1322,6 +1895,8 @@
         b.dataset.modeTool=kind;
         b.classList.toggle('active',kind===mode);
       }
+      side.append(element('div','edit-help'));
+      updateEditPanel();
     }
     if(state.panel==='read'){
       action('Sayfayı oku',()=>speak(p,p.view.page,false));
@@ -1334,7 +1909,7 @@
     }
     if(state.panel==='ocr'){
       const result=element('textarea'),status=element('p');
-      result.readOnly=true;result.placeholder='Tanınan metin';
+      result.readOnly=true;result.placeholder='Tanınan metin';result.setAttribute('aria-label','Tanınan metin');
       result.value=p.r.notes.ocr?.[p.view.page]?.map(r=>r.text).join('\n')||'';
       async function process(online,all){
         const first=all?1:p.view.page,last=all?p.r.pdf.numPages:first;
@@ -1345,7 +1920,10 @@
         for(let n=first;n<=last && result.isConnected;n++){
           if(all && (await content(p,n)).some(r=>r.text.trim())) continue;
           status.textContent='Taranıyor · '+n+'/'+last;
-          try{result.value=(await scan(p,n,online)).map(r=>r.text).join('\n');}
+          try{
+            const rows=await scan(p,n,online);
+            if(p.view.page===n) result.value=rows.map(r=>r.text).join('\n');
+          }
           catch(e){if(!all){status.textContent='';throw e;}missed++;}
         }
         status.textContent=missed?missed+' sayfa okunamadı.':'Tamamlandı';
@@ -1354,19 +1932,111 @@
       action('Sayfayı tara',()=>process(false,false));
       action('Metinsiz sayfaları tara',()=>process(false,true));
       action('Sayfayı Gemini ile tara',()=>process(true,false));
-      side.append(status,result);
+      const bar=element('div','ocr-status');
+      bar.append(status,controlCopy());
+      function controlCopy(){
+        return icon(button('','Metni kopyala',()=>result.value
+          ? run(navigator.clipboard.writeText(result.value).then(()=>notice('Metin kopyalandı.')))
+          : notice('Önce sayfayı tara.')),'copy');
+      }
+      side.append(bar,result);
     }
-    if(state.panel==='ai') assistantPanel(p,action);
+    if(state.panel==='ai') run(assistantPanel(p,generation));
   }
-  function assistantPanel(p,action){
-    const log=element('div','conversation'),field=element('textarea'),status=element('p');
-    const history=p.r.history??=[];
-    field.placeholder='Belgeye sor…';
+  async function assistantPanel(p,gen){
+    const key='chat:'+p.tab.id;
+    const freshChat=()=>({entries:[],draft:''});
+    const canPersist=()=>!p.r.protected && window.shouldSaveChatHistory?.()!==false;
+    const persist=canPersist();
+    const scope=persist?'chats':'temporaryChats';
+    const chats=p.r[scope]??=(persist && await storage('notes',key))||{items:[freshChat()],index:0};
+    if(gen!==generation) return;
+    const chat=chats.items[chats.index],history=chat.entries;
+    const keep=()=>{
+      if(persist && canPersist()) run(storage('notes',key,'put',{index:chats.index,items:chats.items.map(({entries})=>({entries}))}));
+    };
+    const control=(name,title,fn)=>icon(button('',title,fn),name);
+    const head=element('div','ai-head glass-bar'),drawer=element('div','ai-history glass-bar');
+    const logo=element('img');logo.src='logo.png';logo.alt='';
+    const log=element('div','conversation'),field=element('textarea'),status=element('div','ai-status');
+    const chips=element('div','ai-chips'),box=element('div','ai-box glass-bar'),row=element('div','ai-actions');
+    const file=element('input'),attachment=element('div','ai-file');
+    file.type='file';file.hidden=true;file.accept='image/jpeg,image/png,image/webp,application/pdf';
+    file.onchange=()=>{
+      const f=file.files[0]; if(!f) return;
+      if(f.size>10*1024*1024 || !file.accept.split(',').includes(f.type)) {
+        file.value=''; return notice('En fazla 10 MB boyutunda bir PDF, JPEG, PNG veya WebP seç.');
+      }
+      chat.file=f;showFile();
+    };
+    function showFile(){
+      attachment.hidden=!chat.file;
+      attachment.replaceChildren();
+      if(chat.file) attachment.append(element('span','',chat.file.name),control('close','Eki kaldır',()=>{
+        delete chat.file;file.value='';showFile();
+      }));
+    }
+    showFile();
+    function switchChat(i){
+      if(p.r.busy) return notice('Yanıt hazır olunca sohbeti değiştirebilirsin.');
+      chats.index=i;keep();sidebar();
+    }
+    drawer.hidden=true;
+    const toggle=control('history','Sohbet geçmişi',()=>{
+      drawer.hidden=!drawer.hidden;
+      toggle.setAttribute('aria-expanded',!drawer.hidden);
+      drawer.replaceChildren();
+      chats.items.forEach((c,i)=>{
+        const title=c.entries[0]?.question||'Yeni sohbet';
+        const b=button(title,title,()=>switchChat(i));
+        b.classList.toggle('active',i===chats.index);drawer.append(b);
+      });
+      reveal(drawer,{opacity:0,translate:'0 -6px'});
+    });
+    head.append(logo,element('strong','','AI Stüdyo'),toggle,control('chat','Yeni sohbet',()=>{
+      if(p.r.busy) return;
+      if(history.length || field.value || chat.file) {chats.items.unshift(freshChat());switchChat(0);}
+      else field.focus();
+    }),control('sidebar','Paneli daralt',()=>panel('')));
+    field.placeholder='Bir şey sor…'; field.rows=2; field.value=chat.draft||'';
+    field.oninput=()=>{chat.draft=field.value;field.style.height='auto';field.style.height=Math.min(130,field.scrollHeight)+'px';};
+    const models=element('select');
+    models.dataset.native='';models.setAttribute('aria-label','Gemini modeli');
+    function listModels(items=[]){
+      const values=new Map([['','Gemini · Otomatik'],['gemini-flash-lite-latest','Flash Lite'],['gemini-flash-latest','Flash']]);
+      for(const m of items) if(m.kind==='chat' && m.id.startsWith('gemini-') && !values.has(m.id)) values.set(m.id,m.label);
+      models.replaceChildren(...Array.from(values,([id,name])=>new Option(name,id)));
+      if(values.has(p.r.model)) models.value=p.r.model;
+    }
+    listModels(p.r.models);
+    models.onchange=()=>p.r.model=models.value;
+    const refreshModels=control('refresh','Modelleri yenile',()=>run((async()=>{
+      if(!window.desktopAI?.listModels) return notice('Modelleri masaüstü uygulamasında yenileyebilirsin.');
+      refreshModels.disabled=true;
+      try{
+        const result=await window.desktopAI.listModels(true);
+        listModels(p.r.models=result.models);notice(result.live?'Modeller güncellendi.':'Varsayılan modeller yüklendi.');
+      }finally{refreshModels.disabled=false;}
+    })()));
+    const submit=control('send','Gönder',()=>run(send(false)));
+    submit.append(element('span','sr-only','Gönder'));
+    row.append(control('attach','Görsel veya PDF ekle',()=>file.click()),file,refreshModels,models,submit);
+    chips.append(button('Özetle','Belgeyi özetle',()=>run(send(true))));
+    for(const [label,text] of [['Soru çöz','Bu sayfadaki soruyu adım adım açıkla.'],['Plan yap','Bu belgeye göre 7 günlük çalışma planı hazırla.']]){
+      chips.append(button(label,text,()=>{field.value=text;field.oninput();field.focus();}));
+    }
+    box.append(attachment,field,row);
+    side.append(head,drawer,log,status,chips,box);
     function render(){
       log.replaceChildren();
+      if(!history.length && !chat.pending){
+        const welcome=element('div','ai-welcome');
+        welcome.append(element('span','','✦'),element('h2','','Nereden başlayalım?'),element('p','','PDF’yi özetle, bir soru sor veya çalışma planı hazırla.'));
+        log.append(welcome);
+      }
       for(const entry of history){
         log.append(element('strong','',entry.question));
-        const answer=element('div');
+        const answer=element('div','ai-answer');
         for(const part of entry.text.split(/(\[\d+\])/)){
           const n=Number(part.slice(1,-1));
           if(/^\[\d+\]$/.test(part)&&entry.sources.includes(n)){
@@ -1377,25 +2047,38 @@
             })())));
           }else answer.append(part);
         }
-        log.append(answer);
+        const copy=control('copy','Yanıtı kopyala',()=>run(navigator.clipboard.writeText(entry.text).then(()=>notice('Yanıt kopyalandı.'))));
+        copy.append('Kopyala');log.append(answer,copy);
       }
+      if(chat.pending) log.append(element('strong','pending',chat.pending));
+      status.textContent=chat.pending?'Gemini hazırlıyor…':'';
+      field.disabled=!!chat.pending;
+      for(const b of [...chips.children,...row.children]) b.disabled=!!chat.pending;
+      log.scrollTop=log.scrollHeight;
     }
+    p.r.renderChat=()=>{
+      if(!field.isConnected) return;
+      field.value=chat.draft||'';file.value='';showFile();render();
+      if(log.lastChild) reveal(log.lastChild.previousElementSibling,{opacity:.25,translate:'0 5px'});
+    };
+    render();
     async function send(summary){
       if(p.r.busy) return;
       const question=summary?'Belgeyi özetle':field.value.trim();
-      if(!question) return;
-      p.r.busy=true;status.textContent='Hazırlanıyor…';
+      if(!question) return field.focus();
+      const model=models.value,extra=chat.file,activePage=p.view.page;
+      p.r.busy=true;chat.pending=question;render();
       try{
         const pages=await allPages(p,false);
         const terms=[...new Set(fold(question).match(/[\p{L}\d]+/gu)||[])];
         let selected=pages.map((text,i)=>({text,n:i+1})).filter(r=>r.text.slice(r.text.indexOf(']')+1).trim());
-        if(!selected.length) throw Error('Önce OCR ile metin tanıma çalıştır.');
+        if(!selected.length && !extra) throw Error('Önce OCR ile metin tanıma çalıştır.');
         if(!summary){
           for(const r of selected){
             const item=p.r.cache?.get(r.n);
             const t=item?.lower||fold(r.text);
             if(item && !item.lower){item.lower=t;remember(p.r,r.n,item,t.length*2);}
-            r.score=terms.filter(q=>t.includes(q)).length+(r.n===p.view.page ? .5 : 0);
+            r.score=terms.filter(q=>t.includes(q)).length+(r.n===activePage ? .5 : 0);
           }
           selected.sort((a,b)=>b.score-a.score);
           selected=selected.filter((r,i)=>i===0||r.score>0).slice(0,6);
@@ -1405,17 +2088,23 @@
         const context=summary?'':history.slice(-3).map(v=>v.question+'\n'+v.text.slice(0,1200)).join('\n');
         if(input.length>120000){
           const chunks=input.match(/[\s\S]{1,90000}/g),notes=[];
-          for(const chunk of chunks) notes.push(await gemini(instructions+'Sayfa numaralarını koruyarak özetle.\n'+chunk));
+          for(const chunk of chunks) notes.push(await gemini(instructions+'Sayfa numaralarını koruyarak özetle.\n'+chunk,null,null,model));
           input=notes.join('\n');
         }
-        const text=await gemini(instructions+context+'\n'+question+'\n'+input);
-        history.push({question,text,sources:selected.map(r=>r.n)});
-        field.value='';render();status.textContent='';field.scrollIntoView({block:'nearest'});
-      }finally{p.r.busy=false;status.textContent='';releaseUnused();}
+        const data=extra?await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(reader.error);
+          reader.readAsDataURL(extra);
+        }):null;
+        const text=await gemini(instructions+context+'\nEtkin sayfa: '+activePage+'\n'+question+'\n'+input,data,extra?.type||null,model);
+        history.push({question:chat.pending+(extra?' · '+extra.name:''),text,sources:selected.map(r=>r.n)});
+        if(!summary) chat.draft='';
+        delete chat.file;keep();
+      }finally{
+        p.r.busy=false;delete chat.pending;p.r.renderChat?.();releaseUnused();
+      }
     }
-    action('Özetle',()=>send(true));side.append(log,field);render();
-    action('Gönder',()=>send(false));side.append(status);
-    field.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();run(send(false));}};
+    field.onkeydown=e=>{if(!e.isComposing&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();run(send(false));}};
   }
 
 

@@ -1997,11 +1997,13 @@ pub async fn pdf_gemini(
     state: State<'_, AppState>,
     prompt: String,
     image: Option<String>,
+    mime: Option<String>,
+    model: Option<String>,
 ) -> Result<String, String> {
     let key = state
         .get_api_key(&app_data_dir(&app)?)
         .ok_or("Önce Gemini API anahtarını ayarla.")?;
-    gemini::pdf_request(&key, prompt, image).await
+    gemini::pdf_request(&key, prompt, image, mime, model).await
 }
 
 #[tauri::command]

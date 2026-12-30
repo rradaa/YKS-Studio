@@ -1,0 +1,60 @@
+@property --shine {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 21%;
+}
+@property --shine-y {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 16%;
+}
+.optic-bar {
+  --prism:
+    radial-gradient(ellipse 76px 8px at var(--shine) 0%, #fff8, #bfe5ff26 45%, transparent),
+    radial-gradient(ellipse 88px 6px at calc(100% - var(--shine)) 100%, #ffe1bd59, #bda6ff1f 50%, transparent),
+    radial-gradient(ellipse 135px 52px at var(--shine) var(--shine-y), #d8edff14, transparent),
+    linear-gradient(120deg,#dbf4ff0d,transparent 18% 78%,#dec7ff0a);
+  --edge:inset 0 1px 1px #fff2,inset 1px 0 2px #abeaff29,
+    inset -1px -1px 2px #ebd5ff21,inset 0 -3px 6px #4775a012;
+  --veil:linear-gradient(#10111a57,#10111a6b);
+}
+html:is([data-theme=arctic-light],[data-theme=xmas-somine]) .optic-bar {
+  --veil:linear-gradient(#ffffff29,#ffffff38);
+}
+:is(.st-header .optic-bar)::before,
+.st-dock.optic-bar,.st-glass-composer.optic-bar {
+  background:var(--prism),var(--veil),var(--glass-bg);
+  box-shadow:var(--edge),var(--glass-shadow);
+}
+.lb-glass.optic-bar,#pdfStudio header .glass-bar.optic-bar {
+  background:var(--prism),linear-gradient(#22222ab5,#101014b8);
+  box-shadow:var(--edge),0 12px 32px -10px #0009;
+}
+.st-header .optic-bar::before,.st-dock.optic-bar,.st-glass-composer.optic-bar,
+.lb-glass.optic-bar,#pdfStudio header .glass-bar.optic-bar {
+  backdrop-filter:blur(2.6px) saturate(145%) var(--refraction,blur(9px));
+}
+.st-header:not(.is-scrolled) .optic-bar::before {
+  backdrop-filter:none;
+}
+body.is-ai-glass-chat .st-header .optic-bar::before {
+  backdrop-filter:blur(2.6px) saturate(145%) var(--refraction,blur(9px));
+}
+/* Lighting on the transparent drawing window follows both axes. */
+.fl-root :is(.fl-rail,.fl-dock,.fl-size-popover).optic-bar {
+  position:relative;
+  background:var(--prism),
+    radial-gradient(ellipse 82px 76px at var(--shine) var(--shine-y),color-mix(in srgb,var(--fl-accent) 14%,transparent),transparent),
+    linear-gradient(135deg,#ffffff15,transparent 32% 70%,#b3d6ff0f),
+    color-mix(in srgb,var(--fl-surface) 86%,transparent);
+  box-shadow:var(--edge),inset 0 0 6px #bfdfff1a,0 2px 5px #0003;
+}
+.fl-root .optic-bar::before {
+  content:''; position:absolute; inset:-1px; pointer-events:none;
+  border-radius:inherit; padding:1.5px;
+  background:
+    radial-gradient(90px 90px at var(--shine) var(--shine-y),#fff9,#a5eaff40 60%,transparent),
+    linear-gradient(130deg,#fff9,#81caff1c 22%,transparent 43%,#b9a1ff26 78%,#ffeed48c);
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+}

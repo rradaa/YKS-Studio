@@ -62,51 +62,37 @@
   // Birleştirilmiş (coalesced) ve sıralı disk kayıt kuyruğu
   let pendingSavePayload = null;
   let saveTimer = null;
-  let saveInFlight = false;
   let inFlightPromise = null;
 
-  const flushSave = (immediate = false) => {
-    if (saveTimer && (immediate || !saveInFlight)) {
-      clearTimeout(saveTimer);
-      saveTimer = null;
-    }
-    if (saveInFlight) {
-      if (immediate && inFlightPromise) {
-        return inFlightPromise.then(() => (pendingSavePayload || saveInFlight ? flushSave(true) : true));
-      }
-      return inFlightPromise || Promise.resolve(true);
-    }
-    if (!pendingSavePayload) {
-      return Promise.resolve(true);
-    }
-    const payload = pendingSavePayload;
-    pendingSavePayload = null;
-    saveInFlight = true;
-    inFlightPromise = invoke('storage_save', { data: payload })
-      .catch((err) => {
-        console.error('Disk depolama kaydı başarısız:', err);
-        return false;
-      })
-      .finally(() => {
-        saveInFlight = false;
-        inFlightPromise = null;
-        if (pendingSavePayload) {
-          flushSave(true);
+  function flushSave() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (inFlightPromise) return inFlightPromise;
+    if (!pendingSavePayload) return Promise.resolve(true);
+    // A write can be superseded while the native command is running. Drain
+    // the newest state before acknowledging a reload, without retry loops.
+    inFlightPromise = (async () => {
+      while (pendingSavePayload) {
+        const payload = pendingSavePayload;
+        pendingSavePayload = null;
+        try {
+          await invoke('storage_save', { data: payload });
+        } catch (err) {
+          console.error('Disk depolama kaydı başarısız:', err);
+          if (!pendingSavePayload) {
+            pendingSavePayload = payload;
+            window.dispatchEvent(new Event('studio-save-failed'));
+            return false;
+          }
         }
-      });
+      }
+      return true;
+    })().finally(() => { inFlightPromise = null; });
     return inFlightPromise;
-  };
-
-  let unloading = false;
-  const flushOnUnload = () => {
-    if (unloading) return;
-    unloading = true;
-    if (pendingSavePayload && !saveInFlight) {
-      flushSave(true);
-    }
-  };
-  window.addEventListener('pagehide', flushOnUnload);
-  window.addEventListener('beforeunload', flushOnUnload);
+  }
+  window.addEventListener('pagehide', flushSave);
+  window.addEventListener('beforeunload', flushSave);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
 
   window.desktopStorage = {
     load: () => callInvoke('storage_load', undefined, 'Disk verileri yüklenemedi.'),
@@ -117,10 +103,10 @@
         ...(mistakesMeta && typeof mistakesMeta === 'object' ? { mistakesMeta } : {})
       };
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => flushSave(false), 150);
+      saveTimer = setTimeout(flushSave, 150);
       return true;
     },
-    flush: () => flushSave(true),
+    flush: flushSave,
     exportBackup: (exams, branches, mistakesMeta) =>
       callInvoke(
         'backup_export',

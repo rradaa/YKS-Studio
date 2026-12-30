@@ -33,6 +33,8 @@
 
   <link rel="stylesheet" href="pdf-viewer.css"/>
   <script defer src="pdf-viewer.js"></script>
+  <link rel="stylesheet" href="optics.css"/>
+  <script defer src="optics.js"></script>
 </head>
 <body>
   <div id="toast" class="st-toast" role="status" aria-live="polite"></div>
@@ -1407,7 +1409,7 @@
               <div class="st-setting-row-text">
                 <span style="display:inline-flex;align-items:center;gap:8px">
                   <span class="st-setting-label">YKS Studio</span>
-                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.9</span>
+                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.5.0</span>
                 </span>
                 <span id="settingsUpdateStatus" class="st-setting-desc">Otomatik güncelleme etkin · Çevrimdışı masaüstü sürümü</span>
               </div>
@@ -2226,11 +2228,21 @@
     };
 
     const debounce = (fn, ms) => {
-      let timer = null;
-      return (...args) => {
+      let timer, pending;
+      const flush = () => {
         clearTimeout(timer);
-        timer = setTimeout(() => fn(...args), ms);
+        if (!pending) return;
+        const args=pending;
+        pending=null;
+        return fn(...args);
       };
+      const schedule = (...args) => {
+        clearTimeout(timer);
+        pending=args;
+        timer=setTimeout(flush,ms);
+      };
+      schedule.flush=flush;
+      return schedule;
     };
     const subjectsFor = e => e.examType === 'ayt' ? (AYT[e.field || 'say'] || AYT.say) : TYT;
     const examLabel = e => e.examType === 'ayt' ? `AYT · ${FIELD_NAMES[e.field || 'say'] || 'SAY'}` : 'TYT';
@@ -2493,6 +2505,7 @@
       syncHeaderScroll();
     }
     window.showView = showView;
+    window.shouldSaveChatHistory=()=>appSettings.saveChatHistory!==false;
 
     function switchAiSubTab(tab) {
       const prevTab = activeAiTab;
@@ -2791,6 +2804,10 @@
 
     function renderCharts() {
       if (!window.Chart) return;
+      if (document.hidden || $('#pdfStudio')?.open || currentView!=='general' || document.body.classList.contains('is-task-flow')) {
+        dirty.charts=true;
+        return;
+      }
       const gCanvas = $('#growthChart');
       const aCanvas = $('#aytChart');
       const sCanvas = $('#subjectChart');
@@ -3961,7 +3978,10 @@
     }
 
     function isAiChatVisible() {
-      return currentView === 'ai' && activeAiTab === 'chat' && !document.body.classList.contains('is-task-flow');
+      return currentView==='ai' && activeAiTab==='chat' && !document.hidden &&
+        !document.body.classList.contains('is-task-flow') && !$('#pdfStudio')?.open &&
+        !window.PhotoStudio?.isOpen() && $('#settingsModal')?.classList.contains('is-hidden') &&
+        $('#confirmModal')?.classList.contains('is-hidden');
     }
 
     function scrollAiChatBottom(withFollowup = true) {
@@ -4329,6 +4349,17 @@
       applyChristmasMode();
     }
 
+    let settingsWrite=Promise.resolve(true);
+    function writeSettings(){
+      const snapshot={...appSettings};
+      settingsWrite=settingsWrite.then(()=>window.desktopSettings.save(snapshot))
+        .then(()=>true,err=>{
+          console.error('Ayarlar diske yazılamadı:',err);
+          notify('Ayarlar diske yazılamadı.');
+          return false;
+        });
+      return settingsWrite;
+    }
     async function saveSettings(patch = {}, { syncIcon = false } = {}) {
       localEdits.settings = true;
       appSettings = { ...appSettings, ...patch };
@@ -4339,7 +4370,7 @@
       if ('greetingStyle' in patch || 'dynamicGreeting' in patch || 'userName' in patch) renderWelcome();
       if ('christmasMode' in patch || 'christmasSnow' in patch || 'christmasSnowDensity' in patch) applyChristmasMode();
       if (window.desktopSettings?.save) {
-        window.desktopSettings.save(appSettings).catch(err => console.error('Ayarlar diske yazılamadı:', err));
+        writeSettings();
       }
       if (window.desktopEvents?.emit && ('drawSmoothing' in patch || 'drawSmartShape' in patch)) {
         window.desktopEvents.emit('settings:draw-changed', {
@@ -4582,7 +4613,7 @@
         const current = chatSessions.find(s => s.id === sessionId);
         if (!current) return;
         // Kullanıcı bu sırada manuel yeniden adlandırmadıysa uygula
-        if (current.title === defaultTitle || current.title === 'Yeni sohbet') {
+        if (appSettings.saveChatHistory!==false && (current.title === defaultTitle || current.title === 'Yeni sohbet')) {
           current.title = cleanTitle;
           renderHistoryDrawer();
           if (window.desktopChatHistory?.saveSession) {
@@ -4727,6 +4758,7 @@
         setModelValue(target.model, { persist: false });
       }
       await restoreSessionMessages(target);
+      if(activeSessionId!==target.id) return;
       renderHistoryDrawer();
       if (window.desktopChatHistory?.setActive) {
         window.desktopChatHistory.setActive(target.id).catch(() => {});
@@ -5214,7 +5246,7 @@
             createdAt: nowIso
           });
           await saveCurrentSessionToDisk({ setActive: true });
-          if (wasFirstExchange && activeSessionId) {
+          if (sessionId===chatSessionId && wasFirstExchange && activeSessionId) {
             autoNameChatSession(activeSessionId, text, reply, replyModel);
           }
         }
@@ -5245,8 +5277,14 @@
             const focusTarget = (document.body.classList.contains('is-ai-glass-chat') || wasEmpty)
               ? glassInput
               : chatInput;
-            if (wasEmpty) setTimeout(() => { if (isAiChatVisible()) focusTarget?.focus(); }, 220);
-            else focusTarget?.focus();
+            const refocus=()=>{
+              const current=document.activeElement;
+              if(sessionId!==chatSessionId || !isAiChatVisible()) return;
+              if(current===document.body || current===chatInput || current===glassInput ||
+                current===chatSend || current===glassSend) focusTarget?.focus({preventScroll:true});
+            };
+            if(wasEmpty) setTimeout(refocus,220);
+            else refocus();
           }
         }
       }
@@ -5573,7 +5611,7 @@
     }
 
     function enhanceSelect(select) {
-      if (!select || select.tagName !== 'SELECT' || csRegistry.has(select)) return;
+      if (!select || select.tagName !== 'SELECT' || select.hasAttribute('data-native') || csRegistry.has(select)) return;
       const isModel = select.classList.contains('st-model-select');
       const wrap = document.createElement('div');
       wrap.className = `st-cselect-wrap${isModel ? ' is-model' : ''}`;
@@ -6582,10 +6620,10 @@
       $('#historyClearAllBtn')?.addEventListener('click', clearAllChatHistory);
 
       $('#aiChatInput')?.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage($('#aiChatInput').value); }
+        if (!e.isComposing && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage($('#aiChatInput').value); }
       });
       $('#aiGlassInput')?.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage($('#aiGlassInput').value); }
+        if (!e.isComposing && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage($('#aiGlassInput').value); }
       });
       $('#aiChatInput')?.addEventListener('input', () => syncChatInputHeight($('#aiChatInput'), 160));
       $('#aiGlassInput')?.addEventListener('input', () => syncChatInputHeight($('#aiGlassInput'), 76));
@@ -6845,9 +6883,12 @@
         if (greetingStyle) saveSettings({ greetingStyle });
       }));
 
-      $('#setUserName')?.addEventListener('input', debounce(e => {
-        saveSettings({ userName: String(e.target.value || '').trim().slice(0, 32) });
-      }, 180));
+      const persistName=debounce(userName=>saveSettings({userName}),180);
+      $('#setUserName')?.addEventListener('input', e=>{
+        localEdits.settings=true;
+        appSettings.userName=String(e.target.value||'').trim().slice(0,32);
+        persistName(appSettings.userName);
+      });
 
       $('#setLauncherVisible')?.addEventListener('click', async () => {
         const prev = appSettings.launcherVisible !== false;
@@ -6921,6 +6962,7 @@
       $('#setDrawSmoothing')?.addEventListener('input', e => {
         const val = Math.max(0, Math.min(200, Number(e.target.value) || 0));
         if ($('#setDrawSmoothingVal')) $('#setDrawSmoothingVal').textContent = `${val}%`;
+        localEdits.settings=true;
         appSettings.drawSmoothing = val;
         if (window.desktopEvents?.emit) {
           window.desktopEvents.emit('settings:draw-changed', {
@@ -6985,23 +7027,36 @@
         e.target.value = '';
       });
 
+      function flushControls(){
+        persistName.flush();
+        persistDrawSmoothingDebounced.flush();
+      }
+      window.addEventListener('studio-save-failed',()=>notify('Disk kaydı başarısız oldu. Son değişiklikler yeniden kaydedilmeyi bekliyor.'));
+      window.addEventListener('pagehide',flushControls);
+      document.addEventListener('visibilitychange',()=>{ if(document.hidden) flushControls(); });
       // Klavye kısayolları
-      document.addEventListener('keydown', e => {
+      document.addEventListener('keydown', async e => {
+        if(e.isComposing) return;
         // Güvenli yeniden yükleme (Ctrl+R / Cmd+R / F5)
         if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r') || e.key === 'F5') {
           e.preventDefault();
           if (isReloading) return;
           isReloading = true;
-          try { closeCustomSelect(); } catch {}
+          flushControls();
           try {
-            if (gChart) { gChart.destroy(); gChart = null; }
-            if (aChart) { aChart.destroy(); aChart = null; }
-            if (sChart) { sChart.destroy(); sChart = null; }
-          } catch {}
-          const flushPromise = (window.desktopStorage?.flush?.() || Promise.resolve()).catch(() => {});
-          Promise.race([flushPromise, new Promise(r => setTimeout(r, 400))]).finally(() => {
+            let ok=await settingsWrite;
+            if(!ok) ok=await writeSettings();
+            const saved=await window.desktopStorage?.flush?.();
+            if(!ok || saved===false) {
+              isReloading=false;
+              notify('Kayıt tamamlanamadığı için uygulama yenilenmedi.');
+              return;
+            }
             window.location.reload();
-          });
+          } catch {
+            isReloading=false;
+            notify('Kayıt tamamlanamadığı için uygulama yenilenmedi.');
+          }
           return;
         }
         if (window.PhotoStudio?.isOpen()) return;
@@ -7127,8 +7182,9 @@
         }
       }).observe(pdfDialog,{attributes:true,attributeFilter:['open']});
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) {
+        if (!document.hidden && !$('#pdfStudio')?.open) {
           updateCountdown();
+          renderActiveView();
           if (appSettings.christmasMode && appSettings.christmasSnow !== false && snowRafId === null) {
             startSnowEffect();
           }
@@ -7231,6 +7287,9 @@
               changed = true;
             }
             if (changed) {
+              if(localEdits.exams || localEdits.branches || localEdits.mistakes) {
+                window.desktopStorage.save(data,branches,mistakesMeta);
+              }
               renderActiveView();
               renderWelcome();
             }

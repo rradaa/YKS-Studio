@@ -2,7 +2,7 @@
 
 YKS Studio, Windows için bir TYT ve AYT deneme takip uygulamasıdır. Genel ve branş denemelerini kaydedebilir, net değişimlerini grafiklerle izleyebilir ve hata defterinde tekrar gerektiren konuları işaretleyebilirsiniz.
 
-[Windows x64 için son sürümü indir](https://github.com/rradaa/YKS-Studio/releases/latest) · [1.4.9 sürüm notları](https://github.com/rradaa/YKS-Studio/releases/tag/v1.4.9)
+[Windows x64 için son sürümü indir](https://github.com/rradaa/YKS-Studio/releases/latest) · [1.5.0 sürüm notları](https://github.com/rradaa/YKS-Studio/releases/tag/v1.5.0)
 
 ## PDF Stüdyo
 
@@ -11,12 +11,12 @@ YKS Studio, Windows için bir TYT ve AYT deneme takip uygulamasıdır. Genel ve 
 | İşlem | Kullanım |
 | --- | --- |
 | Sekme değiştir | Ctrl+Tab veya Ctrl+Shift+Tab |
-| İki sayfa karşılaştır | **Böl** ile aynı PDF’yi iki tarafta açın. Etkin panelin alt çizgisi renklidir. Başka bir sekme seçerek farklı belgeleri karşılaştırabilirsiniz. |
+| Sayfaları karşılaştır | Sayfa sayısını seçip **Böl** ile en fazla 12 panel açın. Başka bir sekme seçerek farklı belgeleri karşılaştırabilirsiniz. |
 | Sayfa değiştir | Sağ ve sol oklar, Page Up / Page Down, sayfa numarası veya önizleme |
 | Yakınlaştır | Ctrl +/− veya Ctrl ve fare tekerleği. F11 tam ekranı açıp kapatır. Yüzdeye tıklayarak genişliğe sığdırın. |
 | Ara | Ctrl+F ile metin, yorum veya açık dosyalarda arayın. Sonuca tıklayarak eşleşmeye gidin. |
 | Çiz ve geri al | Mevcut kalem modunda şeffaf zemin üzerinde çizin. Ctrl+Z etkin sayfadaki son çizgiyi kaldırır. Şeritte ✎ çizimi, ◆ yer imini gösterir. |
-| Büyüt ve odaklan | M tuşunu basılı tutun veya **Odak** ile bir alan çizin. Esc etkin aracı kapatır. |
+| Büyüt ve odaklan | İmleci PDF üzerinde tutup **M** tuşuna basılı tutun veya **Odak** ile bir alan çizin. Esc etkin aracı kapatır. |
 
 Açık PDF kopyaları, yer imleri ve çizimler bu cihazdaki uygulama profilinde saklanır. Sekmeyi kapatmak yerel PDF kopyasını kaldırır. Aynı içerikteki dosya tekrar açıldığında çizimler ve yer imleri geri gelir. Ctrl+S ile PDF’yi, Ctrl+Shift+S ile bir kopyasını kaydedin. Parolalı belgelerde işaretlemeler uygulamada saklanır. PDF verileri deneme yedeğine dahil değildir.
 

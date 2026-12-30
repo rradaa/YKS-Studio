@@ -119,6 +119,8 @@
     drawOpacity: 100,
     drawFill: false,
     drawStrokes: [],
+    draftUndo: [],
+    draftRedo: [],
     activeStroke: null,
     // Text
     text: {
@@ -751,13 +753,47 @@
     updateHistoryButtons();
   }
 
+  function resetDraft(){
+    state.drawStrokes=[];
+    state.draftUndo=[];
+    state.draftRedo=[];
+    state.activeStroke=null;
+    activeStrokeRef=null;
+    strokeLayerDirty=true;
+  }
+
+  // History entries reference the original stroke objects, never pixel copies.
+  function changeDraft(redo){
+    const source=redo?state.draftRedo:state.draftUndo;
+    if(state.activeTab!=='draw' || !source.length) return false;
+    const edit=source.pop();
+    if(edit.clear) state.drawStrokes=redo?[]:edit.clear;
+    else if(redo) state.drawStrokes.push(edit.stroke);
+    else state.drawStrokes.pop();
+    (redo?state.draftUndo:state.draftRedo).push(edit);
+    strokeLayerDirty=true;
+    redrawStrokes();
+    updateHistoryButtons();
+    return true;
+  }
+
+  function stepHistory(redo){
+    if(state.activeStroke || changeDraft(redo)) return;
+    restoreHistory(state.historyIndex+(redo?1:-1));
+    if(state.cropping) renderCropBox();
+  }
+
   function updateHistoryButtons() {
     const undoBtn = $('#lbUndoBtn');
     const redoBtn = $('#lbRedoBtn');
     const countEl = $('#lbHistoryCount');
-    if (undoBtn) undoBtn.disabled = state.historyIndex <= 0;
-    if (redoBtn) redoBtn.disabled = state.historyIndex >= state.history.length - 1;
-    if (countEl) countEl.textContent = `${Math.max(1, state.historyIndex + 1)}/${Math.max(1, state.history.length)}`;
+    const drawing=state.activeTab==='draw';
+    const back=drawing?state.draftUndo.length:0, forward=drawing?state.draftRedo.length:0;
+    if (undoBtn) undoBtn.disabled = !back && state.historyIndex <= 0;
+    if (redoBtn) redoBtn.disabled = !forward && state.historyIndex >= state.history.length - 1;
+    if (countEl) countEl.textContent = Math.max(1,state.historyIndex+1+back)+'/'+Math.max(1,state.history.length+back+forward);
+    const last=$('#lbDrawUndo');
+    if(last) last.disabled=!state.drawStrokes.length;
   }
 
   function restoreHistory(idx) {
@@ -999,7 +1035,7 @@
     baseCtx.clearRect(0, 0, full.width, full.height);
     baseCtx.drawImage(full, 0, 0);
     state.transform = DEFAULT_TRANSFORM();
-    state.drawStrokes = [];
+    resetDraft();
     strokeLayerDirty = true;
     redrawStrokes();
     rebuildPreviewSource();
@@ -1486,6 +1522,7 @@
   function switchTab(tab) {
     const valid = ['adjust', 'presets', 'transform', 'draw', 'text', 'decorate'];
     state.activeTab = valid.includes(tab) ? tab : 'adjust';
+    updateHistoryButtons();
 
     $$('[data-lb-tab]').forEach((btn) => {
       const active = btn.dataset.lbTab === state.activeTab;
@@ -1538,11 +1575,12 @@
     state.panY = 0;
     state.adj = DEFAULT_ADJ();
     state.transform = DEFAULT_TRANSFORM();
-    state.drawStrokes = [];
+    resetDraft();
     state.activeStroke = null;
     activeStrokeRef = null;
     state.compareMode = false;
     state.holdOriginal = false;
+    $('#lbHoldOrigBtn')?.classList.remove('is-active');
     state.text.value = '';
     state.sticker.emoji = '';
     state.watermark.text = '';
@@ -1651,10 +1689,12 @@
     presetJob += 1;
     interactive = false;
     state.holdOriginal = false;
+    $('#lbHoldOrigBtn')?.classList.remove('is-active');
     state.activeStroke = null;
     activeStrokeRef = null;
     state.history = [];
     state.historyIndex = -1;
+    resetDraft();
     state.originalImgEl = null;
     state.originalDataUrl = '';
     for(const canvas of [baseCanvas,workCanvas,lowOutCanvas,thumbOutCanvas,
@@ -1744,8 +1784,8 @@
     $('#lbPrevBtn')?.addEventListener('click', () => { if (state.index > 0) loadAtGalleryIndex(state.index - 1); });
     $('#lbNextBtn')?.addEventListener('click', () => { if (state.index < hooks.getGallery().length - 1) loadAtGalleryIndex(state.index + 1); });
 
-    $('#lbUndoBtn')?.addEventListener('click', () => { if (state.historyIndex > 0) restoreHistory(state.historyIndex - 1); });
-    $('#lbRedoBtn')?.addEventListener('click', () => { if (state.historyIndex < state.history.length - 1) restoreHistory(state.historyIndex + 1); });
+    $('#lbUndoBtn')?.addEventListener('click', () => stepHistory(false));
+    $('#lbRedoBtn')?.addEventListener('click', () => stepHistory(true));
 
     $('#lbZoomIn')?.addEventListener('click', () => { state.zoom = Math.min(5, +(state.zoom + 0.25).toFixed(2)); updateZoomTransform(); });
     $('#lbZoomOut')?.addEventListener('click', () => {
@@ -1767,6 +1807,8 @@
       const endHold = () => { if (!state.holdOriginal) return; state.holdOriginal = false; holdBtn.classList.remove('is-active'); requestRender(); };
       holdBtn.addEventListener('pointerdown', startHold);
       window.addEventListener('pointerup', endHold);
+      window.addEventListener('pointercancel', endHold);
+      window.addEventListener('blur', endHold);
       holdBtn.addEventListener('pointerleave', endHold);
     }
 
@@ -1842,7 +1884,7 @@
       const seq = loadSeq;
       state.adj = DEFAULT_ADJ();
       state.transform = DEFAULT_TRANSFORM();
-      state.drawStrokes = [];
+      resetDraft();
       state.text.value = '';
       state.sticker.emoji = '';
       state.watermark.text = '';
@@ -2143,22 +2185,23 @@
       $$('[data-draw-color]').forEach((b) => b.classList.remove('is-active'));
     });
     $('#lbDrawUndo')?.addEventListener('click', () => {
-      if (!state.drawStrokes.length) return;
-      state.drawStrokes.pop();
-      strokeLayerDirty = true;
-      redrawStrokes();
+      if(!state.activeStroke && state.drawStrokes.length) changeDraft(false);
     });
     $('#lbDrawClear')?.addEventListener('click', () => {
-      state.drawStrokes = [];
-      strokeLayerDirty = true;
+      if(state.activeStroke || !state.drawStrokes.length) return;
+      state.draftUndo.push({clear:state.drawStrokes});
+      state.draftRedo=[];
+      state.drawStrokes=[];
+      strokeLayerDirty=true;
       redrawStrokes();
+      updateHistoryButtons();
     });
     $('#lbDrawApply')?.addEventListener('click', bakeDrawingToBase);
 
     // Drawing Canvas Pointer Events
     const drawCanvas = $('#lbDrawCanvas');
     drawCanvas?.addEventListener('pointerdown', (e) => {
-      if (state.activeTab !== 'draw') return;
+      if (state.activeTab !== 'draw' || state.activeStroke || e.button!==0 || !e.isPrimary) return;
       e.stopPropagation();
       const r = drawCanvas.getBoundingClientRect();
       const nx = clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1);
@@ -2191,6 +2234,7 @@
       drawCanvas.setPointerCapture?.(e.pointerId);
       activeStrokeRef = null;
       state.activeStroke = {
+        pointerId:e.pointerId,
         tool: state.drawTool,
         color: state.drawColor,
         size: state.drawSize,
@@ -2201,24 +2245,37 @@
       redrawStrokes(state.activeStroke);
     });
 
-    drawCanvas?.addEventListener('pointermove', (e) => {
-      if (!state.activeStroke) return;
+    function extendStroke(e) {
+      if (state.activeStroke?.pointerId!==e.pointerId) return;
       const r = drawCanvas.getBoundingClientRect();
       const nx = clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1);
       const ny = clamp((e.clientY - r.top) / Math.max(1, r.height), 0, 1);
+      const last=state.activeStroke.points.at(-1);
+      if(nx===last.x && ny===last.y) return;
       if (['line', 'arrow', 'rect', 'ellipse'].includes(state.activeStroke.tool)) {
         state.activeStroke.points = [state.activeStroke.points[0], { x: nx, y: ny }];
       } else {
         state.activeStroke.points.push({ x: nx, y: ny });
       }
       redrawStrokes(state.activeStroke);
-    });
-
-    const finishStroke = () => {
-      if (!state.activeStroke) return;
-      const done = state.activeStroke;
+    }
+    drawCanvas?.addEventListener('pointermove',extendStroke);
+    const finishStroke = e => {
+      if (state.activeStroke?.pointerId!==e.pointerId) return;
+      const done=state.activeStroke;
+      if(e.type==='pointerup') extendStroke(e);
+      state.activeStroke=null;
+      const first=done.points[0],last=done.points.at(-1);
+      if(e.type!=='pointerup' || (['line','arrow','rect','ellipse'].includes(done.tool) &&
+        first.x===last.x && first.y===last.y)){
+        activeStrokeRef=null;
+        redrawStrokes();
+        return;
+      }
       state.drawStrokes.push(done);
-      state.activeStroke = null;
+      state.draftUndo.push({stroke:done});
+      state.draftRedo=[];
+      updateHistoryButtons();
       // Yeni çizgiyi yalnızca önbellek katmanına ekle (tümünü yeniden çizmeden)
       if (!strokeLayerDirty && strokeLayer.width === drawCanvas.width && strokeLayer.height === drawCanvas.height) {
         renderSingleStroke(strokeLayer.getContext('2d'), done, done.tool === 'mosaic' ? activeStrokeRef : null, strokeLayer.width, strokeLayer.height);
@@ -2230,6 +2287,7 @@
     };
     drawCanvas?.addEventListener('pointerup', finishStroke);
     drawCanvas?.addEventListener('pointercancel', finishStroke);
+    drawCanvas?.addEventListener('lostpointercapture', finishStroke);
 
     // Typography Controls
     $('#lbTextInput')?.addEventListener('input', (e) => { state.text.value = e.target.value; updateTextOverlay(); });
@@ -2453,27 +2511,15 @@
 
     // Keyboard Shortcuts
     document.addEventListener('keydown', (e) => {
-      if (!isOpen()) return;
+      if (!isOpen() || e.isComposing) return;
       const tag = (document.activeElement?.tagName || '').toLowerCase();
       const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
 
       if ((e.ctrlKey || e.metaKey) && !typing) {
         const k = e.key.toLowerCase();
-        if (k === 'z' && !e.shiftKey) {
+        if (k==='z' || k==='y') {
           e.preventDefault();
-          if (state.activeTab === 'draw' && state.drawStrokes.length > 0) {
-            state.drawStrokes.pop();
-            strokeLayerDirty = true;
-            redrawStrokes();
-          } else if (state.historyIndex > 0) {
-            restoreHistory(state.historyIndex - 1);
-            if (state.cropping) renderCropBox();
-          }
-          return;
-        }
-        if (k === 'y' || (k === 'z' && e.shiftKey)) {
-          e.preventDefault();
-          if (state.historyIndex < state.history.length - 1) restoreHistory(state.historyIndex + 1);
+          stepHistory(k==='y'||e.shiftKey);
           return;
         }
       }

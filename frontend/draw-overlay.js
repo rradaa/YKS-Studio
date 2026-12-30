@@ -47,6 +47,7 @@
   const history = [];
   let historyIndex = -1;
   let hasInk = false;
+  let pdfAreas = [], pdfArea, localTarget = false;
 
   // Active pointer stroke state
   let isDrawing = false;
@@ -107,9 +108,14 @@
     }, 2200);
   }
 
+  function activePdf() {
+    if (state.boardMode === 'transparent' && !localTarget) return pdfAreas.find(a=>a.active) || pdfAreas[0];
+  }
+
   function emitHistory() {
     if (eventApi && typeof eventApi.emit === 'function') {
-      eventApi.emit('overlay:history', {
+      const area=activePdf();
+      eventApi.emit('overlay:history', area ? {canUndo:area.canUndo,canRedo:area.canRedo} : {
         canUndo: historyIndex > 0,
         canRedo: historyIndex < history.length - 1
       }).catch(() => {});
@@ -179,19 +185,33 @@
     emitHistory();
   }
 
+  function pdfAction(action) {
+    const area=activePdf();
+    if (!area) return false;
+    eventApi.emit('pdf:action',{action,id:area.id,page:area.page}).catch(()=>showToast('PDF güncellenemedi'));
+    return true;
+  }
+
   function undo() {
+    if(isDrawing) finishStroke();
+    if (pdfAction('undo')) return;
     if (historyIndex > 0) {
       restoreHistoryAt(historyIndex - 1);
     }
   }
 
   function redo() {
+    if(isDrawing) finishStroke();
+    if (pdfAction('redo')) return;
     if (historyIndex < history.length - 1) {
       restoreHistoryAt(historyIndex + 1);
     }
   }
 
   function clearInk() {
+    if(isDrawing) finishStroke();
+    if (state.boardMode==='transparent' && pdfAreas.length && !hasInk) localTarget=false;
+    if (pdfAction('clear')) return;
     commitTextEditor(false);
     if (!hasInk) {
       showToast('Tahta zaten temiz');
@@ -222,6 +242,7 @@
   }
 
   function resetActiveDrawing() {
+    pdfArea=null;
     cancelHoldTimer();
     if (liveRafId) {
       cancelAnimationFrame(liveRafId);
@@ -1393,8 +1414,13 @@
   // =========================================================================
   // Pointer Events on #liveCanvas
   // =========================================================================
-  let pdfAreas = [], pdfArea;
-  eventApi?.listen('pdf:areas', e => { pdfAreas = e.payload; });
+  eventApi?.listen('pdf:areas', e => {
+    const previous=pdfAreas.find(a=>a.active);
+    const active=e.payload.find(a=>a.active);
+    if (!previous || !active || active.id!==previous.id || active.page!==previous.page || active.index!==previous.index) localTarget=false;
+    pdfAreas = e.payload;
+    emitHistory();
+  });
   function getPoint(e) {
     return { x: e.clientX, y: e.clientY };
   }
@@ -1416,12 +1442,20 @@
 
     const pt = getPoint(e);
     if (state.tool === 'text') {
+      localTarget = true;
       openTextEditor(pt.x, pt.y);
       return;
     }
 
-    pdfArea = state.boardMode === 'transparent' && ['pen','highlighter'].includes(state.tool)
+    pdfArea = state.boardMode === 'transparent' && ['pen','highlighter','eraser'].includes(state.tool)
       && pdfAreas.find(a => e.screenX >= a.left && e.screenX < a.right && e.screenY >= a.top && e.screenY < a.bottom);
+    if (state.tool !== 'laser') {
+      localTarget = !pdfArea;
+      emitHistory();
+    }
+    if (pdfArea) {
+      pdfArea = {...pdfArea, dx:e.screenX-e.clientX, dy:e.screenY-e.clientY, gesture:crypto.randomUUID()};
+    }
     isDrawing = true;
     activePointerId = e.pointerId;
     try {
@@ -1446,6 +1480,18 @@
         });
       }
     } else if (state.tool === 'eraser') {
+      if (pdfArea) {
+        strokePoints = [pt];
+        renderEraserCursor(pt);
+        return;
+      }
+      if (!hasInk) {
+        localTarget=false;
+        emitHistory();
+        resetActiveDrawing();
+        renderEraserCursor(pt);
+        return;
+      }
       lastEraserPos = pt;
       drawSmoothStroke(inkCtx, [pt], {
         color: '#000',
@@ -1567,6 +1613,18 @@
       }
       scheduleLivePreview();
     } else if (state.tool === 'eraser') {
+      if (pdfArea) {
+        strokePoints.push(...pts);
+        renderEraserCursor(pt);
+        if (!liveRafId) liveRafId = requestAnimationFrame(() => {
+          liveRafId = 0;
+          if (pdfArea && strokePoints.length) {
+            sendPdfStroke(strokePoints, true);
+            strokePoints = strokePoints.slice(-1);
+          }
+        });
+        return;
+      }
       const batch = [lastEraserPos || pt, ...pts];
       drawSmoothStroke(inkCtx, batch, {
         color: '#000',
@@ -1594,6 +1652,36 @@
     }
   });
 
+  // Keep the saved PDF trace consistent with the snapped preview.
+  function shapeTrace(shape){
+    if(shape.kind==='line') return [shape.p1,shape.p2];
+    if(shape.kind==='polygon') return [...shape.points,shape.points[0]];
+    if(shape.kind==='polyline') return shape.points;
+    const arc=shape.kind==='arc',tau=Math.PI*2;
+    const rx=Math.max(1,arc?shape.r:shape.rx);
+    const ry=shape.kind==='ellipse'?Math.max(1,shape.ry):rx;
+    const angle=shape.angle||0,cos=Math.cos(angle),sin=Math.sin(angle);
+    const start=arc?shape.startAngle:0;
+    let sweep=arc?shape.endAngle-start:tau;
+    if(arc && shape.anticlockwise && sweep>0) sweep-=tau;
+    if(arc && !shape.anticlockwise && sweep<0) sweep+=tau;
+    const steps=Math.min(512,Math.max(12,Math.ceil(Math.abs(sweep)*Math.sqrt(Math.max(rx,ry)))));
+    return Array.from({length:steps+1},(_,i)=>{
+      const a=start+sweep*i/steps,u=rx*Math.cos(a),v=ry*Math.sin(a);
+      return {x:shape.cx+u*cos-v*sin,y:shape.cy+u*sin+v*cos};
+    });
+  }
+
+  function sendPdfStroke(samples, erase) {
+    const {x,y,w,h,index,id,page,dx,dy,gesture,turn} = pdfArea;
+    const points = samples.map(p => [(p.x+dx-x)/w,(p.y+dy-y)/h].map(v =>
+      erase ? v : Math.min(1,Math.max(0,v))));
+    const {color,width,alpha} = activeStrokeOptions();
+    const size = erase ? Math.max(state.eraserSize,8) : width;
+    const line = {points,color,width:size/(turn%2 ? h : w),alpha};
+    eventApi.emit('pdf:stroke',{index,id,page,turn,line,erase,gesture}).catch(()=>showToast('PDF güncellenemedi'));
+  }
+
   function finishStroke(e) {
     if (!isDrawing) return;
     if (e && typeof e.pointerId === 'number' && activePointerId !== null && e.pointerId !== activePointerId) {
@@ -1616,11 +1704,14 @@
     const { s: smoothVal, baseFactor, relaxPasses } = getSmoothingParams();
     if (pdfArea && strokePoints.length) {
       clearLive();
-      const {x,y,w,h,index,id,page} = pdfArea;
-      const points = relaxStrokePoints(strokePoints,relaxPasses).map(p =>
-        [(p.x+window.screenX-x)/w,(p.y+window.screenY-y)/h].map(v=>Math.min(1,Math.max(0,v))));
-      const {color,width,alpha} = activeStrokeOptions();
-      eventApi.emit('pdf:stroke',{index,id,page,line:{points,color,width:width/w,alpha}}).catch(()=>{});
+      const erase = state.tool === 'eraser';
+      if (e?.type === 'pointerup') {
+        const end = getPoint(e), last = strokePoints.at(-1);
+        if (end.x !== last.x || end.y !== last.y) strokePoints.push(end);
+      }
+      const path=erase?strokePoints:snappedShape?shapeTrace(snappedShape):relaxStrokePoints(strokePoints,relaxPasses);
+      sendPdfStroke(path,erase);
+      if (erase && e) renderEraserCursor(getPoint(e));
       pdfArea = null;
     } else if (state.tool === 'pen' || state.tool === 'highlighter') {
       if (snappedShape) {
@@ -1629,7 +1720,7 @@
         hasInk = true;
         pushHistory();
       } else {
-        if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+        if (e?.type==='pointerup') {
           const endPt = getPoint(e);
           if (smoothVal > 100 && emaPoint) {
             const pullFactor = Math.max(0.35, baseFactor * 2);
@@ -1666,7 +1757,7 @@
     } else if (state.tool === 'laser') {
       // Laser automatically fades out on liveCanvas; no ink commit
     } else if (shapeStart) {
-      const end = shapeCurrent || shapeStart;
+      const end = e?.type==='pointerup' ? applyShapeSnap(shapeStart,getPoint(e),state.tool,shiftPressed||e.shiftKey) : shapeCurrent || shapeStart;
       const dist = Math.hypot(end.x - shapeStart.x, end.y - shapeStart.y);
       clearLive();
       if (state.tool === 'axes' || dist >= 3) {
@@ -1772,6 +1863,7 @@
       const payload = ev && ev.payload ? ev.payload : {};
       if (typeof payload.tool === 'string' && payload.tool) {
         if (state.tool !== payload.tool) {
+          if(isDrawing) finishStroke();
           resetActiveDrawing();
           if (payload.tool !== 'laser') stopLaserLoop();
           clearLive();
@@ -1789,8 +1881,11 @@
       }
       if (typeof payload.boardMode === 'string' && payload.boardMode) {
         if (state.boardMode !== payload.boardMode) {
+          if(isDrawing) finishStroke();
           state.boardMode = payload.boardMode;
           stage.dataset.board = state.boardMode;
+          localTarget = false;
+          emitHistory();
           renderBoard();
         }
       }
@@ -1835,6 +1930,7 @@
       }
 
       if (state.passthrough || !state.open) {
+        if(isDrawing) finishStroke();
         commitTextEditor(false);
         resetActiveDrawing();
         stopLaserLoop();

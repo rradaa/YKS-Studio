@@ -264,35 +264,39 @@
     if (dockPanel) dockPanel.hidden = !expanded;
   }
 
+  let requestedExpansion=false;
   async function setExpanded(expanded) {
+    requestedExpansion=expanded;
     if (isExpandingOrCollapsing) return;
-    isExpandingOrCollapsing = true;
-    if (expanded) closeQuickSizePopover({ resize: false });
+    isExpandingOrCollapsing=true;
     try {
-      if (expanded) {
-        if (invoke) {
-          await invoke('launcher_set_expanded', {
-            expanded: true,
-            width: EXPANDED_WIDTH,
-            height: EXPANDED_HEIGHT
-          });
+      while (requestedExpansion!==root.classList.contains('is-expanded')) {
+        const opening=requestedExpansion;
+        if(opening) closeQuickSizePopover({resize:false});
+        const outgoing=opening?compactRail:dockPanel;
+        const motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+        // Animate inside the old native window before resizing it to the new shape.
+        if(motion && !outgoing.hidden) {
+          await outgoing.animate([
+            {opacity:1,scale:'1'},
+            {opacity:0,scale:opening?'.88 .62':'.76 .88',filter:'blur(3px)'}
+          ],{duration:150,easing:'cubic-bezier(.52,0,.78,.4)',fill:'forwards'}).finished;
         }
-        showExpandedView(true);
-        emitToolState();
-      } else {
-        showExpandedView(false);
-        if (invoke) {
-          await invoke('launcher_set_expanded', {
-            expanded: false,
-            width: COLLAPSED_WIDTH,
-            height: COLLAPSED_HEIGHT
+        try {
+          if(invoke) await invoke('launcher_set_expanded',{
+            expanded:opening,width:opening?EXPANDED_WIDTH:COLLAPSED_WIDTH,
+            height:opening?EXPANDED_HEIGHT:COLLAPSED_HEIGHT
           });
+          showExpandedView(opening);
+          if(opening) emitToolState();
+        } finally {
+          outgoing.getAnimations().forEach(a=>a.cancel());
         }
       }
     } catch (err) {
       console.error('Launcher boyutlandırma hatası:', err);
     } finally {
-      isExpandingOrCollapsing = false;
+      isExpandingOrCollapsing=false;
     }
   }
 
@@ -613,7 +617,7 @@
         emitToolState();
       }
 
-      if (!payload.open && root.classList.contains('is-expanded')) {
+      if (!payload.open && (root.classList.contains('is-expanded') || requestedExpansion)) {
         setExpanded(false);
       } else if (payload.open && !wasOpen && !payload.launcherExpanded && !isExpandingOrCollapsing && !suppressAutoExpand) {
         setExpanded(true);

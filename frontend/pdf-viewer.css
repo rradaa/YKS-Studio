@@ -6,7 +6,7 @@
 }
 #pdfStudio[open] { display:flex; flex-direction:column; }
 #pdfStudio [hidden] { display:none!important; }
-#pdfStudio :is(header,.tools,.tabs,.tab,.desk,.panes,.controls,.mark) {
+#pdfStudio :is(.tools,.tabs,.tab,.desk,.panes,.controls,.mark) {
   display:flex; align-items:center; gap:6px; min-width:0;
 }
 #pdfStudio :is(header,.tools,.controls) {
@@ -23,12 +23,6 @@
 #pdfStudio :focus-visible { outline:2px solid var(--indigo-light); outline-offset:-2px; }
 #pdfStudio button.primary { color:white; background:var(--indigo); font-weight:600; }
 #pdfStudio button.primary:hover { filter:brightness(1.15); }
-#pdfStudio .tabs { flex:1; overflow:auto; padding:3px 8px; scrollbar-width:thin; }
-#pdfStudio .tab { gap:0; flex:none; border:1px solid var(--border); border-radius:10px; }
-#pdfStudio .tab button { padding:0 7px; }
-#pdfStudio .tab button:first-child, #pdfStudio .controls b {
-  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:190px;
-}
 #pdfStudio :is(button,.tab).active { background:var(--indigo-soft); color:var(--indigo-light); border-color:var(--accent-ring); }
 #pdfStudio .tools { padding-block:6px; color:var(--text-secondary); background:var(--surface-low); }
 #pdfStudio .tools span { flex:1; }
@@ -52,10 +46,6 @@
 #pdfStudio mark { background:#fde68a; color:#422006; }
 #pdfStudio .pane { flex:1; min-width:0; display:flex; flex-direction:column; background:var(--bg); }
 #pdfStudio .pane + .pane { border-left:2px solid var(--border); }
-#pdfStudio .controls { padding:5px 9px; gap:2px; font-variant-numeric:tabular-nums; }
-#pdfStudio .active .controls { box-shadow:inset 0 -2px var(--indigo); }
-#pdfStudio .controls b { flex:1; max-width:none; padding-left:6px; }
-#pdfStudio .controls input { text-align:center; width:52px; padding:0; }
 #pdfStudio input::-webkit-inner-spin-button { appearance:none; }
 #pdfStudio .controls small { color:var(--text-muted); margin:0 5px; }
 #pdfStudio .controls button { padding:0 8px; font-size:16px; }
@@ -66,10 +56,6 @@
 #pdfStudio .shade, #pdfStudio .hit { position:absolute; pointer-events:none; }
 #pdfStudio .shade { box-shadow:0 0 0 100000px #09091387; outline:2px solid var(--indigo-light); }
 #pdfStudio .hit { background:#ffce3366; outline:1px solid #e9ac19; }
-#pdfStudio .lens {
-  width:200px; height:200px; position:fixed; pointer-events:none; transform:translate(-50%,-50%);
-  border-radius:50%; border:3px solid white; box-shadow:0 6px 35px #0007;
-}
 #pdfStudio .welcome { margin:auto; text-align:center; }
 #pdfStudio .welcome strong { font:700 30px 'Red Hat Display'; }
 #pdfStudio p { color:var(--text-muted); line-height:1.6; padding:14px; }
@@ -100,3 +86,305 @@
 #pdfStudio .pdfPrompt::backdrop { background:#05081080; }
 #pdfStudio .pdfPrompt input { display:block; width:100%; margin:14px 0; }
 #pdfStudio output { z-index:5;pointer-events:none; }
+
+/* PDF lightbox */
+#pdfStudio {
+  --bg:#09090b; --surface:#141417; --surface-low:#111113; --surface-high:#232327;
+  --surface-highest:#27272a; --text:#fafafa; --text-muted:#a1a1aa; --text-secondary:#c0c0c9;
+  --border:#ffffff1f; --indigo:#6366f1; --indigo-light:#818cf8; --indigo-soft:#6366f11a;
+  --accent-ring:#818cf8; color-scheme:dark; padding:16px; gap:10px; box-sizing:border-box;
+}
+#pdfStudio :is(header,.tools) { background:none; border:0; padding:0; justify-content:space-between; }
+#pdfStudio .glass-bar {
+  background:linear-gradient(180deg,rgba(34,34,40,.42),rgba(14,14,18,.34));
+  backdrop-filter:blur(16px) saturate(150%) brightness(1.14) contrast(1.06);
+  border:1px solid #ffffff24;
+  box-shadow:inset 0 1px #ffffff1a,inset 0 -1px #0006,0 16px 40px -10px #000b;
+}
+#pdfStudio header {
+  display:grid; grid-template-columns:minmax(0,570px) max-content max-content;
+  gap:14px; align-items:center; min-width:0;
+}
+#pdfStudio .brand,#pdfStudio .controls {
+  display:flex; align-items:center; gap:4px; height:46px; padding:6px;
+  min-width:0; border-radius:15px;
+}
+#pdfStudio .brand { max-width:570px; }
+#pdfStudio .brand:has(.tabs:empty) { max-width:280px; }
+#pdfStudio .brand img { width:32px; height:32px; border-radius:10px; }
+#pdfStudio .brand strong { font-size:16px; margin:0 8px 0 5px; white-space:nowrap; }
+#pdfStudio .tabs { flex:1; min-width:0; }
+#pdfStudio .tab.active { flex:1; gap:3px; background:none; border:none; color:var(--text-muted); }
+#pdfStudio .tab button:first-child {
+  flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; text-align:left; height:32px;
+  font:500 13px 'Commissioner',sans-serif; padding:0 8px; color:var(--text);
+}
+#pdfStudio .tab::before { content:''; width:1px; height:18px; background:var(--border); }
+#pdfStudio [data-icon],#pdfStudio .switcher {
+  flex:none; display:inline-grid; place-items:center; width:32px; height:32px; padding:0;
+  border:1px solid transparent; border-radius:10px; color:#c4c4ce;
+}
+#pdfStudio :is([data-icon],.switcher) svg {
+  display:block; width:18px; height:18px; fill:none; stroke:currentColor;
+  stroke-width:1.85; stroke-linecap:round; stroke-linejoin:round; pointer-events:none;
+}
+#pdfStudio .brand [data-icon],#pdfStudio .switcher { background:#ffffff08; }
+#pdfStudio .brand [data-act=open] { color:#d4d6ff; background:#818cf81c; }
+#pdfStudio .switcher { position:relative; display:flex; width:auto; gap:2px; padding:0 6px; font-size:12px; }
+#pdfStudio .switcher svg { width:14px; }
+#pdfStudio .switcher select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+#pdfStudio .switcher:focus-within { outline:2px solid var(--indigo-light); }
+#pdfStudio .navigation { min-width:0; }
+#pdfStudio .controls { border-radius:24px; gap:2px; font-variant-numeric:tabular-nums; }
+#pdfStudio .controls button { border-radius:18px; }
+#pdfStudio .controls :is(input,small,button:nth-of-type(4)) { font:13px Consolas,monospace; color:#fafafa; }
+#pdfStudio .controls button:nth-of-type(4) { width:48px; height:32px; padding:0; }
+#pdfStudio .controls input { width:40px; border:0; height:32px; padding:0; text-align:center; background:#ffffff0a; }
+#pdfStudio .controls input:hover { background:#ffffff15; }
+#pdfStudio .controls small { margin:0 5px 0 2px; color:var(--text-muted); white-space:nowrap; }
+#pdfStudio .controls i { height:18px; margin:0 5px; }
+#pdfStudio [aria-pressed=true][data-icon] svg { fill:var(--indigo-light); color:var(--indigo-light); }
+#pdfStudio .tools { gap:4px; justify-content:flex-start; }
+#pdfStudio .tools button { height:32px; font-size:13px; }
+#pdfStudio .tools button[data-icon] { padding:0; }
+#pdfStudio button:disabled { opacity:.36; cursor:default; background:none; }
+#pdfStudio :is(.brand,.controls,.header-actions,.tools) button:enabled:hover,
+#pdfStudio .switcher:hover { background:#ffffff13; color:#fff; }
+#pdfStudio :is(.brand,.header-actions) [data-icon=close]:hover { background:#f43f5e26; color:#fda4af; }
+#pdfStudio .desk { gap:16px; }
+#pdfStudio .rail { display:flex; flex-direction:column; width:clamp(245px,24%,355px); border-radius:16px; padding:12px; gap:12px; }
+#pdfStudio .rail nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); position:relative; padding:4px; background:#1b1c1fb3; border:1px solid var(--border); border-radius:12px; }
+#pdfStudio .rail nav button { flex:1; font-size:12px; height:32px; padding:0; position:relative; color:var(--text-muted); }
+#pdfStudio .rail nav button.active { background:transparent; color:white; border-color:transparent; }
+#pdfStudio .rail nav::before {
+  content:''; position:absolute; left:4px; top:4px; bottom:4px; width:calc((100% - 8px)/3);
+  transform:translateX(calc(var(--selected,0) * 100%)); border-radius:8px;
+  background:#303036; box-shadow:inset 0 1px #ffffff12,0 2px 5px #0003; opacity:0;
+}
+#pdfStudio .rail nav.selected::before { opacity:1; }
+#pdfStudio .rail aside { width:100%; flex:1; background:none; padding:0 4px 0 0; border:none; }
+#pdfStudio :is(aside,.scroll) { scrollbar-width:thin; scrollbar-color:#ffffff28 transparent; }
+#pdfStudio .thumb { border:1px solid var(--border); border-radius:12px; padding:8px; height:184px; gap:6px; margin-bottom:10px; }
+#pdfStudio .thumb canvas { border-radius:6px; max-height:144px; background:white; }
+#pdfStudio .thumb span { align-self:flex-start; padding-left:3px; font:12px Consolas,monospace; }
+#pdfStudio .rail :is(.notes,.outline) > button { height:auto; white-space:normal; padding:10px; overflow-wrap:anywhere; }
+#pdfStudio .rail .notes > button { background:#fafafa; color:#09090b; text-align:center; margin:8px 0; }
+#pdfStudio .panes { gap:10px; }
+#pdfStudio .pane { background:#111113; border:1px solid var(--border); border-radius:16px; }
+#pdfStudio .pane.active:not(:only-child) { border-color:var(--indigo-light); }
+#pdfStudio .scroll { border-radius:16px; }
+#pdfStudio .sheet { display:grid; grid-template:100% / 100%; place-items:center; margin:20px auto; overflow:clip; border-radius:10px; box-shadow:0 20px 36px #0006; }
+#pdfStudio .paper { margin:0; grid-area:1/1; place-self:center; }
+#pdfStudio .header-actions { display:flex; gap:8px; align-items:center; }
+#pdfStudio .header-actions button { height:46px; border-radius:15px; font-size:13px; color:#d4d4dc; }
+#pdfStudio .header-actions [data-icon] { width:46px; border-color:#ffffff24; }
+#pdfStudio .header-actions [aria-expanded=true] { color:#bac0ff; border-color:#818cf861; background:#6366f119; }
+#pdfStudio .search-bar { display:flex; align-items:center; padding:2px 5px; border-radius:24px; }
+#pdfStudio .search-bar input { flex:1; min-width:0; background:transparent; border:0; }
+#pdfStudio .rail .search-bar button { display:grid; flex:0 0 32px; width:32px; height:32px; padding:0; border:0; border-radius:50%; }
+
+#pdfStudio .mark button:first-child { min-width:0; }
+#pdfStudio .mark button:last-child { width:32px; height:32px; padding:0; font-size:18px; }
+#pdfStudio .rail aside { min-height:0; }
+#pdfStudio .rail { flex:none; min-height:0; }
+#pdfStudio .tools { flex-wrap:wrap; }
+#pdfStudio .tools i { flex:none; }
+#pdfStudio .tools button { padding-inline:8px; }
+#pdfStudio .tools span { flex:1 0 4px; }
+#pdfStudio .thumb { scroll-margin-block:8px; }
+@media(max-width:1220px) {
+  #pdfStudio .brand strong { display:none; }
+  #pdfStudio header { gap:8px; }
+}
+@media(max-width:1000px) {
+  #pdfStudio header { grid-template-columns:minmax(0,1fr) auto; }
+  #pdfStudio .brand { max-width:none; }
+  #pdfStudio .brand strong { display:block; }
+  #pdfStudio .header-actions { grid-row:1; grid-column:2; }
+  #pdfStudio .navigation { grid-row:2; grid-column:1/-1; justify-self:center; max-width:100%; overflow:auto; scrollbar-width:thin; }
+  #pdfStudio .navigation:empty { display:none; }
+  #pdfStudio .controls { width:max-content; min-width:100%; }
+  #pdfStudio .desk { gap:8px; }
+}
+@media(max-width:740px) {
+  #pdfStudio { padding:8px; gap:6px; }
+  #pdfStudio .brand strong { display:none; }
+  #pdfStudio .tools { flex-wrap:nowrap; overflow:auto; scrollbar-width:thin; }
+  #pdfStudio .header-actions { gap:4px; }
+  #pdfStudio .header-actions [data-icon] { width:38px; }
+  #pdfStudio .rail { width:220px; padding:8px; }
+  #pdfStudio .rail nav button { font-size:11px; }
+}
+@media(max-width:520px) {
+  #pdfStudio .brand img,#pdfStudio .tab::before { display:none; }
+  #pdfStudio header { gap:5px; }
+  #pdfStudio .header-actions button { padding-inline:6px; }
+  #pdfStudio .controls { gap:0; padding-inline:3px; }
+  #pdfStudio .controls input { width:32px; }
+  #pdfStudio .controls i { margin:0 2px; }
+  #pdfStudio .controls [data-icon] { width:28px; }
+  #pdfStudio .desk { position:relative; }
+  #pdfStudio .rail { position:absolute; inset:0 auto 0 0; z-index:1; background:#141417; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #pdfStudio { --ease:cubic-bezier(.2,.75,.25,1); }
+  #pdfStudio[open] header,#pdfStudio .welcome,#pdfStudio output:not([hidden]),
+  #pdfStudio .pdfPrompt[open] { animation:pdf-enter .22s var(--ease); }
+  #pdfStudio button,#pdfStudio .switcher,#pdfStudio .pane {
+    transition:color .15s,background-color .16s,border-color .18s,box-shadow .18s,opacity .18s,scale .16s var(--ease);
+  }
+  #pdfStudio button:enabled:active { scale:.96; }
+  #pdfStudio [data-icon]:enabled:active { scale:.9; }
+  #pdfStudio .rail nav::before { transition:transform .25s var(--ease),opacity .15s; }
+  #pdfStudio [data-icon] svg { transition:transform .21s var(--ease),fill .18s; }
+  #pdfStudio [data-icon=rotate]:hover svg { transform:rotate(28deg); }
+  #pdfStudio [data-icon=plus]:hover svg { transform:scale(1.13); }
+  #pdfStudio [data-icon][aria-pressed=true] svg { animation:pdf-pop .28s var(--ease); }
+  #pdfStudio .thumb canvas { animation:pdf-enter .18s var(--ease); }
+  #pdfStudio .pane[aria-busy] .sheet { animation:pdf-busy .25s .15s both; }
+  #pdfStudio .thumb.active { box-shadow:inset 0 0 0 1px #818cf838; }
+  #pdfStudio .hit:not([hidden]) { animation:pdf-pop .25s var(--ease); }
+}
+@keyframes pdf-busy { to {opacity:.76} }
+@keyframes pdf-enter { from { opacity:0; translate:0 5px; } }
+@keyframes pdf-pop { 0% {scale:.8} 65% {scale:1.1} 100% {scale:1} }
+
+@media(prefers-reduced-motion:reduce) {
+  #pdfStudio,#pdfStudio *,#pdfStudio *::before,#pdfStudio *::after {
+    transition:none!important; animation:none!important; scroll-behavior:auto!important;
+  }
+}
+
+/* The document scrolls only inside its pane. */
+html:has(#pdfStudio[open]),body:has(#pdfStudio[open]) { overflow:hidden!important; scrollbar-gutter:auto; }
+#pdfStudio .desk { overflow:clip; }
+#pdfStudio .panes {
+  display:grid; grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));
+  grid-template-rows:repeat(var(--rows,1),minmax(0,1fr)); min-width:0;
+}
+#pdfStudio .pane { position:relative; min-height:0; overflow:clip; }
+#pdfStudio .scroll { min-height:0; min-width:0; overflow:auto; scrollbar-gutter:auto; }
+#pdfStudio .welcome { align-self:center; }
+#pdfStudio .page-badge { display:none; }
+#pdfStudio .multi .page-badge {
+  display:block; position:absolute; right:9px; bottom:8px; pointer-events:none;
+  padding:3px 7px; font:11px Consolas,monospace; color:white; background:#18181be0; border-radius:7px;
+}
+#pdfStudio .multi .sheet { margin:8px auto; border-radius:5px; }
+#pdfStudio .multi .scroll { display:flex; flex-direction:column; }
+#pdfStudio .multi .sheet { flex:none; margin-block:auto; }
+#pdfStudio .layout-count,#pdfStudio .ai-actions select {
+  font:500 13px 'Commissioner',sans-serif; padding:0 6px; color:#e1e1eb; min-width:0;
+  height:32px; border-radius:10px; background:#19191e; border:1px solid var(--border); cursor:pointer;
+}
+#pdfStudio .lens {
+  position:fixed; top:0; left:0; width:232px; height:232px; overflow:hidden;
+  z-index:5; pointer-events:none; border-radius:50%; isolation:isolate;
+  visibility:hidden; opacity:0; scale:.68;
+  transition:scale 155ms cubic-bezier(.45,0,.8,.4),opacity 130ms ease-in,visibility 0s 155ms;
+  background:linear-gradient(138deg,#fff9,#b5cee733 40%,#fff9);
+  backdrop-filter:blur(3px) saturate(145%);
+  box-shadow:0 20px 35px -7px #070e2266,0 7px 13px -3px #0a153840,
+    0 1px 2px #17264588,0 0 0 1px #ffffffa6;
+}
+#pdfStudio .lens.visible {
+  visibility:visible; opacity:1; scale:1;
+  transition:scale 300ms cubic-bezier(.16,.9,.25,1),opacity 105ms ease-out,visibility 0s;
+}
+@media (prefers-reduced-motion:reduce) {
+  #pdfStudio .lens, #pdfStudio .lens.visible { transition:none; }
+}
+#pdfStudio .lens canvas {
+  position:absolute; width:560px; height:560px; left:-164px; top:-164px;
+  max-width:none; filter:url(#pdfLensRefraction);
+}
+#pdfStudio .lens::before,#pdfStudio .lens::after {
+  content:''; position:absolute; inset:0; border-radius:inherit; z-index:1;
+}
+#pdfStudio .lens::before {
+  background:conic-gradient(from 12deg,#e7f4ff8a,#46688c55 15%,#fff 31%,#c7e9ffb3 40%,
+    #58789588 54%,#e7f5ffc9 64%,#fff 79%,#fff9 92%,#e7f4ff8a);
+  mask:radial-gradient(circle,transparent 62%,#0003 65%,#000 69%,#0005 70%);
+}
+#pdfStudio .lens::after {
+  background:radial-gradient(ellipse 42% 17% at var(--glint-x) var(--glint-y),#ffffffe5,#ffffff4d 42%,transparent 76%),
+    radial-gradient(ellipse 32% 10% at 69% 94%,#fff9,transparent 75%),
+    radial-gradient(circle,transparent 55%,#b8d3ef1a 59%,#7895b52b 64%,#ffffffbd 67%,#36496750 69%,#ffffffbc 70%);
+  box-shadow:inset 1px 2px 2px #fff,inset -1px -1px 1px #fff,
+    inset 0 0 0 3px #536b8926,inset 0 0 9px 3px #84a3bc33;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #pdfStudio .lens.visible::before {
+    animation:lens-light 460ms cubic-bezier(.16,.8,.24,1);
+  }
+  @keyframes lens-light {
+    from { transform:rotate(-40deg); opacity:.25; }
+    to { transform:rotate(0); opacity:1; }
+  }
+}
+#pdfStudio[data-mode=edit] .shade { box-shadow:none; background:#818cf822; outline:2px dashed #6366f1; }
+#pdfStudio .edit-help p { font-size:13px; padding:10px 6px; }
+#pdfStudio .edit-help button { text-align:left; width:100%; overflow:hidden; text-overflow:ellipsis; margin:2px 0; }
+#pdfStudio .pdfPrompt input[type=color] { height:50px; }
+#pdfStudio .rail:has(.ocr,.ai) { width:min(420px,42vw); }
+#pdfStudio .rail .ocr { display:flex; flex-direction:column; padding:0; }
+#pdfStudio .ocr p { padding:6px; font-size:12px; }
+#pdfStudio .ocr textarea {
+  flex:1 0 125px; min-height:0; padding:14px; line-height:1.65; resize:none;
+  scrollbar-width:thin; scrollbar-color:#ffffff35 transparent; color:#e4e4eb;
+}
+#pdfStudio .rail:has(.ai) nav { display:none; }
+#pdfStudio .rail .ai {
+  display:flex; flex-direction:column; position:relative; gap:10px; padding:0; overflow:hidden;
+}
+#pdfStudio .ai-head,#pdfStudio .ai-actions,#pdfStudio .ai-file,#pdfStudio .ai-chips {
+  display:flex; align-items:center; gap:5px; flex:none;
+}
+#pdfStudio .ai-head { padding:6px 8px; border-radius:13px; z-index:2; }
+#pdfStudio .ai-head img { width:28px; height:28px; border-radius:9px; }
+#pdfStudio .ai-head strong { flex:1; font:700 16px 'Red Hat Display',sans-serif; margin-left:4px; }
+#pdfStudio .ai-history {
+  position:absolute; inset:52px 0 auto; max-height:65%; overflow:auto; padding:8px;
+  background:#17171afa; border-radius:14px; z-index:3;
+}
+#pdfStudio .ai-history button { width:100%; text-align:left; overflow:hidden; text-overflow:ellipsis; }
+#pdfStudio .ai .conversation {
+  flex:1; min-height:0; overflow:auto; scrollbar-width:thin; display:flex; flex-direction:column;
+  padding:8px 5px; gap:10px; font-size:14px; line-height:1.6;
+}
+#pdfStudio .conversation > * { flex:none; }
+#pdfStudio .conversation .ai-welcome { margin:auto; text-align:center; white-space:normal; }
+#pdfStudio .ai-welcome span { display:inline-grid; place-items:center; width:44px; height:44px; font-size:24px;
+  margin-bottom:12px; border-radius:14px; color:#a5b4fc; background:#6366f11c; border:1px solid #818cf840; }
+#pdfStudio .ai-welcome h2 { font-size:19px; }
+#pdfStudio .ai-welcome p { font-size:13px; padding:6px 14px; }
+#pdfStudio .conversation strong { align-self:flex-end; max-width:85%; padding:10px 13px; font-weight:500;
+  background:#26262e; border:1px solid #ffffff14; border-radius:16px 16px 4px 16px; }
+#pdfStudio .conversation .ai-answer { position:relative; margin:0 0 0 34px; padding:13px;
+  background:#16161b; border:1px solid var(--border); border-radius:4px 16px 16px; }
+#pdfStudio .ai-answer::before { content:'✦'; position:absolute; left:-35px; top:0; font-size:17px;
+  background:#6366f126; color:#a5b4fc; width:27px; height:27px; text-align:center; border-radius:9px; }
+#pdfStudio .conversation [data-icon=copy] { display:flex; gap:5px; margin:-5px 0 8px 34px; font-size:12px; width:auto; color:var(--text-muted); }
+#pdfStudio .conversation [data-icon=copy] svg { width:14px; }
+#pdfStudio .ai-status { color:#a5b4fc; font-size:12px; }
+#pdfStudio .ai-status:empty { display:none; }
+#pdfStudio .ai-chips { flex-wrap:wrap; }
+#pdfStudio .ai-chips button { font-size:12px; height:30px; color:#d4d4dc; border:1px solid var(--border); border-radius:18px; }
+#pdfStudio .ai-chips button:hover { background:#818cf821; border-color:#818cf870; }
+#pdfStudio .ai-box { padding:10px; border-radius:18px; flex:none; }
+#pdfStudio .ai-box:focus-within { border-color:#818cf895; }
+#pdfStudio .ai-box textarea { min-height:50px; max-height:130px; line-height:1.5; border:0; padding:3px 4px;
+  background:transparent; resize:none; outline:none; scrollbar-width:thin; }
+#pdfStudio .ai-actions select { margin-left:auto; max-width:55%; font-size:12px; border:0; }
+#pdfStudio .ai-actions [data-icon=send] { border-radius:50%; color:#09090b; background:#fafafa; }
+#pdfStudio .ai-file span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
+#pdfStudio .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+@media(max-width:820px) {
+  #pdfStudio .rail:has(.ocr,.ai) { width:min(320px,50vw); }
+}
+@media(max-width:600px) {
+  #pdfStudio .rail:has(.ocr,.ai) { width:min(390px,90vw); position:absolute; inset:0 auto 0 0; z-index:4; background:#111113; }
+  #pdfStudio .desk { position:relative; }
+}
+#pdfStudio .ocr-status { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+#pdfStudio .ocr-status p { margin:0; }
