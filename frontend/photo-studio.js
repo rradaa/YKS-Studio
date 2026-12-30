@@ -335,6 +335,32 @@
     };
   }
 
+  // Keskinleştirmede üst satır değiştirildiği için orijinalini sakla.
+  // Alt satır henüz işlenmediğinden doğrudan okunabilir.
+  function sharpenPixels(d, width, height, sharpen) {
+    if (width < 3 || height < 3) return;
+    const amount = (sharpen / 100) * 1.15;
+    const stride = width * 4;
+    let above = d.slice(0, stride);
+    let current = new Uint8ClampedArray(stride);
+    for (let y = 1; y < height - 1; y++) {
+      const row = y * stride;
+      current.set(d.subarray(row, row + stride));
+      for (let x = 4; x < stride - 4; x += 4) {
+        for (let c = 0; c < 3; c++) {
+          const i = x + c;
+          const center = current[i];
+          const blur4 = (current[i - 4] + current[i + 4] + above[i] + d[row + stride + i]) * 0.25;
+          const val = center + (center - blur4) * amount * 2.2;
+          d[row + i] = val < 0 ? 0 : val > 255 ? 255 : val;
+        }
+      }
+      const tmp = above;
+      above = current;
+      current = tmp;
+    }
+  }
+
   function renderPipeline(outCanvas, srcCanvas, adj, tr, drawHistogram = false) {
     const dims = outputDims(srcCanvas, adj, tr);
     const { sw, sh, rotW, rotH, polaroidExtra, resScale, rad90 } = dims;
@@ -397,7 +423,7 @@
     ictx.filter = 'none';
 
     // Pixel-level pass (only when needed)
-    const needsPixel =
+    const needsColor =
       p.highlights !== 0 ||
       p.shadows !== 0 ||
       p.vibrance !== 0 ||
@@ -406,15 +432,15 @@
       p.grain > 0 ||
       p.matte > 0 ||
       p.splitShadow ||
-      p.splitHigh ||
-      p.sharpen > 0;
+      p.splitHigh;
+    const needsPixel = needsColor || p.sharpen > 0;
 
     let imgData = null;
     if (needsPixel || drawHistogram) {
       imgData = ictx.getImageData(0, 0, rotW, rotH);
     }
 
-    if (needsPixel && imgData) {
+    if (needsColor && imgData) {
       const d = imgData.data;
       const len = d.length;
       const tempR = p.temperature * 0.42;
@@ -494,27 +520,10 @@
         d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
       }
 
-      // 3x3 Unsharp Mask Sharpening
-      if (p.sharpen > 0) {
-        const amount = (p.sharpen / 100) * 1.15;
-        const copy = new Uint8ClampedArray(d);
-        const w4 = rotW * 4;
-        for (let y = 1; y < rotH - 1; y++) {
-          let row = y * w4;
-          for (let x = 1; x < rotW - 1; x++) {
-            const idx = row + x * 4;
-            for (let c = 0; c < 3; c++) {
-              const center = copy[idx + c];
-              const blur4 = (copy[idx - 4 + c] + copy[idx + 4 + c] + copy[idx - w4 + c] + copy[idx + w4 + c]) * 0.25;
-              const val = center + (center - blur4) * amount * 2.2;
-              d[idx + c] = val < 0 ? 0 : val > 255 ? 255 : val;
-            }
-          }
-        }
-      }
-
-      ictx.putImageData(imgData, 0, 0);
     }
+
+    if (p.sharpen > 0) sharpenPixels(imgData.data, rotW, rotH, p.sharpen);
+    if (needsPixel) ictx.putImageData(imgData, 0, 0);
 
     // Vignette
     if (p.vignette > 0) {

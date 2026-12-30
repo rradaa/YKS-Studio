@@ -18,3 +18,23 @@ Thumbs.db
 # Local build/release scripts
 YKS_Studio_Derle.bat
 release.bat
+
+# Local secrets, signing material and environment overrides
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key.*
+*.priv
+gemini-api-key.bin
+
+# Local data, backups and test output
+/data.json
+/settings.json
+/chat_history.json
+/gallery/
+/update-backup/
+/backups/
+/coverage/
+*.log

@@ -379,21 +379,30 @@
     return emaPoint;
   }
 
+  // Her çizgi yeni bir diziyle başlar ve yalnızca sonuna nokta eklenir.
+  // Her geçişte yeni noktalar bir komşu daha geriye etki eder.
+  const strokePasses = new WeakMap();
   function relaxStrokePoints(points, passes = 2) {
     if (!points || points.length < 3 || passes <= 0) return points;
+    let layers = strokePasses.get(points);
+    if (!layers) {
+      layers = [];
+      strokePasses.set(points, layers);
+    }
     let current = points;
     for (let pass = 0; pass < passes; pass += 1) {
-      const out = [current[0]];
-      for (let i = 1; i < current.length - 1; i += 1) {
+      const out = layers[pass] ??= [current[0]];
+      const start = Math.max(1, out.length - 1 - pass);
+      for (let i = start; i < current.length - 1; i += 1) {
         const prev = current[i - 1];
         const curr = current[i];
         const next = current[i + 1];
-        out.push({
+        out[i] = {
           x: prev.x * 0.24 + curr.x * 0.52 + next.x * 0.24,
           y: prev.y * 0.24 + curr.y * 0.52 + next.y * 0.24
-        });
+        };
       }
-      out.push(current[current.length - 1]);
+      out[current.length - 1] = current[current.length - 1];
       current = out;
     }
     return current;

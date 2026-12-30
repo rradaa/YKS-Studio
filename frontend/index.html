@@ -1404,7 +1404,7 @@
               <div class="st-setting-row-text">
                 <span style="display:inline-flex;align-items:center;gap:8px">
                   <span class="st-setting-label">YKS Studio</span>
-                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.7</span>
+                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.8</span>
                 </span>
                 <span id="settingsUpdateStatus" class="st-setting-desc">Otomatik güncelleme etkin · Çevrimdışı masaüstü sürümü</span>
               </div>
@@ -2186,6 +2186,9 @@
     const $$ = s => [...document.querySelectorAll(s)];
     const NUM_FMT = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
     const DATE_FMT = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' });
+    const GALLERY_FMT = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const SESSION_TIME_FMT = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
+    const SESSION_DAY_FMT = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: 'short' });
     const dateTextCache = new Map();
     const ALL_SUBJECTS_MAP = new Map(ALL_SUBJECTS.map(s => [s[0], s[1]]));
     const BRANCH_SUBJECTS_MAP = {
@@ -2385,6 +2388,7 @@
     }
 
     function persistExams() {
+      sortedRecords.delete(data);
       localEdits.exams = true;
       const savedDisk = Boolean(window.desktopStorage?.save(data, branches, mistakesMeta));
       const savedLocal = safeSetStorage(STORE, JSON.stringify(data));
@@ -2398,6 +2402,7 @@
     }
 
     function persistBranches() {
+      sortedRecords.delete(branches);
       localEdits.branches = true;
       const savedDisk = Boolean(window.desktopStorage?.save(data, branches, mistakesMeta));
       const savedLocal = safeSetStorage(BRANCH_STORE, JSON.stringify(branches));
@@ -2548,9 +2553,24 @@
     }
 
     // --- AI Veri Özeti (Snapshot) ---
+    // AI özetindeki eksik tarih sırası eski yedeklerde de korunur.
+    const recentRecords = new WeakMap();
+    function recentForAI(records, count) {
+      const sorted = byDate(records);
+      let recent = recentRecords.get(sorted);
+      if (!recent || recent.count !== count) {
+        const ordered = sorted.some(x => !x.date && x.date !== '')
+          ? records.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)))
+          : sorted;
+        recent = { count, items: ordered.slice(-count) };
+        recentRecords.set(sorted, recent);
+      }
+      return recent.items;
+    }
+
     function aiSnapshot() {
       return {
-        exams: data.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-40).map(x => ({
+        exams: recentForAI(data, 40).map(x => ({
           name: x.name, date: x.date, examType: x.examType, field: x.field, total: x.total, duration: x.duration,
           subjects: subjectsFor(x).map(([id, label]) => ({
             subject: label, net: x[id]?.net || 0, correct: x[id]?.correct || 0, wrong: x[id]?.wrong || 0
@@ -2558,7 +2578,7 @@
           mistakes: x.mistakes || [],
           ...(x.notes ? { notes: x.notes } : {})
         })),
-        branches: branches.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-80).map(x => ({
+        branches: recentForAI(branches, 80).map(x => ({
           name: x.name, date: x.date, examType: x.examType, subject: branchSubjectLabel(x),
           net: x.net, questions: x.questions, correct: x.correct, wrong: x.wrong, duration: x.duration,
           ...(x.notes ? { notes: x.notes } : {})
@@ -2567,19 +2587,63 @@
     }
 
     // --- EKRAN 1: DENEMELERİM ---
-    function filteredExams() {
-      let arr = [...data];
-      if (examRange !== 'all') {
-        const cutoff = new Date();
-        cutoff.setHours(0, 0, 0, 0);
-        cutoff.setDate(cutoff.getDate() - Number(examRange));
-        arr = arr.filter(x => {
-          const dt = new Date(`${x.date}T12:00:00`);
-          return !Number.isNaN(dt.valueOf()) && dt >= cutoff;
-        });
+    // Yeni diziler otomatik olarak ayrı tutulur. Yerinde ekleme/düzenlemede
+    // persistExams ve persistBranches sıralamayı kayıttan önce geçersiz kılar.
+    const sortedRecords = new WeakMap();
+    function byDate(records) {
+      let sorted = sortedRecords.get(records);
+      if (!sorted) {
+        sorted = records.slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+        sortedRecords.set(records, sorted);
       }
-      return arr.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+      return sorted;
     }
+
+    const examWindows = new WeakMap();
+    function filteredExams() {
+      const sorted = byDate(data);
+      if (examRange === 'all') return sorted;
+      const cutoff = new Date();
+      cutoff.setHours(0, 0, 0, 0);
+      cutoff.setDate(cutoff.getDate() - Number(examRange));
+      // Gece yarısından sonra aynı filtre yeni gün sınırını kullanmalı.
+      const cached = examWindows.get(sorted);
+      if (cached?.start === +cutoff) return cached.items;
+      const items = sorted.filter(x => {
+        const dt = new Date(`${x.date}T12:00:00`);
+        return !Number.isNaN(dt.valueOf()) && dt >= cutoff;
+      });
+      examWindows.set(sorted, { start: +cutoff, items });
+      return items;
+    }
+
+    function createRecordSearch(labelFor) {
+      const indexes = new WeakMap();
+      return (sorted, query, type = 'all') => {
+        let index = indexes.get(sorted);
+        // Arama yapılmadıkça metin dizini oluşturma.
+        if (query && !index) {
+          const labels = new Map();
+          index = sorted.map(x => {
+            const label = String(labelFor(x));
+            if (!labels.has(label)) labels.set(label, label.toLocaleLowerCase('tr-TR'));
+            return { name: String(x.name || '').toLocaleLowerCase('tr-TR'), label: labels.get(label) };
+          });
+          indexes.set(sorted, index);
+        }
+        const results = [];
+        // Eşit tarihlerde son eklenen önce gelir. Grafiklerin sırasını değiştirme.
+        for (let i = sorted.length - 1; i >= 0; i--) {
+          const x = sorted[i];
+          if (type !== 'all' && x.examType !== type) continue;
+          if (query && !index[i].name.includes(query) && !index[i].label.includes(query)) continue;
+          results.push(x);
+        }
+        return results;
+      };
+    }
+    const searchExams = createRecordSearch(examLabel);
+    const searchBranches = createRecordSearch(branchSubjectLabel);
 
     function examTotals(x) {
       const list = subjectsFor(x);
@@ -2593,7 +2657,7 @@
     }
 
     function renderGeneral() {
-      const sorted = [...data].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+      const sorted = byDate(data);
       const tyts = sorted.filter(x => x.examType !== 'ayt');
       const ayts = sorted.filter(x => x.examType === 'ayt');
       const lastTyt = tyts[tyts.length - 1];
@@ -2664,12 +2728,7 @@
 
     function renderExamList() {
       const q = ($('#search')?.value || '').trim().toLocaleLowerCase('tr-TR');
-      const basePool = filteredExams();
-      let list = basePool
-        .map((item, idx) => ({ item, idx }))
-        .sort((a, b) => String(b.item.date || '').localeCompare(String(a.item.date || '')) || (b.idx - a.idx))
-        .map(x => x.item);
-      if (q) list = list.filter(x => (x.name || '').toLocaleLowerCase('tr-TR').includes(q) || examLabel(x).toLocaleLowerCase('tr-TR').includes(q));
+      const list = searchExams(filteredExams(), q);
 
       const box = $('#examList');
       if (!list.length) {
@@ -2869,7 +2928,7 @@
 
     // --- EKRAN 2: BRANŞLAR ---
     function renderBranches() {
-      const sorted = [...branches].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+      const sorted = byDate(branches);
       const tytCount = sorted.filter(x => x.examType === 'tyt').length;
       const aytCount = sorted.filter(x => x.examType === 'ayt').length;
       const durs = sorted.map(x => Number(x.duration) || 0).filter(d => d > 0);
@@ -2997,10 +3056,9 @@
     }
 
     function renderBranchList(preSorted = null) {
-      const base = preSorted || [...branches].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+      const base = preSorted || byDate(branches);
       const q = ($('#branchSearchInput')?.value || '').trim().toLocaleLowerCase('tr-TR');
-      let list = [...base].reverse().filter(x => branchFilter === 'all' || x.examType === branchFilter);
-      if (q) list = list.filter(x => (x.name || '').toLocaleLowerCase('tr-TR').includes(q) || branchSubjectLabel(x).toLocaleLowerCase('tr-TR').includes(q));
+      const list = searchBranches(base, q, branchFilter);
 
       const box = $('#branchList');
       if (!list.length) {
@@ -3169,13 +3227,19 @@
       }
     }
 
+    const mistakeSearchIndex = new WeakMap();
     function renderMistakeList() {
       const items = lastMistakesItems;
       const q = ($('#mistakeSearchInput')?.value || '').trim().toLocaleLowerCase('tr-TR');
-      const filteredList = items.filter(x => {
+      let index = mistakeSearchIndex.get(items);
+      if (q && !index) {
+        index = items.map(x => (x.topic + ' ' + x.reasonText + ' ' + x.subjectLabel).toLocaleLowerCase('tr-TR'));
+        mistakeSearchIndex.set(items, index);
+      }
+      const filteredList = items.filter((x, i) => {
         if (mistakeFilter === 'open' && x.resolved) return false;
         if (mistakeFilter === 'resolved' && !x.resolved) return false;
-        if (q && !(x.topic + ' ' + x.reasonText + ' ' + x.subjectLabel).toLocaleLowerCase('tr-TR').includes(q)) return false;
+        if (q && !index[i].includes(q)) return false;
         return true;
       });
 
@@ -3537,7 +3601,8 @@
     function formatGalleryDate(iso) {
       if (!iso) return '—';
       try {
-        return new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const dt = new Date(iso);
+        return Number.isNaN(+dt) ? dt.toString() : GALLERY_FMT.format(dt);
       } catch {
         return String(iso);
       }
@@ -3600,6 +3665,7 @@
       return galleryReadInflight.get(item.id);
     }
 
+    const galleryThumbItems = new WeakMap();
     let galleryObserver = null;
     function observeGalleryThumb(img, item) {
       if (!('IntersectionObserver' in window)) {
@@ -3612,7 +3678,8 @@
             if (!entry.isIntersecting) return;
             const el = entry.target;
             galleryObserver.unobserve(el);
-            const target = persistentGallery.find(g => g.id === el.dataset.galleryId);
+            if (!el.isConnected) return;
+            const target = galleryThumbItems.get(el);
             ensureGalleryDataUrl(target).then(url => {
               if (url && el.isConnected) {
                 el.src = url;
@@ -3622,6 +3689,7 @@
           });
         }, { rootMargin: '300px 0px' });
       }
+      galleryThumbItems.set(img, item);
       img.dataset.galleryId = item.id;
       img.closest('.st-gallery-thumb')?.classList.add('is-loading');
       galleryObserver.observe(img);
@@ -3656,6 +3724,7 @@
       if (!box) return;
       updateGalleryBadge();
 
+      galleryObserver?.disconnect();
       const count = persistentGallery.length;
       if (clearBtn) clearBtn.hidden = count === 0;
       if (summary) {
@@ -3682,7 +3751,6 @@
         return;
       }
 
-      if (galleryObserver) galleryObserver.disconnect();
       const grid = document.createElement('div');
       grid.className = 'st-gallery-grid';
       const lazyThumbs = [];
@@ -4332,9 +4400,9 @@
         const now = new Date();
         const sameDay = dt.toDateString() === now.toDateString();
         if (sameDay) {
-          return dt.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+          return SESSION_TIME_FMT.format(dt);
         }
-        return dt.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
+        return Number.isNaN(+dt) ? dt.toString() : SESSION_DAY_FMT.format(dt);
       } catch {
         return '';
       }
@@ -4361,6 +4429,8 @@
 
     function renderHistoryDrawer() {
       updateHistoryCountUI();
+      // Açılırken güncel oturumlardan oluşturulur.
+      if (!historyDrawerOpen) return;
       const listEl = $('#historySessionList');
       if (!listEl) return;
 
@@ -5253,7 +5323,7 @@
       if (!cardsEl) return;
       dirty.forecast = false;
       const field = $('#forecastField')?.value || 'say';
-      const sorted = [...data].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+      const sorted = byDate(data);
       const tyt = sorted.filter(e => e.examType !== 'ayt').slice(-5);
       const ayt = sorted.filter(e => e.examType === 'ayt' && (e.field || 'say') === field).slice(-5);
       if (!tyt.length && !ayt.length) {
