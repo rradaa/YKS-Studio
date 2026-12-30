@@ -30,7 +30,9 @@
   <link rel="stylesheet" href="vendor/photo-studio.css"/>
   <script src="tauri-bridge.js"></script>
   <script defer src="vendor/chart.umd.min.js"></script>
-  <script defer src="photo-studio.js"></script>
+
+  <link rel="stylesheet" href="pdf-viewer.css"/>
+  <script defer src="pdf-viewer.js"></script>
 </head>
 <body>
   <div id="toast" class="st-toast" role="status" aria-live="polite"></div>
@@ -84,6 +86,7 @@
         </div>
 
         <div class="st-header-actions">
+          <button id="openPdf" type="button" class="st-header-icon-btn" title="PDF Stüdyo (Alt+5)" aria-label="PDF Stüdyo">PDF</button>
           <button id="drawToolBtn" type="button" class="st-header-icon-btn" aria-label="Ekran Çizimi (Fatih Kalem)" title="Ekran Çizimi">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
           </button>
@@ -1404,7 +1407,7 @@
               <div class="st-setting-row-text">
                 <span style="display:inline-flex;align-items:center;gap:8px">
                   <span class="st-setting-label">YKS Studio</span>
-                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.8</span>
+                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.4.9</span>
                 </span>
                 <span id="settingsUpdateStatus" class="st-setting-desc">Otomatik güncelleme etkin · Çevrimdışı masaüstü sürümü</span>
               </div>
@@ -2379,7 +2382,7 @@
     }
 
     function renderActiveView() {
-      if (document.body.classList.contains('is-task-flow')) return;
+      if (document.body.classList.contains('is-task-flow') || $('#pdfStudio')?.open) return;
       if (currentView === 'general' && dirty.general) renderGeneral();
       else if (currentView === 'general' && dirty.charts) renderCharts();
       else if (currentView === 'branches' && dirty.branches) renderBranches();
@@ -2797,7 +2800,7 @@
       const tyts = all.filter(e => e.examType !== 'ayt');
       const ayts = all.filter(e => e.examType === 'ayt');
       const opts = chartOpts();
-      opts.animation = { duration: 200 };
+      opts.animation = all.length>150 || matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 200 };
 
       const accentColor = getCssVar('--indigo-light', '#818cf8');
       const accentFill = getCssVar('--indigo-soft', 'rgba(129, 140, 248, 0.12)');
@@ -4043,6 +4046,7 @@
     }
 
     function startSnowEffect() {
+      if ($('#pdfStudio')?.open) return;
       if (!snowCanvasEl) {
         snowCanvasEl = document.createElement('canvas');
         snowCanvasEl.id = 'stSnowCanvas';
@@ -6153,8 +6157,27 @@
     }
 
     // Fotoğraf Stüdyosu (photo-studio.js modülüne devredildi)
+    let studioLoading,studioHooks;
+    function withPhotoStudio(action) {
+      if (window.PhotoStudio) return action(window.PhotoStudio);
+      if (!studioLoading) studioLoading = new Promise((resolve, reject) => {
+        const script=document.createElement('script');
+        script.src='photo-studio.js';
+        script.onload=()=>{
+          window.PhotoStudio.init(studioHooks);
+          resolve(window.PhotoStudio);
+        };
+        script.onerror=()=>{
+          script.remove();
+          studioLoading=null;
+          reject(Error('Fotoğraf Stüdyosu yüklenemedi.'));
+        };
+        document.head.append(script);
+      });
+      studioLoading.then(action).catch(err=>notify(err.message));
+    }
     function openLightbox(indexOrUrl) {
-      window.PhotoStudio?.open(indexOrUrl);
+      withPhotoStudio(studio=>studio.open(indexOrUrl));
     }
 
     function closeLightbox() {
@@ -6945,7 +6968,7 @@
       });
 
       // Fotoğraf Stüdyosu (v1.3.8 Pro Engine)
-      window.PhotoStudio?.init({
+      studioHooks = {
         getGallery: () => chatGallery,
         addToGallery: (entry) => chatGallery.push(entry) - 1,
         openBackdrop,
@@ -6954,11 +6977,11 @@
         saveToPersistentGallery: async ({ dataUrl, prompt, model }) => {
           await persistGeneratedImage({ dataUrl, model }, prompt, null);
         }
-      });
+      };
       $('#galleryOpenStudioBtn')?.addEventListener('click', () => $('#galleryOpenStudioInput')?.click());
       $('#galleryOpenStudioInput')?.addEventListener('change', e => {
         const f = e.target.files?.[0];
-        if (f) window.PhotoStudio?.openLocalFile(f);
+        if (f) withPhotoStudio(studio=>studio.openLocalFile(f));
         e.target.value = '';
       });
 
@@ -7092,7 +7115,17 @@
       wireEvents();
       loadSettingsFromDisk();
       updateCountdown();
-      setInterval(updateCountdown, 15000);
+      setInterval(()=>{if(!document.hidden && !$('#pdfStudio')?.open) updateCountdown();},15000);
+      const pdfDialog=$('#pdfStudio');
+      if (pdfDialog) new MutationObserver(()=>{
+        if(pdfDialog.open) {
+          if(snowRafId!==null) stopSnowEffect();
+        } else {
+          updateCountdown();
+          if(!document.hidden && appSettings.christmasMode && appSettings.christmasSnow!==false && snowRafId===null) startSnowEffect();
+          renderActiveView();
+        }
+      }).observe(pdfDialog,{attributes:true,attributeFilter:['open']});
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
           updateCountdown();

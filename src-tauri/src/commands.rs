@@ -1990,3 +1990,77 @@ pub async fn launcher_reset_position(
 
     Ok(())
 }
+
+#[tauri::command]
+pub async fn pdf_gemini(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    prompt: String,
+    image: Option<String>,
+) -> Result<String, String> {
+    let key = state
+        .get_api_key(&app_data_dir(&app)?)
+        .ok_or("Önce Gemini API anahtarını ayarla.")?;
+    gemini::pdf_request(&key, prompt, image).await
+}
+
+#[tauri::command]
+pub async fn pdf_export(
+    app: AppHandle,
+    name: String,
+    data: String,
+    token: Option<String>,
+    text: bool,
+) -> Result<Option<String>, String> {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    static TARGETS: LazyLock<Mutex<HashMap<String, PathBuf>>> = LazyLock::new(Default::default);
+    let ext = if text { "txt" } else { "pdf" };
+    let previous = token
+        .as_ref()
+        .and_then(|k| TARGETS.lock().ok()?.get(k).cloned());
+    let path = if let Some(path) = previous {
+        path
+    } else {
+        let filename = std::path::Path::new(&name)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Belge");
+        let Some(chosen) = app
+            .dialog()
+            .file()
+            .add_filter(ext, &[ext])
+            .set_file_name(filename)
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        chosen.into_path().map_err(|_| "Geçersiz dosya yolu.")?
+    };
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+    {
+        return Err(format!(".{ext} uzantısı gerekli."));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|_| "Dosya okunamadı.")?;
+    if !text && !bytes.starts_with(b"%PDF-") {
+        return Err("Geçersiz PDF.".into());
+    }
+    let tmp = path.with_file_name(format!(".{}.tmp", uuid::Uuid::new_v4()));
+    let result = fs::write(&tmp, bytes).and_then(|_| fs::rename(&tmp, &path));
+    if let Err(e) = result {
+        let _ = fs::remove_file(tmp);
+        return Err(e.to_string());
+    }
+    let id = token.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    if !text {
+        TARGETS
+            .lock()
+            .map_err(|_| "Kayıt yolu saklanamadı.")?
+            .insert(id.clone(), path);
+    }
+    Ok(Some(id))
+}

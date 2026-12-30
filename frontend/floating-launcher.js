@@ -48,7 +48,7 @@
   const drawState = {
     tool: 'pen',
     boardMode: 'transparent',
-    color: '#10b981',
+    color: localStorage.getItem('yks-pen-color') || '#10b981',
     penSize: 4,
     eraserSize: 26
   };
@@ -92,6 +92,7 @@
   }
 
   function emitToolState() {
+    try { localStorage.setItem('yks-pen-color',drawState.color); } catch {}
     if (eventApi && typeof eventApi.emit === 'function') {
       eventApi.emit('overlay:tool', {
         tool: drawState.tool,
@@ -510,15 +511,6 @@
       const boardMode = btn.dataset.board;
       if (!boardMode) return;
       drawState.boardMode = boardMode;
-      if (boardMode === 'whiteboard' || boardMode === 'grid' || boardMode === 'lined') {
-        if (drawState.color.toLowerCase() === '#fafafa') {
-          drawState.color = '#18181b';
-        }
-      } else if (boardMode === 'blackboard') {
-        if (drawState.color.toLowerCase() === '#18181b') {
-          drawState.color = '#fafafa';
-        }
-      }
       syncToolbarUI();
       emitToolState();
     });

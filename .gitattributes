@@ -1,0 +1,10 @@
+# Preserve byte offsets and binary resources on Windows checkouts.
+*.pdf binary
+*.bcmap binary
+*.icc binary
+*.pfb binary
+*.ttf binary
+*.wasm binary
+*.gz binary
+frontend/vendor/pdfjs/*.js -text
+frontend/vendor/pdf-tools/*.js -text

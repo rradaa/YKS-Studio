@@ -191,6 +191,8 @@ pub fn run() {
             commands::ai_list_models,
             commands::ai_analyze,
             commands::ai_chat,
+            commands::pdf_gemini,
+            commands::pdf_export,
             commands::ai_translate_prompt,
             commands::ai_image_cooldown,
             commands::ai_enhance_prompt,

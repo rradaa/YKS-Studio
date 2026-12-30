@@ -2,7 +2,27 @@
 
 YKS Studio, Windows için bir TYT ve AYT deneme takip uygulamasıdır. Genel ve branş denemelerini kaydedebilir, net değişimlerini grafiklerle izleyebilir ve hata defterinde tekrar gerektiren konuları işaretleyebilirsiniz.
 
-[Windows x64 için son sürümü indir](https://github.com/rradaa/YKS-Studio/releases/latest) · [1.4.8 sürüm notları](https://github.com/rradaa/YKS-Studio/releases/tag/v1.4.8)
+[Windows x64 için son sürümü indir](https://github.com/rradaa/YKS-Studio/releases/latest) · [1.4.9 sürüm notları](https://github.com/rradaa/YKS-Studio/releases/tag/v1.4.9)
+
+## PDF Stüdyo
+
+Üst çubuktaki **PDF** düğmesi veya **Alt+5** ile açılır. **Ctrl+O** ile bir veya birkaç PDF seçin. Yıldızlı sekmeler başta kalır. Kapatmak için önce yıldızı kaldırın.
+
+| İşlem | Kullanım |
+| --- | --- |
+| Sekme değiştir | Ctrl+Tab veya Ctrl+Shift+Tab |
+| İki sayfa karşılaştır | **Böl** ile aynı PDF’yi iki tarafta açın. Etkin panelin alt çizgisi renklidir. Başka bir sekme seçerek farklı belgeleri karşılaştırabilirsiniz. |
+| Sayfa değiştir | Sağ ve sol oklar, Page Up / Page Down, sayfa numarası veya önizleme |
+| Yakınlaştır | Ctrl +/− veya Ctrl ve fare tekerleği. F11 tam ekranı açıp kapatır. Yüzdeye tıklayarak genişliğe sığdırın. |
+| Ara | Ctrl+F ile metin, yorum veya açık dosyalarda arayın. Sonuca tıklayarak eşleşmeye gidin. |
+| Çiz ve geri al | Mevcut kalem modunda şeffaf zemin üzerinde çizin. Ctrl+Z etkin sayfadaki son çizgiyi kaldırır. Şeritte ✎ çizimi, ◆ yer imini gösterir. |
+| Büyüt ve odaklan | M tuşunu basılı tutun veya **Odak** ile bir alan çizin. Esc etkin aracı kapatır. |
+
+Açık PDF kopyaları, yer imleri ve çizimler bu cihazdaki uygulama profilinde saklanır. Sekmeyi kapatmak yerel PDF kopyasını kaldırır. Aynı içerikteki dosya tekrar açıldığında çizimler ve yer imleri geri gelir. Ctrl+S ile PDF’yi, Ctrl+Shift+S ile bir kopyasını kaydedin. Parolalı belgelerde işaretlemeler uygulamada saklanır. PDF verileri deneme yedeğine dahil değildir.
+
+**İşaretle** ile not ve metin ekleyin. Vurgulama veya çizgi için alanı sürükleyin. **Düzenle** ile işaretlemeye tıklayın. **OCR** Türkçe ve İngilizce çalışır. Gemini ile taramada seçili sayfanın görüntüsü, özette belge metni, sohbette ilgili bölümler Gemini’ye gönderilir.
+
+Görüntüleyici çevrimdışı [PDF.js](https://github.com/mozilla/pdf.js) kullanır. Dağıtım ve lisans dosyaları `frontend/vendor/pdfjs` altındadır. Uçtan uca test için Edge kurulu bir ortamda `playwright-core` ve `pdf-lib` modülleriyle `node tests/pdf-viewer.cjs` çalıştırın.
 
 ## Kurulum ve güncelleme
 

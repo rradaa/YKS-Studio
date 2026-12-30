@@ -127,32 +127,55 @@
     return snap;
   }
 
+  // Snapshots share immutable tiles. A short stroke only copies touched pixels.
+  const TILE = 256;
+  let dirtyBounds;
+  function recordStroke(points,width) {
+    const pad=width*.5+3;
+    const r=dirtyBounds??={left:Infinity,top:Infinity,right:0,bottom:0};
+    for(const {x,y} of points){
+      r.left=Math.min(r.left,x-pad); r.top=Math.min(r.top,y-pad);
+      r.right=Math.max(r.right,x+pad); r.bottom=Math.max(r.bottom,y+pad);
+    }
+  }
   function pushHistory() {
-    if (historyIndex < history.length - 1) {
-      history.length = historyIndex + 1;
+    history.length=historyIndex+1;
+    const tiles=new Map(hasInk && dirtyBounds ? history[historyIndex]?.tiles : undefined);
+    if(hasInk){
+      const rect=dirtyBounds||{left:0,top:0,right:viewW,bottom:viewH};
+      const left=Math.max(0,Math.floor(rect.left*dpr/TILE)*TILE);
+      const top=Math.max(0,Math.floor(rect.top*dpr/TILE)*TILE);
+      const right=Math.min(inkCanvas.width,Math.ceil(rect.right*dpr));
+      const bottom=Math.min(inkCanvas.height,Math.ceil(rect.bottom*dpr));
+      for(let y=top;y<bottom;y+=TILE) for(let x=left;x<right;x+=TILE){
+        const tile=document.createElement('canvas');
+        tile.width=Math.min(TILE,inkCanvas.width-x);
+        tile.height=Math.min(TILE,inkCanvas.height-y);
+        tile.getContext('2d').drawImage(inkCanvas,x,y,tile.width,tile.height,0,0,tile.width,tile.height);
+        tiles.set(x+','+y,{x,y,tile});
+      }
     }
-    history.push(snapshotInk());
-    if (history.length > MAX_HISTORY) {
-      history.shift();
-    }
-    historyIndex = history.length - 1;
+    dirtyBounds=null;
+    history.push({tiles,hasInk});
+    if(history.length>MAX_HISTORY) history.shift();
+    historyIndex=history.length-1;
     emitHistory();
   }
-
   function restoreHistoryAt(index) {
-    if (index < 0 || index >= history.length) return;
-    const snap = history[index];
+    if(index<0 || index>=history.length) return;
+    const prev=history[historyIndex],snap=history[index];
     inkCtx.save();
-    inkCtx.setTransform(1, 0, 0, 1, 0, 0);
-    inkCtx.globalCompositeOperation = 'source-over';
-    inkCtx.globalAlpha = 1;
-    inkCtx.clearRect(0, 0, inkCanvas.width, inkCanvas.height);
-    if (snap && snap.width > 0 && snap.height > 0) {
-      inkCtx.drawImage(snap, 0, 0);
-    }
+    inkCtx.setTransform(1,0,0,1,0,0);
+    inkCtx.globalCompositeOperation='source-over';
+    inkCtx.globalAlpha=1;
+    for(const [key,old] of prev.tiles) if(snap.tiles.get(key)!==old)
+      inkCtx.clearRect(old.x,old.y,TILE,TILE);
+    for(const [key,part] of snap.tiles) if(prev.tiles.get(key)!==part)
+      inkCtx.drawImage(part.tile,part.x,part.y);
     inkCtx.restore();
-    historyIndex = index;
-    hasInk = index > 0;
+    historyIndex=index;
+    hasInk=snap.hasInk;
+    dirtyBounds=null;
     emitHistory();
   }
 
@@ -326,7 +349,7 @@
     }
 
     let prevInk = null;
-    if (inkCanvas.width > 0 && inkCanvas.height > 0 && history.length > 0) {
+    if (hasInk && inkCanvas.width > 0 && inkCanvas.height > 0 && history.length > 0) {
       prevInk = snapshotInk();
     }
 
@@ -359,8 +382,16 @@
     }
 
     renderBoard();
-    if (history.length === 0) {
+    if (!history.length) pushHistory();
+    else if (prevInk) {
+      // Refresh edge tiles after a resize without consuming an undo step.
+      dirtyBounds=null;
+      const redo=history.slice(historyIndex+1);
+      historyIndex--;
       pushHistory();
+      history.push(...redo);
+      emitHistory();
+      prevInk.width=0;
     }
   }
 
@@ -410,6 +441,7 @@
 
   function drawSmoothStroke(ctx, points, options) {
     if (!points || points.length === 0) return;
+    if(ctx===inkCtx) recordStroke(points,options.width);
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineCap = 'round';
@@ -1295,6 +1327,7 @@
       });
       inkCtx.restore();
       hasInk = true;
+      dirtyBounds=null;
       pushHistory();
     }
   }
@@ -1360,6 +1393,8 @@
   // =========================================================================
   // Pointer Events on #liveCanvas
   // =========================================================================
+  let pdfAreas = [], pdfArea;
+  eventApi?.listen('pdf:areas', e => { pdfAreas = e.payload; });
   function getPoint(e) {
     return { x: e.clientX, y: e.clientY };
   }
@@ -1385,6 +1420,8 @@
       return;
     }
 
+    pdfArea = state.boardMode === 'transparent' && ['pen','highlighter'].includes(state.tool)
+      && pdfAreas.find(a => e.screenX >= a.left && e.screenX < a.right && e.screenY >= a.top && e.screenY < a.bottom);
     isDrawing = true;
     activePointerId = e.pointerId;
     try {
@@ -1577,7 +1614,15 @@
     }
 
     const { s: smoothVal, baseFactor, relaxPasses } = getSmoothingParams();
-    if (state.tool === 'pen' || state.tool === 'highlighter') {
+    if (pdfArea && strokePoints.length) {
+      clearLive();
+      const {x,y,w,h,index,id,page} = pdfArea;
+      const points = relaxStrokePoints(strokePoints,relaxPasses).map(p =>
+        [(p.x+window.screenX-x)/w,(p.y+window.screenY-y)/h].map(v=>Math.min(1,Math.max(0,v))));
+      const {color,width,alpha} = activeStrokeOptions();
+      eventApi.emit('pdf:stroke',{index,id,page,line:{points,color,width:width/w,alpha}}).catch(()=>{});
+      pdfArea = null;
+    } else if (state.tool === 'pen' || state.tool === 'highlighter') {
       if (snappedShape) {
         clearLive();
         drawRecognizedShape(inkCtx, snappedShape, activeStrokeOptions());

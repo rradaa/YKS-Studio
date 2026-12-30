@@ -2234,3 +2234,43 @@ mod tests {
         );
     }
 }
+
+pub async fn pdf_request(
+    key: &str,
+    prompt: String,
+    image: Option<String>,
+) -> Result<String, String> {
+    let mut parts = vec![json!({"text":prompt})];
+    if let Some(data) = image {
+        parts.push(json!({"inlineData":{"mimeType":"image/jpeg","data":data}}));
+    }
+    let body = json!({"contents":[{"role":"user","parts":parts}],
+        "generationConfig":{"temperature":0.1,"maxOutputTokens":8192}});
+    for model in build_model_order(None) {
+        let response = http_client()?
+            .post(format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            ))
+            .header("x-goog-api-key", key.trim())
+            .json(&body)
+            .timeout(Duration::from_secs(90))
+            .send()
+            .await
+            .map_err(|_| "Gemini bağlantısı kurulamadı.")?;
+        let code = response.status();
+        if code.is_server_error() || code.as_u16() == 404 {
+            continue;
+        }
+        if !code.is_success() {
+            return Err(format!(
+                "Gemini isteği reddedildi ({code}). Anahtarı ve kotayı kontrol et."
+            ));
+        }
+        let value: Value = response
+            .json()
+            .await
+            .map_err(|_| "Gemini yanıtı okunamadı.")?;
+        return extract_gemini_text(&value).ok_or_else(|| "Gemini metin döndürmedi.".into());
+    }
+    Err("Gemini şu an kullanılamıyor.".into())
+}

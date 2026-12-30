@@ -1656,6 +1656,11 @@
     state.history = [];
     state.historyIndex = -1;
     state.originalImgEl = null;
+    state.originalDataUrl = '';
+    for(const canvas of [baseCanvas,workCanvas,lowOutCanvas,thumbOutCanvas,
+      $('#lbMainCanvas'),$('#lbBeforeCanvas'),$('#lbDrawCanvas')]){
+      if(canvas) {canvas.width=0;canvas.height=0;}
+    }
     if (typeof previewSrcCanvas !== 'undefined' && previewSrcCanvas) { previewSrcCanvas.width = 0; previewSrcCanvas.height = 0; }
     if (typeof lowSrcCanvas !== 'undefined' && lowSrcCanvas) { lowSrcCanvas.width = 0; lowSrcCanvas.height = 0; }
     if (typeof strokeLayer !== 'undefined' && strokeLayer) { strokeLayer.width = 0; strokeLayer.height = 0; }
