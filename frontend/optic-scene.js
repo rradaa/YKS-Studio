@@ -1,4 +1,4 @@
-// Windows supplies a client-sized patch with this toolbar excluded.
+// Only the local glass sampler filters out the toolbar.
 // Only changed pixels reach the renderer. The PDF header uses CSS alone.
 (() => {
   'use strict';

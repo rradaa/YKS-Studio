@@ -7,6 +7,7 @@ pub async fn launcher_surface(
     window: WebviewWindow,
     refresh: bool,
     compact: bool,
+    stop: Option<bool>,
 ) -> Result<Response, String> {
     if window.label() != "floating-launcher" {
         return Err("Only the drawing toolbar can request glass".into());
@@ -14,12 +15,12 @@ pub async fn launcher_surface(
     #[cfg(windows)]
     {
         let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as usize;
-        let bytes = desktop::request(hwnd, refresh, compact, false, false).await?;
+        let bytes = desktop::request(hwnd, refresh, compact, false, stop.unwrap_or(false)).await?;
         Ok(Response::new(bytes))
     }
     #[cfg(not(windows))]
     {
-        let _ = (refresh, compact);
+        let _ = (refresh, compact, stop);
         Err("Native glass unavailable".into())
     }
 }
@@ -46,83 +47,29 @@ pub async fn theme_surface(
     }
 }
 
+pub fn shutdown() {
+    #[cfg(windows)]
+    desktop::shutdown();
+}
+
 #[cfg(windows)]
 mod desktop {
     use std::{
         ffi::c_void,
-        mem::{size_of, zeroed},
+        mem::zeroed,
         ptr::null_mut,
         sync::{mpsc, OnceLock},
-        time::{Duration, Instant},
+        time::Duration,
     };
     use tokio::sync::oneshot;
-    use windows::{
-        core::{Interface, PCSTR},
-        Win32::{
-            Foundation::RECT as WRECT,
-            Graphics::{
-                Direct3D::{
-                    Fxc::D3DCompile, D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0,
-                    D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
-                },
-                Direct3D11::*,
-                Dxgi::{
-                    Common::{
-                        DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_MODE_ROTATION_IDENTITY,
-                        DXGI_SAMPLE_DESC,
-                    },
-                    IDXGIAdapter, IDXGIDevice, IDXGIOutput1, IDXGIOutputDuplication,
-                    DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_INVALID_CALL, DXGI_ERROR_NOT_FOUND,
-                    DXGI_ERROR_SESSION_DISCONNECTED, DXGI_ERROR_WAIT_TIMEOUT,
-                    DXGI_OUTDUPL_FRAME_INFO,
-                },
-            },
-        },
-    };
     use windows_sys::Win32::{
         Foundation::{HWND, POINT, RECT},
         Graphics::Gdi::*,
-        UI::WindowsAndMessaging::*,
+        UI::{Magnification::*, WindowsAndMessaging::*},
     };
 
-    const HLSL_DOWNSAMPLE: &[u8] = br#"
-cbuffer Crop : register(b0) {
-    float4 uvRect;
-    float2 halfTexel;
-    float2 _pad;
-};
-struct VSOut {
-    float4 pos : SV_POSITION;
-    float2 uv  : TEXCOORD0;
-};
-VSOut vs_main(uint id : SV_VertexID) {
-    VSOut o;
-    float2 p = float2((id << 1) & 2, id & 2);
-    o.pos = float4(p * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
-    o.uv = uvRect.xy + p * uvRect.zw;
-    return o;
-}
-Texture2D srcTex : register(t0);
-SamplerState linSmp : register(s0);
-float4 ps_main(VSOut i) : SV_TARGET {
-    float2 d = halfTexel;
-    float3 c = srcTex.Sample(linSmp, i.uv + float2(-d.x, -d.y)).rgb
-             + srcTex.Sample(linSmp, i.uv + float2( d.x, -d.y)).rgb
-             + srcTex.Sample(linSmp, i.uv + float2(-d.x,  d.y)).rgb
-             + srcTex.Sample(linSmp, i.uv + float2( d.x,  d.y)).rgb;
-    return float4(c * 0.25, 1.0);
-}
-"#;
-
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct CropConstants {
-        uv_rect: [f32; 4],
-        half_texel: [f32; 2],
-        _pad: [f32; 2],
-    }
-
     struct Request {
+        main: bool,
         hwnd: usize,
         refresh: bool,
         compact: bool,
@@ -130,8 +77,24 @@ float4 ps_main(VSOut i) : SV_TARGET {
         reply: oneshot::Sender<Vec<u8>>,
     }
 
-    // The DC, DIB, and D3D11 immediate context never cross threads. One pending
-    // request at most, and no work at all when the webview stops asking for frames.
+    struct Worker {
+        tx: mpsc::SyncSender<Request>,
+        thread: std::thread::JoinHandle<()>,
+    }
+    static WORKER: OnceLock<std::sync::Mutex<Option<Worker>>> = OnceLock::new();
+
+    pub(super) fn shutdown() {
+        // Destroy the hidden controls and uninitialize on the creating thread
+        // before Windows unloads Magnification.dll.
+        let slot = WORKER.get_or_init(|| std::sync::Mutex::new(None));
+        let worker = slot.lock().ok().and_then(|mut guard| guard.take());
+        if let Some(Worker { tx, thread }) = worker {
+            drop(tx);
+            let _ = thread.join();
+        }
+    }
+
+    // Both controls live on one thread, with at most one queued frame per client.
     pub(super) async fn request(
         hwnd: usize,
         refresh: bool,
@@ -139,37 +102,54 @@ float4 ps_main(VSOut i) : SV_TARGET {
         main: bool,
         stop: bool,
     ) -> Result<Vec<u8>, String> {
-        static TOOLBAR: OnceLock<mpsc::SyncSender<Request>> = OnceLock::new();
-        static THEME: OnceLock<mpsc::SyncSender<Request>> = OnceLock::new();
-        let queue = if main { &THEME } else { &TOOLBAR };
-        let worker = queue.get_or_init(|| {
-            let (tx, rx) = mpsc::sync_channel::<Request>(1);
-            std::thread::spawn(move || {
-                while let Ok(first) = rx.recv() {
-                    let mut sampler = Sampler::default();
-                    sampler.main = main;
-                    let mut job = first;
-                    loop {
-                        if job.stop {
-                            sampler.release();
-                            let _ = job.reply.send(vec![0]);
-                            break;
+        let worker = WORKER.get_or_init(|| {
+            let (tx, rx) = mpsc::sync_channel::<Request>(2);
+            let thread = std::thread::spawn(move || unsafe {
+                if MagInitialize() == 0 {
+                    return;
+                }
+                let mut samplers = [
+                    Sampler::default(),
+                    Sampler {
+                        main: true,
+                        ..Default::default()
+                    },
+                ];
+                loop {
+                    let mut msg = zeroed();
+                    while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                        TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                    match rx.recv_timeout(Duration::from_millis(100)) {
+                        Ok(job) => {
+                            let sampler = &mut samplers[job.main as usize];
+                            let data = if job.stop {
+                                sampler.release();
+                                vec![0]
+                            } else {
+                                sampler.frame(job.hwnd as HWND, job.refresh, job.compact)
+                            };
+                            let _ = job.reply.send(data);
                         }
-                        let data = sampler.frame(job.hwnd as HWND, job.refresh, job.compact);
-                        let _ = job.reply.send(data);
-                        // Release exclusion even if the webview reloads or crashes.
-                        match rx.recv_timeout(Duration::from_secs(1)) {
-                            Ok(next) => job = next,
-                            Err(_) => break,
-                        }
+                        Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     }
                 }
+                drop(samplers);
+                MagUninitialize();
             });
-            tx
+            std::sync::Mutex::new(Some(Worker { tx, thread }))
         });
         let (reply, rx) = oneshot::channel();
         worker
+            .lock()
+            .map_err(|_| "Glass stopped")?
+            .as_ref()
+            .ok_or("Glass stopped")?
+            .tx
             .try_send(Request {
+                main,
                 hwnd,
                 refresh,
                 compact,
@@ -187,15 +167,6 @@ float4 ps_main(VSOut i) : SV_TARGET {
             out.extend_from_slice(&ox.to_le_bytes());
             out.extend_from_slice(&oy.to_le_bytes());
         }
-    }
-
-    #[derive(Clone, Copy)]
-    struct CaptureRect {
-        pos: POINT,
-        w: i32,
-        h: i32,
-        dst_w: i32,
-        dst_h: i32,
     }
 
     fn encode_bgra_bytes(
@@ -219,645 +190,170 @@ float4 ps_main(VSOut i) : SV_TARGET {
         }
     }
 
-    struct DxgiCapture {
-        device: ID3D11Device,
-        context: ID3D11DeviceContext,
-        duplication: IDXGIOutputDuplication,
-        desktop_coords: WRECT,
-        desktop_tex: Option<ID3D11Texture2D>,
-        desktop_srv: Option<ID3D11ShaderResourceView>,
-        desktop_w: u32,
-        desktop_h: u32,
-        desktop_fmt: DXGI_FORMAT,
-        has_desktop: bool,
-        vs: ID3D11VertexShader,
-        ps: ID3D11PixelShader,
-        sampler: ID3D11SamplerState,
-        cbuffer: ID3D11Buffer,
-        rt_tex: Option<ID3D11Texture2D>,
-        rt_view: Option<ID3D11RenderTargetView>,
-        staging_tex: Option<ID3D11Texture2D>,
-        dst_w: u32,
-        dst_h: u32,
-        scratch: Vec<u8>,
-        previous: Vec<u8>,
-        last_crop: (i32, i32, i32, i32, u32, u32),
-        desktop_revision: u64,
-        last_revision: u64,
+    // Windows calls this synchronously from MagSetWindowSource. The callback
+    // borrows OS pixels only for this call and publishes no desktop-wide image.
+    #[derive(Default)]
+    struct Frame {
+        active: bool,
+        width: usize,
+        height: usize,
+        ready: bool,
+        pixels: Vec<u8>,
     }
 
-    impl DxgiCapture {
-        fn new_for_rect(left: i32, top: i32, right: i32, bottom: i32) -> Option<Self> {
-            unsafe {
-                let mut device: Option<ID3D11Device> = None;
-                let mut context: Option<ID3D11DeviceContext> = None;
-                D3D11CreateDevice(
-                    None,
-                    D3D_DRIVER_TYPE_HARDWARE,
-                    Default::default(),
-                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                    Some(&[D3D_FEATURE_LEVEL_11_0]),
-                    D3D11_SDK_VERSION,
-                    Some(&mut device),
-                    None,
-                    Some(&mut context),
-                )
-                .ok()?;
-                let device = device?;
-                let context = context?;
-                let dxgi_device: IDXGIDevice = device.cast().ok()?;
-                let adapter: IDXGIAdapter = dxgi_device.GetAdapter().ok()?;
-
-                let mut chosen: Option<(IDXGIOutput1, WRECT)> = None;
-                let mut i = 0u32;
-                loop {
-                    let output = match adapter.EnumOutputs(i) {
-                        Ok(o) => o,
-                        Err(e) if e.code() == DXGI_ERROR_NOT_FOUND => break,
-                        Err(_) => break,
-                    };
-                    i += 1;
-                    let Ok(desc) = output.GetDesc() else {
-                        continue;
-                    };
-                    if desc.Rotation != DXGI_MODE_ROTATION_IDENTITY {
-                        continue;
-                    }
-                    let dc = desc.DesktopCoordinates;
-                    if left >= dc.left && top >= dc.top && right <= dc.right && bottom <= dc.bottom {
-                        if let Ok(out1) = output.cast::<IDXGIOutput1>() {
-                            chosen = Some((out1, dc));
-                            break;
-                        }
-                    }
-                }
-                let (out1, desktop_coords) = chosen?;
-                let duplication = out1.DuplicateOutput(&device).ok()?;
-
-                let (vs, ps) = compile_shaders(&device)?;
-                let sampler_desc = D3D11_SAMPLER_DESC {
-                    Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
-                    AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
-                    AddressV: D3D11_TEXTURE_ADDRESS_CLAMP,
-                    AddressW: D3D11_TEXTURE_ADDRESS_CLAMP,
-                    MaxLOD: f32::MAX,
-                    ..Default::default()
-                };
-                let mut sampler: Option<ID3D11SamplerState> = None;
-                device
-                    .CreateSamplerState(&sampler_desc, Some(&mut sampler))
-                    .ok()?;
-
-                let cb_desc = D3D11_BUFFER_DESC {
-                    ByteWidth: size_of::<CropConstants>() as u32,
-                    Usage: D3D11_USAGE_DYNAMIC,
-                    BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
-                    CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
-                    ..Default::default()
-                };
-                let mut cbuffer: Option<ID3D11Buffer> = None;
-                device
-                    .CreateBuffer(&cb_desc, None, Some(&mut cbuffer))
-                    .ok()?;
-
-                Some(Self {
-                    device,
-                    context,
-                    duplication,
-                    desktop_coords,
-                    desktop_tex: None,
-                    desktop_srv: None,
-                    desktop_w: 0,
-                    desktop_h: 0,
-                    desktop_fmt: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    has_desktop: false,
-                    vs,
-                    ps,
-                    sampler: sampler?,
-                    cbuffer: cbuffer?,
-                    rt_tex: None,
-                    rt_view: None,
-                    staging_tex: None,
-                    dst_w: 0,
-                    dst_h: 0,
-                    scratch: Vec::new(),
-                    previous: Vec::new(),
-                    last_crop: (0, 0, 0, 0, 0, 0),
-                    desktop_revision: 0,
-                    last_revision: 0,
-                })
-            }
-        }
-
-        fn contains(&self, left: i32, top: i32, right: i32, bottom: i32) -> bool {
-            let dc = self.desktop_coords;
-            left >= dc.left && top >= dc.top && right <= dc.right && bottom <= dc.bottom
-        }
-
-        fn ensure_targets(&mut self, dst_w: u32, dst_h: u32) -> Option<()> {
-            if self.dst_w == dst_w && self.dst_h == dst_h && self.rt_view.is_some() {
-                return Some(());
-            }
-            unsafe {
-                let rt_desc = D3D11_TEXTURE2D_DESC {
-                    Width: dst_w,
-                    Height: dst_h,
-                    MipLevels: 1,
-                    ArraySize: 1,
-                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    SampleDesc: DXGI_SAMPLE_DESC {
-                        Count: 1,
-                        Quality: 0,
-                    },
-                    Usage: D3D11_USAGE_DEFAULT,
-                    BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
-                    ..Default::default()
-                };
-                let mut rt_tex: Option<ID3D11Texture2D> = None;
-                self.device
-                    .CreateTexture2D(&rt_desc, None, Some(&mut rt_tex))
-                    .ok()?;
-                let rt_tex = rt_tex?;
-                let mut rt_view: Option<ID3D11RenderTargetView> = None;
-                self.device
-                    .CreateRenderTargetView(&rt_tex, None, Some(&mut rt_view))
-                    .ok()?;
-
-                let st_desc = D3D11_TEXTURE2D_DESC {
-                    Width: dst_w,
-                    Height: dst_h,
-                    MipLevels: 1,
-                    ArraySize: 1,
-                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    SampleDesc: DXGI_SAMPLE_DESC {
-                        Count: 1,
-                        Quality: 0,
-                    },
-                    Usage: D3D11_USAGE_STAGING,
-                    CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
-                    ..Default::default()
-                };
-                let mut staging_tex: Option<ID3D11Texture2D> = None;
-                self.device
-                    .CreateTexture2D(&st_desc, None, Some(&mut staging_tex))
-                    .ok()?;
-
-                self.rt_tex = Some(rt_tex);
-                self.rt_view = Some(rt_view?);
-                self.staging_tex = Some(staging_tex?);
-                self.dst_w = dst_w;
-                self.dst_h = dst_h;
-                Some(())
-            }
-        }
-
-        /// Returns:
-        /// - `Ok(Some(bytes))` for a new frame (or empty vec if unchanged)
-        /// - `Ok(None)` if no desktop frame has been acquired yet (fall back to GDI for this frame)
-        /// - `Err(())` if DXGI access was lost and the duplicator should be dropped
-        fn read(
-            &mut self,
-            cap: CaptureRect,
-            refresh: bool,
-            raw_bgra: bool,
-            origin: Option<(i32, i32)>,
-        ) -> Result<Option<Vec<u8>>, ()> {
-            let CaptureRect {
-                pos,
-                w,
-                h,
-                dst_w,
-                dst_h,
-            } = cap;
-            unsafe {
-                let mut frame_info = DXGI_OUTDUPL_FRAME_INFO::default();
-                let mut resource = None;
-                let timeout = if self.has_desktop { 0 } else { 40 };
-                match self
-                    .duplication
-                    .AcquireNextFrame(timeout, &mut frame_info, &mut resource)
-                {
-                    Ok(()) => {
-                        let image_changed =
-                            !self.has_desktop || frame_info.LastPresentTime != 0;
-                        if image_changed {
-                            let copy_res = (|| -> Option<()> {
-                                let acquired: ID3D11Texture2D = resource?.cast().ok()?;
-                                let mut desc = D3D11_TEXTURE2D_DESC::default();
-                                acquired.GetDesc(&mut desc);
-                                if self.desktop_w != desc.Width
-                                    || self.desktop_h != desc.Height
-                                    || self.desktop_fmt != desc.Format
-                                    || self.desktop_tex.is_none()
-                                {
-                                    let cache_desc = D3D11_TEXTURE2D_DESC {
-                                        Width: desc.Width,
-                                        Height: desc.Height,
-                                        MipLevels: 1,
-                                        ArraySize: 1,
-                                        Format: desc.Format,
-                                        SampleDesc: DXGI_SAMPLE_DESC {
-                                            Count: 1,
-                                            Quality: 0,
-                                        },
-                                        Usage: D3D11_USAGE_DEFAULT,
-                                        BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
-                                        ..Default::default()
-                                    };
-                                    let mut tex: Option<ID3D11Texture2D> = None;
-                                    self.device
-                                        .CreateTexture2D(&cache_desc, None, Some(&mut tex))
-                                        .ok()?;
-                                    let tex = tex?;
-                                    let mut srv: Option<ID3D11ShaderResourceView> = None;
-                                    self.device
-                                        .CreateShaderResourceView(&tex, None, Some(&mut srv))
-                                        .ok()?;
-                                    self.desktop_tex = Some(tex);
-                                    self.desktop_srv = Some(srv?);
-                                    self.desktop_w = desc.Width;
-                                    self.desktop_h = desc.Height;
-                                    self.desktop_fmt = desc.Format;
-                                }
-                                if let Some(tex) = &self.desktop_tex {
-                                    self.context.CopyResource(tex, &acquired);
-                                    self.has_desktop = true;
-                                    self.desktop_revision = self.desktop_revision.wrapping_add(1);
-                                }
-                                Some(())
-                            })();
-                            let _ = self.duplication.ReleaseFrame();
-                            if copy_res.is_none() {
-                                return Err(());
-                            }
-                        } else {
-                            let _ = self.duplication.ReleaseFrame();
-                        }
-                    }
-                    Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {
-                        if !self.has_desktop {
-                            return Ok(None);
-                        }
-                    }
-                    Err(e)
-                        if e.code() == DXGI_ERROR_ACCESS_LOST
-                            || e.code() == DXGI_ERROR_SESSION_DISCONNECTED
-                            || e.code() == DXGI_ERROR_INVALID_CALL =>
-                    {
-                        return Err(());
-                    }
-                    Err(_) => return Err(()),
-                }
-
-                let dst_wu = dst_w as u32;
-                let dst_hu = dst_h as u32;
-                let crop = (pos.x, pos.y, w, h, dst_wu, dst_hu);
-                // If neither desktop pixels nor window crop changed, skip GPU pass entirely.
-                if !refresh && self.desktop_revision == self.last_revision && self.last_crop == crop {
-                    return Ok(Some(Vec::new()));
-                }
-
-                if self.ensure_targets(dst_wu, dst_hu).is_none() {
-                    return Err(());
-                }
-
-                let inv_dw = 1.0 / (self.desktop_w as f32);
-                let inv_dh = 1.0 / (self.desktop_h as f32);
-                let rel_x = (pos.x - self.desktop_coords.left) as f32;
-                let rel_y = (pos.y - self.desktop_coords.top) as f32;
-                let scale_x = w as f32 / dst_w as f32;
-                let scale_y = h as f32 / dst_h as f32;
-                let half_tx = if scale_x > 1.05 { 0.25 * (scale_x - 1.0) * inv_dw } else { 0.0 };
-                let half_ty = if scale_y > 1.05 { 0.25 * (scale_y - 1.0) * inv_dh } else { 0.0 };
-                let constants = CropConstants {
-                    uv_rect: [
-                        rel_x * inv_dw,
-                        rel_y * inv_dh,
-                        w as f32 * inv_dw,
-                        h as f32 * inv_dh,
-                    ],
-                    half_texel: [half_tx, half_ty],
-                    _pad: [0.0, 0.0],
-                };
-                let mut mapped_cb = D3D11_MAPPED_SUBRESOURCE::default();
-                if self
-                    .context
-                    .Map(&self.cbuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped_cb))
-                    .is_err()
-                {
-                    return Err(());
-                }
-                *(mapped_cb.pData.cast::<CropConstants>()) = constants;
-                self.context.Unmap(&self.cbuffer, 0);
-
-                let vp = D3D11_VIEWPORT {
-                    TopLeftX: 0.0,
-                    TopLeftY: 0.0,
-                    Width: dst_w as f32,
-                    Height: dst_h as f32,
-                    MinDepth: 0.0,
-                    MaxDepth: 1.0,
-                };
-                let rtv = self.rt_view.as_ref().unwrap();
-                let srv = self.desktop_srv.as_ref().unwrap();
-                let rt_tex = self.rt_tex.as_ref().unwrap();
-                let staging = self.staging_tex.as_ref().unwrap();
-
-                self.context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-                self.context.IASetInputLayout(None);
-                self.context.VSSetShader(&self.vs, None);
-                self.context.VSSetConstantBuffers(0, Some(&[Some(self.cbuffer.clone())]));
-                self.context.PSSetShader(&self.ps, None);
-                self.context.PSSetConstantBuffers(0, Some(&[Some(self.cbuffer.clone())]));
-                self.context.PSSetShaderResources(0, Some(&[Some(srv.clone())]));
-                self.context.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
-                self.context.RSSetViewports(Some(&[vp]));
-                self.context.OMSetRenderTargets(Some(&[Some(rtv.clone())]), None);
-                self.context.Draw(3, 0);
-                // Unbind SRV to avoid hazards with future CopyResource.
-                self.context.PSSetShaderResources(0, Some(&[None]));
-                self.context.CopyResource(staging, rt_tex);
-
-                let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-                if self
-                    .context
-                    .Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
-                    .is_err()
-                {
-                    return Err(());
-                }
-
-                let row_bytes = (dst_wu * 4) as usize;
-                let total_bytes = row_bytes * dst_hu as usize;
-                self.scratch.resize(total_bytes, 0);
-                let pitch = mapped.RowPitch as usize;
-                let src_base = mapped.pData.cast::<u8>();
-                if pitch == row_bytes {
-                    let slice = std::slice::from_raw_parts(src_base, total_bytes);
-                    self.scratch.copy_from_slice(slice);
-                } else {
-                    for y in 0..dst_hu as usize {
-                        let src_row = std::slice::from_raw_parts(src_base.add(y * pitch), row_bytes);
-                        let dst_row = &mut self.scratch[y * row_bytes..(y + 1) * row_bytes];
-                        dst_row.copy_from_slice(src_row);
-                    }
-                }
-                self.context.Unmap(staging, 0);
-
-                self.last_revision = self.desktop_revision;
-                self.last_crop = crop;
-
-                if !refresh && self.scratch == self.previous {
-                    return Ok(Some(Vec::new()));
-                }
-                if self.previous.len() == self.scratch.len() {
-                    self.previous.copy_from_slice(&self.scratch);
-                } else {
-                    self.previous.clear();
-                    self.previous.extend_from_slice(&self.scratch);
-                }
-
-                let mut out = Vec::new();
-                encode_bgra_bytes(&mut out, &self.scratch, raw_bgra, dst_w, dst_h, origin);
-                Ok(Some(out))
-            }
-        }
+    thread_local! {
+        static FRAME: std::cell::RefCell<Frame> = Default::default();
     }
 
-    fn compile_shaders(device: &ID3D11Device) -> Option<(ID3D11VertexShader, ID3D11PixelShader)> {
-        unsafe {
-            let mut vs_blob = None;
-            D3DCompile(
-                HLSL_DOWNSAMPLE.as_ptr().cast::<c_void>(),
-                HLSL_DOWNSAMPLE.len(),
-                PCSTR::null(),
-                None,
-                None,
-                PCSTR(c"vs_main".as_ptr().cast()),
-                PCSTR(c"vs_4_0".as_ptr().cast()),
-                0,
-                0,
-                &mut vs_blob,
-                None,
-            )
-            .ok()?;
-            let vs_blob = vs_blob?;
-            let vs_bytes =
-                std::slice::from_raw_parts(vs_blob.GetBufferPointer().cast::<u8>(), vs_blob.GetBufferSize());
-            let mut vs: Option<ID3D11VertexShader> = None;
-            device.CreateVertexShader(vs_bytes, None, Some(&mut vs)).ok()?;
-
-            let mut ps_blob = None;
-            D3DCompile(
-                HLSL_DOWNSAMPLE.as_ptr().cast::<c_void>(),
-                HLSL_DOWNSAMPLE.len(),
-                PCSTR::null(),
-                None,
-                None,
-                PCSTR(c"ps_main".as_ptr().cast()),
-                PCSTR(c"ps_4_0".as_ptr().cast()),
-                0,
-                0,
-                &mut ps_blob,
-                None,
-            )
-            .ok()?;
-            let ps_blob = ps_blob?;
-            let ps_bytes =
-                std::slice::from_raw_parts(ps_blob.GetBufferPointer().cast::<u8>(), ps_blob.GetBufferSize());
-            let mut ps: Option<ID3D11PixelShader> = None;
-            device.CreatePixelShader(ps_bytes, None, Some(&mut ps)).ok()?;
-
-            Some((vs?, ps?))
-        }
+    unsafe extern "system" fn receive(
+        _: HWND,
+        src: *mut c_void,
+        header: MAGIMAGEHEADER,
+        _: *mut c_void,
+        _: MAGIMAGEHEADER,
+        _: RECT,
+        _: RECT,
+        _: HRGN,
+    ) -> i32 {
+        FRAME.with(|slot| {
+            let Ok(mut frame) = slot.try_borrow_mut() else {
+                return 0;
+            };
+            let (w, h) = (header.width as usize, header.height as usize);
+            let stride = header.stride as usize;
+            let offset = header.offset as usize;
+            if src.is_null()
+                || !frame.active
+                || (w, h) != (frame.width, frame.height)
+                || w == 0
+                || h == 0
+                || stride < w * 4
+                || offset
+                    .saturating_add(stride.saturating_mul(h - 1))
+                    .saturating_add(w * 4)
+                    > header.cbSize
+                || header.cbSize > isize::MAX as usize
+            {
+                return 0;
+            }
+            let bytes = std::slice::from_raw_parts(src.cast::<u8>(), header.cbSize);
+            frame.pixels.clear();
+            for y in 0..h {
+                let start = offset + y * stride;
+                frame.pixels.extend_from_slice(&bytes[start..start + w * 4]);
+            }
+            frame.ready = true;
+            1
+        })
     }
 
-    struct Tile {
-        dc: HDC,
-        dib: HBITMAP,
-        old: HGDIOBJ,
-        bits: *mut u32,
-        width: i32,
-        height: i32,
-        previous: Vec<u32>,
+    struct Lens {
+        host: HWND,
+        control: HWND,
+        target: HWND,
+        size: (i32, i32),
     }
 
-    impl Drop for Tile {
+    impl Drop for Lens {
         fn drop(&mut self) {
             unsafe {
-                SelectObject(self.dc, self.old);
-                DeleteObject(self.dib);
-                DeleteDC(self.dc);
+                DestroyWindow(self.host);
             }
         }
     }
 
-    impl Tile {
-        fn new(width: i32, height: i32) -> Option<Self> {
-            unsafe {
-                let dc = CreateCompatibleDC(null_mut());
-                if dc.is_null() {
-                    return None;
-                }
-                SetStretchBltMode(dc, HALFTONE);
-                SetBrushOrgEx(dc, 0, 0, null_mut());
-                let mut info: BITMAPINFO = zeroed();
-                info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
-                info.bmiHeader.biWidth = width;
-                info.bmiHeader.biHeight = -height;
-                info.bmiHeader.biPlanes = 1;
-                info.bmiHeader.biBitCount = 32;
-                let mut bits = null_mut();
-                let dib = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-                if dib.is_null() {
-                    DeleteDC(dc);
-                    return None;
-                }
-                let old = SelectObject(dc, dib);
-                if old.is_null() || bits.is_null() {
-                    DeleteDC(dc);
-                    DeleteObject(dib);
-                    return None;
-                }
-                Some(Self {
-                    dc,
-                    dib,
-                    old,
-                    bits: bits.cast(),
-                    width,
-                    height,
-                    previous: Vec::new(),
-                })
+    impl Lens {
+        unsafe fn new(mut target: HWND, w: i32, h: i32) -> Option<Self> {
+            // Never show this host. Only its child sees the filter list.
+            let host = CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                windows_sys::core::w!("STATIC"),
+                null_mut(),
+                WS_POPUP,
+                0,
+                0,
+                w,
+                h,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            );
+            if host.is_null() {
+                return None;
             }
+            let control = CreateWindowExW(
+                0,
+                WC_MAGNIFIER,
+                null_mut(),
+                WS_CHILD | WS_VISIBLE,
+                0,
+                0,
+                w,
+                h,
+                host,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            );
+            let lens = Self {
+                host,
+                control,
+                target,
+                size: (w, h),
+            };
+            if control.is_null()
+                || MagSetWindowFilterList(control, MW_FILTERMODE_EXCLUDE, 1, &mut target) == 0
+                || MagSetImageScalingCallback(control, Some(receive)) == 0
+            {
+                return None;
+            }
+            Some(lens)
         }
 
-        fn read(
-            &mut self,
-            pos: POINT,
-            w: i32,
-            h: i32,
-            refresh: bool,
-            raw_bgra: bool,
-            origin: Option<(i32, i32)>,
-        ) -> Option<Vec<u8>> {
-            unsafe {
-                let src = GetDC(null_mut());
-                if src.is_null() {
-                    return None;
-                }
-                let ok = if (w, h) == (self.width, self.height) {
-                    BitBlt(self.dc, 0, 0, w, h, src, pos.x, pos.y, SRCCOPY | CAPTUREBLT)
-                } else {
-                    StretchBlt(
-                        self.dc,
-                        0,
-                        0,
-                        self.width,
-                        self.height,
-                        src,
-                        pos.x,
-                        pos.y,
-                        w,
-                        h,
-                        SRCCOPY | CAPTUREBLT,
-                    )
-                };
-                ReleaseDC(null_mut(), src);
-                if ok == 0 || GdiFlush() == 0 {
-                    return None;
-                }
-                // GDI has finished writing the top-down, 32-bit DIB.
-                let pixels =
-                    std::slice::from_raw_parts(self.bits, (self.width * self.height) as usize);
-                if !refresh && pixels == self.previous.as_slice() {
-                    return Some(Vec::new());
-                }
-                if self.previous.len() == pixels.len() {
-                    self.previous.copy_from_slice(pixels);
-                } else {
-                    self.previous.clear();
-                    self.previous.extend_from_slice(pixels);
-                }
-                let byte_len = pixels.len() * 4;
-                let raw_bytes = std::slice::from_raw_parts(self.bits.cast::<u8>(), byte_len);
-                let mut out = Vec::new();
-                encode_bgra_bytes(&mut out, raw_bytes, raw_bgra, self.width, self.height, origin);
-                Some(out)
-            }
+        unsafe fn read(&self, pos: POINT, buf: &mut Vec<u8>) -> bool {
+            let (w, h) = self.size;
+            FRAME.with(|slot| {
+                let mut f = slot.borrow_mut();
+                f.active = true;
+                f.width = w as usize;
+                f.height = h as usize;
+                f.ready = false;
+                std::mem::swap(&mut f.pixels, buf);
+            });
+            let ok = MagSetWindowSource(
+                self.control,
+                RECT {
+                    left: pos.x,
+                    top: pos.y,
+                    right: pos.x + w,
+                    bottom: pos.y + h,
+                },
+            );
+            FRAME.with(|slot| {
+                let mut f = slot.borrow_mut();
+                f.active = false;
+                std::mem::swap(&mut f.pixels, buf);
+                ok != 0 && f.ready
+            })
         }
     }
 
     #[derive(Default)]
     struct Sampler {
         main: bool,
-        excluded: usize,
-        dxgi: Option<DxgiCapture>,
-        dxgi_retry_at: Option<Instant>,
-        tile: Option<Tile>,
-    }
-
-    impl Drop for Sampler {
-        fn drop(&mut self) {
-            self.release();
-        }
+        lens: Option<Lens>,
+        current: Vec<u8>,
+        last: Vec<u8>,
     }
 
     impl Sampler {
         fn release(&mut self) {
-            self.dxgi = None;
-            self.dxgi_retry_at = None;
-            self.tile = None;
-            if self.main && self.excluded != 0 {
-                unsafe {
-                    SetWindowDisplayAffinity(self.excluded as HWND, WDA_NONE);
-                }
-                self.excluded = 0;
-            }
+            *self = Self {
+                main: self.main,
+                ..Default::default()
+            };
         }
-
-        fn try_dxgi(
-            &mut self,
-            cap: CaptureRect,
-            refresh: bool,
-            origin: Option<(i32, i32)>,
-        ) -> Option<Vec<u8>> {
-            let (left, top, right, bottom) = (cap.pos.x, cap.pos.y, cap.pos.x + cap.w, cap.pos.y + cap.h);
-            if let Some(cap) = &self.dxgi {
-                if !cap.contains(left, top, right, bottom) {
-                    self.dxgi = None;
-                }
-            }
-            if self.dxgi.is_none() {
-                if self.dxgi_retry_at.is_some_and(|t| Instant::now() < t) {
-                    return None;
-                }
-                match DxgiCapture::new_for_rect(left, top, right, bottom) {
-                    Some(cap) => {
-                        self.dxgi = Some(cap);
-                        self.dxgi_retry_at = None;
-                    }
-                    None => {
-                        self.dxgi_retry_at = Some(Instant::now() + Duration::from_secs(3));
-                        return None;
-                    }
-                }
-            }
-            match self
-                .dxgi
-                .as_mut()
-                .unwrap()
-                .read(cap, refresh, self.main, origin)
-            {
-                Ok(Some(bytes)) => Some(bytes),
-                Ok(None) => None, // No initial DXGI frame yet; GDI fallback for this frame.
-                Err(()) => {
-                    self.dxgi = None;
-                    self.dxgi_retry_at = Some(Instant::now() + Duration::from_secs(2));
-                    None
-                }
-            }
-        }
-
         fn frame(&mut self, hwnd: HWND, refresh: bool, compact: bool) -> Vec<u8> {
             // Empty = unchanged, one byte = hidden (0) or unavailable (1).
             // Never sample if the OS cannot exclude our own glass.
@@ -868,13 +364,6 @@ float4 ps_main(VSOut i) : SV_TARGET {
                 {
                     self.release();
                     return vec![0];
-                }
-                if self.excluded != hwnd as usize {
-                    if SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) == 0 {
-                        return vec![1];
-                    }
-                    self.excluded = hwnd as usize;
-                    windows_sys::Win32::Graphics::Dwm::DwmFlush();
                 }
                 let mut rect: RECT = zeroed();
                 let mut pos: POINT = zeroed();
@@ -917,25 +406,45 @@ float4 ps_main(VSOut i) : SV_TARGET {
                     (w as f64 / scale).round() as i32,
                     (h as f64 / scale).round() as i32,
                 );
-                // Prefer GPU DXGI Desktop Duplication with bilinear/area downscaling.
-                // Falls back cleanly to GDI (multi-monitor span, RDP, DXGI lost/unavailable).
-                let cap = CaptureRect {
-                    pos,
-                    w,
-                    h,
-                    dst_w: size.0,
-                    dst_h: size.1,
+                if w as i64 * h as i64 > 34_000_000 {
+                    return vec![1];
+                }
+                if self.lens.as_ref().map(|l| (l.target, l.size)) != Some((hwnd, (w, h))) {
+                    self.release();
+                    self.lens = Lens::new(hwnd, w, h);
+                }
+                let Some(lens) = &self.lens else {
+                    return vec![1];
                 };
-                if let Some(bytes) = self.try_dxgi(cap, refresh, origin) {
-                    return bytes;
+                if !lens.read(pos, &mut self.current) {
+                    self.release();
+                    return vec![1];
                 }
-                if self.tile.as_ref().map(|t| (t.width, t.height)) != Some(size) {
-                    self.tile = Tile::new(size.0, size.1);
+                if !refresh && self.current == self.last {
+                    return Vec::new();
                 }
-                self.tile
-                    .as_mut()
-                    .and_then(|t| t.read(pos, w, h, refresh, self.main, origin))
-                    .unwrap_or_else(|| vec![1])
+                std::mem::swap(&mut self.current, &mut self.last);
+                let mut out = Vec::new();
+                if size == (w, h) {
+                    encode_bgra_bytes(&mut out, &self.last, self.main, w, h, origin);
+                } else {
+                    let (dw, dh) = size;
+                    write_header(&mut out, dw, dh, origin);
+                    out.reserve((dw * dh * 4) as usize);
+                    for y in 0..dh {
+                        let row = ((2 * y + 1) * h / (2 * dh)) * w;
+                        for x in 0..dw {
+                            let i = ((row + (2 * x + 1) * w / (2 * dw)) * 4) as usize;
+                            let px = &self.last[i..i + 4];
+                            if self.main {
+                                out.extend_from_slice(px);
+                            } else {
+                                out.extend_from_slice(&[px[2], px[1], px[0], 255]);
+                            }
+                        }
+                    }
+                }
+                out
             }
         }
     }
@@ -997,15 +506,25 @@ float4 ps_main(VSOut i) : SV_TARGET {
                 DwmFlush();
             };
             let back = make(100, 100, 220, 300, 0);
-            let front = make(140, 125, 136, 228, WS_EX_NOREDIRECTIONBITMAP);
+            let front = make(140, 125, 136, 228, 0);
+            assert_ne!(MagInitialize(), 0);
+            paint(&front, 0x00ff00);
             paint(&back, 0x0000ff);
             let mut sampler = Sampler::default();
+            std::thread::sleep(Duration::from_millis(100));
             let frame = sampler.frame(front.0, true, true);
+            let mut affinity = 99;
+            assert_ne!(GetWindowDisplayAffinity(front.0, &mut affinity), 0);
+            assert_eq!(affinity, WDA_NONE);
+            let screen = GetDC(null_mut());
+            assert_eq!(GetPixel(screen, 208, 235), 0x00ff00);
+            ReleaseDC(null_mut(), screen);
             assert_eq!(frame.len(), 56 * 228 * 4 + 4);
             let i = 4 + 4 * (56 * 110 + 28);
             assert_eq!(&frame[i..i + 4], &[255, 0, 0, 255]);
             assert!(sampler.frame(front.0, false, true).is_empty());
             paint(&back, 0xff0000);
+            std::thread::sleep(Duration::from_millis(80));
             let mut frame = sampler.frame(front.0, false, true);
             for _ in 0..5 {
                 if !frame.is_empty() && &frame[i..i + 4] == &[0, 0, 255, 255] {
@@ -1023,13 +542,14 @@ float4 ps_main(VSOut i) : SV_TARGET {
             assert_eq!(payload, frame.len());
             eprintln!(
                 "121 static frames ({}): {} bytes vs {} without dedup, elapsed {:?}",
-                if sampler.dxgi.is_some() { "DXGI" } else { "GDI" },
+                "local filter",
                 payload,
                 frame.len() * 121,
                 start.elapsed()
             );
             ShowWindow(front.0, SW_HIDE);
             assert_eq!(sampler.frame(front.0, false, true), vec![0]);
+            MagUninitialize();
         }
     }
 }

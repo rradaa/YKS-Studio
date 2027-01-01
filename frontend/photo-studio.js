@@ -704,7 +704,10 @@
     const clip = $('#lbCompareBeforeClip');
     const divider = $('#lbCompareDivider');
     if (clip) clip.style.clipPath = `inset(0 ${100 - state.compareSplit}% 0 0)`;
-    if (divider) divider.style.left = `${state.compareSplit}%`;
+    if (divider) {
+      divider.style.left = `${state.compareSplit}%`;
+      divider.setAttribute('aria-valuenow', String(Math.round(state.compareSplit)));
+    }
   }
 
   function updateResolutionUI() {
@@ -1579,6 +1582,7 @@
     state.activeStroke = null;
     activeStrokeRef = null;
     state.compareMode = false;
+    state.compareSplit = 50;
     state.holdOriginal = false;
     $('#lbHoldOrigBtn')?.classList.remove('is-active');
     state.text.value = '';
@@ -1628,6 +1632,7 @@
     const tInp = $('#lbTextInput'); if (tInp) tInp.value = '';
     const wInp = $('#lbWatermarkInput'); if (wInp) wInp.value = '';
     $('#lbCompareBtn')?.classList.remove('is-active');
+    $('#lbCompareBtn')?.setAttribute('aria-pressed', 'false');
 
     syncControlsFromState();
     requestRender();
@@ -1798,6 +1803,7 @@
     // Compare Split & Hold Original
     $('#lbCompareBtn')?.addEventListener('click', (e) => {
       state.compareMode = !state.compareMode;
+      e.currentTarget.setAttribute('aria-pressed', String(state.compareMode));
       e.currentTarget.classList.toggle('is-active', state.compareMode);
       updateBeforeCanvas();
     });
@@ -1805,6 +1811,15 @@
     if (holdBtn) {
       const startHold = () => { state.holdOriginal = true; holdBtn.classList.add('is-active'); requestRender(); };
       const endHold = () => { if (!state.holdOriginal) return; state.holdOriginal = false; holdBtn.classList.remove('is-active'); requestRender(); };
+      holdBtn.addEventListener('keydown', e => {
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        e.preventDefault();
+        if (!e.repeat) startHold();
+      });
+      holdBtn.addEventListener('keyup', e => {
+        if (e.key === ' ' || e.key === 'Enter') endHold();
+      });
+      holdBtn.addEventListener('blur', endHold);
       holdBtn.addEventListener('pointerdown', startHold);
       window.addEventListener('pointerup', endHold);
       window.addEventListener('pointercancel', endHold);
@@ -1814,6 +1829,22 @@
 
     // Compare Divider Drag
     let draggingCompare = false;
+    const divider = $('#lbCompareDivider');
+    divider?.addEventListener('dblclick', () => {
+      state.compareSplit = 50;
+      updateBeforeCanvas();
+    });
+    divider?.addEventListener('keydown', e => {
+      const step = e.shiftKey ? 10 : 1;
+      if (e.key === 'ArrowLeft') state.compareSplit = Math.max(2, state.compareSplit - step);
+      else if (e.key === 'ArrowRight') state.compareSplit = Math.min(98, state.compareSplit + step);
+      else if (e.key === 'Home') state.compareSplit = 2;
+      else if (e.key === 'End') state.compareSplit = 98;
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      updateBeforeCanvas();
+    });
     $('#lbCompareDivider')?.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       draggingCompare = true;

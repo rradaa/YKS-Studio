@@ -1027,15 +1027,57 @@
       notesChanged(p); sidebar();
     });
     field.onkeydown = e => { if (e.key === 'Enter') add.click(); };
+    field.setAttribute('aria-label',field.placeholder);
     side.append(field, add);
-    for (const mark of [...list].sort((a,b) => a.page-b.page)) {
+    if (!list.length) return;
+    const search = element('input');
+    search.type = 'search';
+    search.placeholder = 'Ad veya sayfa ara';
+    search.setAttribute('aria-label','Yer imlerinde ara');
+    const count = element('small');
+    count.setAttribute('role','status');
+    side.append(search,count);
+    const rows = [...list].sort((a,b) => a.page-b.page).map(mark => {
       const row = element('div','mark');
-      row.append(button(mark.page+' · '+mark.name,mark.name,() => p.go(mark.page)),
-        button('×','Yer imini sil',() => {
-          list.splice(list.indexOf(mark),1); notesChanged(p); sidebar();
-        }));
+      const jump = button(mark.page+' · '+mark.name,mark.name,() => p.go(mark.page));
+      const rename = button('✎','Yer imini yeniden adlandır',() => {
+        const input = element('input');
+        input.maxLength = field.maxLength;
+        input.value = mark.name;
+        input.setAttribute('aria-label','Yeni yer imi adı');
+        const saveName = () => {
+          mark.name = input.value.trim() || 'Sayfa '+mark.page;
+          notesChanged(p);
+          jump.textContent = mark.page+' · '+mark.name;
+          jump.title = mark.name;
+          jump.setAttribute('aria-label',mark.name);
+          restore();
+          search.oninput();
+        };
+        const restore = () => { row.replaceChildren(jump,rename,remove); rename.focus(); };
+        input.onkeydown = e => {
+          if (!e.isComposing && e.key === 'Enter') { e.preventDefault(); saveName(); }
+        };
+        row.replaceChildren(input,button('✓','Adı kaydet',saveName),button('×','Vazgeç',restore));
+        input.select();
+      });
+      const remove = button('×','Yer imini sil',() => {
+        list.splice(list.indexOf(mark),1); notesChanged(p); sidebar();
+      });
+      row.append(jump,rename,remove);
       side.append(row);
-    }
+      return {mark,row};
+    });
+    search.oninput = () => {
+      const q = fold(search.value.trim());
+      let found = 0;
+      for (const {mark,row} of rows) {
+        row.hidden = !fold(mark.page+' '+mark.name).includes(q);
+        if (!row.hidden) found++;
+      }
+      count.textContent = found ? found+' / '+list.length+' yer imi' : 'Eşleşen yer imi yok';
+    };
+    search.oninput();
   }
   const fold = s => s.replace(/[İIı]/g,'i').toLowerCase().replace(/\s/g,' ');
   function setMode(next) {
@@ -1265,6 +1307,9 @@
     else if (!p || editing) return;
     else if (e.ctrlKey && ['KeyZ','KeyY'].includes(e.code)) inkAction(e.shiftKey || e.code==='KeyY' ? 'redo' : 'undo');
     else if (e.code === 'KeyM' && !e.ctrlKey && !e.altKey) { if(!held){held=true;magnify();} }
+    else if (p.r && e.key === 'Home') p.go(1);
+    else if (p.r && e.key === 'End') p.go(p.r.pdf.numPages);
+    else if (p.r && e.ctrlKey && e.code === 'KeyG') { p.input.focus(); p.input.select(); }
     else if (['PageDown','ArrowRight'].includes(e.key)) p.go(p.view.page+1);
     else if (['PageUp','ArrowLeft'].includes(e.key)) p.go(p.view.page-1);
     else return;

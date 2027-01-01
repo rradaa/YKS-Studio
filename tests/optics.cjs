@@ -220,6 +220,35 @@ async function run(){
     await rail.waitForTimeout(200);
     await rail.evaluate(()=>window.ext.restoreContext());
     await rail.locator('.glass-ready').waitFor();
+    const overlay=await context.newPage();
+    await overlay.addInitScript(()=>{
+      const handlers={};
+      window.__TAURI__={event:{
+        listen:async(name,fn)=>{handlers[name]=fn;},
+        emit:async()=>{}
+      }};
+      window.fire=(name,payload)=>handlers[name]({payload});
+      window.alpha=(canvas,x,y)=>canvas.getContext('2d').getImageData(x,y,1,1).data[3];
+    });
+    await overlay.goto(url+'draw-overlay.html');
+    await overlay.evaluate(()=>{
+      fire('overlay:state',{open:true});
+      fire('overlay:tool',{tool:'laser'});
+    });
+    await overlay.mouse.move(60,80);
+    await overlay.mouse.down();
+    await overlay.mouse.move(220,80,{steps:5});
+    await overlay.mouse.up();
+    await overlay.waitForFunction(()=>alpha(liveCanvas,200,80)>0);
+    await overlay.waitForFunction(()=>alpha(liveCanvas,200,80)===0);
+    assert.equal(await overlay.evaluate(()=>alpha(inkCanvas,200,80)),0);
+    await overlay.evaluate(()=>fire('overlay:tool',{tool:'pen'}));
+    await overlay.mouse.down();
+    await overlay.mouse.move(360,80,{steps:6});
+    await overlay.waitForFunction(()=>alpha(liveCanvas,240,80)>0);
+    await overlay.mouse.up();
+    assert.equal(await overlay.evaluate(()=>alpha(liveCanvas,240,80)),0);
+    assert.equal(await overlay.evaluate(()=>alpha(inkCanvas,240,80)),255);
     const fallback=await context.newPage();
     await fallback.addInitScript(()=>{
       const get=HTMLCanvasElement.prototype.getContext;

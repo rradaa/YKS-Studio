@@ -388,3 +388,8 @@ html:has(#pdfStudio[open]),body:has(#pdfStudio[open]) { overflow:hidden!importan
 }
 #pdfStudio .ocr-status { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
 #pdfStudio .ocr-status p { margin:0; }
+#pdfStudio .marks input[type=search] { margin: 12px 0 4px; }
+#pdfStudio .marks small { display:block; padding:4px; color:var(--text-muted); }
+#pdfStudio .marks .mark input { min-width:0; flex:1; }
+#pdfStudio .marks .mark button:not(:first-child) { flex:0 0 30px; padding:0; }
+#pdfStudio .marks .mark[hidden] { display:none; }

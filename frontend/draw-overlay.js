@@ -7,7 +7,7 @@
 
   const MAX_HISTORY = 25;
   const LASER_TTL_MS = 900;
-  const MAX_LASER_POINTS = 120;
+  const MAX_LASER_POINTS = 240;
   const HOLD_DELAY_MS = 450;
   const HOLD_MOVE_TOLERANCE = 5;
   const SMART_MIN_PATH_LEN = 28;
@@ -1144,6 +1144,29 @@
     liveCtx.restore();
   }
 
+  // Keep the light on the preview layer so exports and undo contain only the ink.
+  function drawNib(point, radius, color, opacity) {
+    const {x,y}=point;
+    const spread=radius*3.6;
+    const light=liveCtx.createRadialGradient(x,y,0,x,y,spread);
+    light.addColorStop(0,'white');
+    light.addColorStop(.12,'white');
+    light.addColorStop(.24,color);
+    light.addColorStop(1,'transparent');
+    liveCtx.save();
+    liveCtx.globalAlpha=opacity;
+    liveCtx.fillStyle=light;
+    liveCtx.fillRect(x-spread,y-spread,spread*2,spread*2);
+    liveCtx.beginPath();
+    liveCtx.arc(x,y,radius*.48,0,2*Math.PI);
+    liveCtx.fillStyle='white';
+    liveCtx.fill();
+    liveCtx.lineWidth=1;
+    liveCtx.strokeStyle=color;
+    liveCtx.stroke();
+    liveCtx.restore();
+  }
+
   function renderLaserFrame() {
     if (state.tool !== 'laser' || state.passthrough || !state.open) {
       stopLaserLoop();
@@ -1165,59 +1188,38 @@
       liveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       liveCtx.lineCap = 'round';
       liveCtx.lineJoin = 'round';
-      // Zero shadowBlur per segment: use layered additive strokes for 10x smoother 60fps glow
-      const baseGlow = Math.max(9, state.size * 2.8);
-      const baseMid = Math.max(5, state.size * 1.5);
-      const baseCore = Math.max(2, state.size * 0.52);
-
-      for (let i = 1; i < laserTrail.length; i += 1) {
-        const p0 = laserTrail[i - 1];
-        const p1 = laserTrail[i];
-        if (p1.breakBefore) continue;
-        const alpha = Math.max(0, 1 - (now - p1.t) / LASER_TTL_MS);
-        const eased = alpha * alpha;
-        const scale = 0.35 + 0.65 * alpha;
-
-        liveCtx.beginPath();
-        liveCtx.moveTo(p0.x, p0.y);
-        liveCtx.lineTo(p1.x, p1.y);
-
-        liveCtx.globalAlpha = eased * 0.18;
-        liveCtx.strokeStyle = p1.color;
-        liveCtx.lineWidth = baseGlow * scale;
-        liveCtx.stroke();
-
-        liveCtx.globalAlpha = eased * 0.42;
-        liveCtx.lineWidth = baseMid * scale;
-        liveCtx.stroke();
-
-        liveCtx.globalAlpha = eased * 0.92;
-        liveCtx.strokeStyle = '#ffffff';
-        liveCtx.lineWidth = baseCore * scale;
-        liveCtx.stroke();
+      // Batch adjacent samples by age so dense stylus input does not brighten every joint.
+      const bands = [];
+      let band;
+      for (let i=1; i<laserTrail.length; i++) {
+        const a=laserTrail[i-1], b=laserTrail[i], c=laserTrail[i+1];
+        if (b.breakBefore) { band=null; continue; }
+        const life=Math.max(0,1-(now-b.t)/LASER_TTL_MS);
+        const bucket=Math.floor(life*32);
+        if (!band || band.bucket!==bucket || band.color!==b.color) {
+          band={bucket,color:b.color,life,path:new Path2D()};
+          bands.push(band);
+          if (i===1 || a.breakBefore) band.path.moveTo(a.x,a.y);
+          else {
+            const prev=laserTrail[i-2];
+            band.path.moveTo((prev.x+a.x)/2,(prev.y+a.y)/2);
+          }
+        }
+        band.path.quadraticCurveTo(a.x,a.y,(a.x+b.x)/2,(a.y+b.y)/2);
+        if (!c || c.breakBefore) band.path.lineTo(b.x,b.y);
       }
-
-      const tip = laserTrail[laserTrail.length - 1];
-      const tipAlpha = Math.max(0, 1 - (now - tip.t) / LASER_TTL_MS);
-      if (tipAlpha > 0.05) {
-        const tipR = Math.max(5, state.size * 1.15);
-        liveCtx.globalAlpha = tipAlpha * 0.25;
-        liveCtx.fillStyle = tip.color;
-        liveCtx.beginPath();
-        liveCtx.arc(tip.x, tip.y, tipR * 1.9, 0, Math.PI * 2);
-        liveCtx.fill();
-
-        liveCtx.globalAlpha = tipAlpha * 0.85;
-        liveCtx.beginPath();
-        liveCtx.arc(tip.x, tip.y, tipR, 0, Math.PI * 2);
-        liveCtx.fill();
-
-        liveCtx.globalAlpha = tipAlpha;
-        liveCtx.fillStyle = '#ffffff';
-        liveCtx.beginPath();
-        liveCtx.arc(tip.x, tip.y, Math.max(2.2, state.size * 0.45), 0, Math.PI * 2);
-        liveCtx.fill();
+      const width=Math.max(4,state.size);
+      for (const [scale,alpha,white] of [[5,.065],[3,.14],[1.75,.38],[1,.96],[.42,.96,true]]) {
+        for (const {life,path,color} of bands) {
+          liveCtx.strokeStyle=white?'white':color;
+          liveCtx.globalAlpha=alpha*life*life*(3-2*life);
+          liveCtx.lineWidth=Math.max(.5,width*scale*(.12+.88*life));
+          liveCtx.stroke(path);
+        }
       }
+      const tip=laserTrail.at(-1);
+      const life=Math.max(0,1-(now-tip.t)/LASER_TTL_MS);
+      drawNib(tip,Math.max(6,width*1.35)*(.55+.45*life),tip.color,life*life);
 
       liveCtx.restore();
     }
@@ -1551,6 +1553,7 @@
         const { relaxPasses } = getSmoothingParams();
         const previewPts = relaxStrokePoints(strokePoints, relaxPasses);
         drawSmoothStroke(liveCtx, previewPts, { color: state.color, width: state.size, alpha: 1 });
+        if (previewPts.length) drawNib(previewPts.at(-1),Math.max(3,state.size*.65),state.color,.55);
       } else if (state.tool === 'highlighter') {
         const { relaxPasses } = getSmoothingParams();
         const previewPts = relaxStrokePoints(strokePoints, relaxPasses);

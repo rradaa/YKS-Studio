@@ -206,7 +206,24 @@ async function run() {
     assert.match(await pdf.locator('.thumb').nth(1).innerText(),/◆.*✎/);
     await click('[data-panel=marks]');
     assert.match(await pdf.locator('.mark').innerText(),/Yarın buradan/);
+    const marksSearch = pdf.getByLabel('Yer imlerinde ara');
+    await marksSearch.fill('eşleşmez');
+    assert.equal(await pdf.locator('.mark').isVisible(),false);
+    await marksSearch.fill('yarın');
+    await click('.mark [title="Yer imini yeniden adlandır"]');
+    await pdf.getByLabel('Yeni yer imi adı').fill('Geometri');
+    await press('Enter');
+    await marksSearch.fill('geometri');
+    assert.match(await pdf.locator('.mark').innerText(),/Geometri/);
     await click('.mark button');
+    await ready();
+    await press('Home');
+    await ready();
+    assert.deepEqual(await pages(),['1']);
+    await press('Control+g');
+    assert.equal(await page.evaluate(()=>document.activeElement.tagName),'INPUT');
+    await press('2');
+    await press('Enter');
     await ready();
     assert.deepEqual(await pages(),['2']);
     await press('Control+z');
@@ -463,6 +480,11 @@ async function run() {
     for(let i=0;i<2;i++){
       await page.locator('#galleryOpenStudioInput').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
       await page.waitForFunction(()=>window.PhotoStudio?.isOpen() && document.querySelector('#lbMainCanvas').width===512);
+      await page.locator('#lbCompareBtn').click();
+      const slider=page.locator('#lbCompareDivider');
+      await slider.press('Shift+ArrowRight');
+      assert.equal(await slider.getAttribute('aria-valuenow'),'60');
+      await page.locator('#lbCompareBtn').click();
       await page.locator('[data-lb-tab=draw]').click();
       const drawCanvas=page.locator('#lbDrawCanvas');
       const marked=()=>drawCanvas.evaluate(c=>c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]>0);

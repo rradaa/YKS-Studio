@@ -2,7 +2,17 @@
 
 YKS Studio, Windows için bir TYT ve AYT deneme takip uygulamasıdır. Genel ve branş denemelerini kaydedebilir, net değişimlerini grafiklerle izleyebilir ve hata defterinde tekrar gerektiren konuları işaretleyebilirsiniz.
 
-[Windows x64 için son sürümü indir](https://github.com/rradaa/YKS-Studio/releases/latest) · [1.5.1 sürüm notları](https://github.com/rradaa/YKS-Studio/releases/tag/v1.5.1)
+[Windows x64 için son sürümü indir](https://github.com/rradaa/YKS-Studio/releases/latest) · [1.5.2 sürüm notları](https://github.com/rradaa/YKS-Studio/releases/tag/v1.5.2)
+
+## 1.5.2 ile gelenler
+
+- **Denemeler** ekranında son denemeyi önceki bir kayıtla ders ders karşılaştırın. AYT grafiklerinde alan seçin, dönem ortalamasını ve en iyi neti görün.
+- **Branş Denemeleri** kartından dersin geçmişine gidin. Son altı denemenin soru sayısı eşitse son üç denemenin ortalamasını önceki üçüyle karşılaştırın.
+- **Hata Defteri** kayıtlarını ders, durum, tarih ve hata sıklığına göre inceleyin. Aynı konudaki farklı hata nedenlerini ve sayılarını görün.
+- **AI Stüdyo** içinde sohbet başlıklarını ve mesaj metinlerini cihazınızda arayın. Görsel içeren sohbetleri filtreleyin.
+- **PDF Stüdyo** yer imlerini arayın ve yeniden adlandırın. Ctrl+G ile sayfa numarasına, Home ve End ile ilk ve son sayfaya gidin.
+- **Fotoğraf Stüdyosu** karşılaştırma ayracını klavyeyle hareket ettirin veya çift tıklayarak ortalayın.
+- Windows cam efektleri ve kalem önizlemesi güncellendi. Deneme aramalarında sonuç bulunmadığında artık kayıtların boş olduğu izlenimi verilmiyor.
 
 ## PDF Stüdyo
 
@@ -37,6 +47,22 @@ Görüntüleyici çevrimdışı [PDF.js](https://github.com/mozilla/pdf.js) kull
 - **AI Stüdyo** ile sohbet edebilir, denemeleriniz için analiz isteyebilir ve görsel oluşturabilirsiniz. Çevrimiçi özellikler internet bağlantısı ve seçtiğiniz hizmete göre API anahtarı gerektirir. Analiz için gönderdiğiniz bilgiler ilgili hizmet tarafından işlenir.
 - **Fotoğraf Stüdyosu** ile görsel düzenleyebilir, ekran çizim araçlarıyla soru çözümü yapabilirsiniz.
 
+## Denemeleri karşılaştırma
+
+**Denemelerim** ekranında 7 gün, 30 gün veya tüm kayıtları seçin. Özet, grafikler ve geçmiş aynı dönemi kullanır. AYT grafiği başlangıçta dönemdeki son denemenin alanını gösterir. Grafiğin sağ üstünden başka bir alan seçebilirsiniz.
+
+Aynı grupta en az iki kayıt varsa grafiğin altındaki **Son denemeyi karşılaştır** bölümünü açın. Listeden eski bir denemeyi seçtiğinizde tablo, son denemenin ders ve toplam netlerinden seçilen denemenin netlerini çıkarır.
+
+Geçmişte ad, alan ya da not arayabilir, türü seçebilir ve tarihe veya nete göre sıralayabilirsiniz. Bu seçenekler yalnızca listeyi etkiler. **Filtreleri sıfırla** zaman aralığını da tüm kayıtlara döndürür.
+
+## Ders, hata ve sohbet geçmişi
+
+- **Branş Denemeleri** ekranında kartın kayıt sayısına tıklayarak dersin geçmişine gidin. Kart, son altı denemede soru sayısı aynıysa son üç netin ortalaması ile önceki üçün ortalaması arasındaki farkı gösterir.
+- **Hata Defteri** içinde ders ve durum filtrelerini birlikte kullanabilirsiniz. Bir konunun birden fazla hata nedeni varsa her nedenin sayısı görünür. Arama tüm nedenleri kapsar.
+- **AI Stüdyo** geçmişinde başlık ve mesaj metni cihazda aranır. Görselli sohbetleri ayrıca filtreleyebilirsiniz.
+- **PDF Stüdyo** içinde Ctrl+G sayfa numarasını seçer. Home ve End ilk ve son sayfaya gider. Yer imlerini ad veya sayfa numarasıyla arayın ve kalem simgesiyle yeniden adlandırın.
+- **Fotoğraf Stüdyosu** içinde önce/sonra ayracına çift tıklayarak ortalayın. Ayraç odaktayken sağ ve sol oklarla birer, Shift ile onar yüzde puanı hareket ettirin. Orijinali göster düğmesi odaktayken boşluk veya Enter tuşunu basılı tutabilirsiniz.
+
 ## Veriler ve yedekleme
 
 Denemeler, ayarlar, sohbet geçmişi ve galeri yerel kullanıcı klasöründe tutulur. Windows'ta klasörü açmak için Dosya Gezgini'nin adres çubuğuna `%APPDATA%\com.tytstudio.desktop` yazın.
@@ -52,12 +78,23 @@ Proje kökünden testleri çalıştırın ve Windows uygulamasını derleyin.
 ```powershell
 node tests/lists.cjs
 node tests/rendering.cjs
+node tests/storage-queue.cjs
+# Edge ve playwright-core ile
+node tests/progress.cjs
+node tests/sections.cjs
+# Edge, playwright-core ve pdf-lib ile
+node tests/optics.cjs
+node tests/pdf-viewer.cjs
+node tests/pdf-performance.cjs
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 cargo build --locked --release --manifest-path src-tauri/Cargo.toml
 ```
 
-Çıktı dosyası `src-tauri/target/release/yks-studio.exe` olur. Önceki sürüm etiketi yerel depoda varsa `node tests/lists.cjs v1.4.7` komutu eski ve yeni liste çıktılarını karşılaştırır. `node tests/rendering.cjs --bench` uzun çizgilerde nokta yumuşatma süresini ölçer. Bu ölçümler ekranın tamamının çizim süresini kapsamaz.
+Çıktı dosyası `src-tauri/target/release/yks-studio.exe` olur.
 
 ## Sürüm yayımlama
 
-Cargo, Tauri ve ayarlarda görünen sürüm numaraları birlikte güncellenir. `v` ile başlayan sürüm etiketleri [GitHub Actions iş akışını](.github/workflows/release.yml) tetikler. İş akışı Windows NSIS kurucusunu, güncelleyici imzasını ve güncelleme bildirim dosyasını yayımlar. Özel imzalama anahtarını ve parolasını yalnızca GitHub Actions sırlarında saklayın.
+1. Sürüm numarasını Cargo.toml, Cargo.lock içindeki yks-studio paketi, tauri.conf.json ve ayarlardaki sürüm rozeti için birlikte güncelleyin. Testleri çalıştırın.
+2. Windows x64 üzerinde Tauri CLI ile NSIS kurucusunu oluşturun. Güncelleyici imzası için uygulamanın açık anahtarıyla eşleşen özel anahtarı kullanın. Özel anahtarı ve parolayı depoya eklemeyin.
+3. Test edilen commit için yeni bir sürüm etiketi oluşturun. Etiket tek başına yayın başlatmaz. GitHub Releases taslağına kurucuyu, onun `.sig` dosyasını ve `latest.json` bildirimini ekleyin.
+4. Bildirimdeki `windows-x86_64` ve `windows-x86_64-nsis` girdilerinin aynı kurucu adresini ve imzayı içerdiğini kontrol edin. Kurucu imzasını doğruladıktan sonra taslağı yayımlayın.

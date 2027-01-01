@@ -96,6 +96,7 @@ pub fn run() {
                         }
                     }
                     "tray-quit" => {
+                        glass::shutdown();
                         if let Some(launcher) = app.get_webview_window("floating-launcher") {
                             let _ = launcher.destroy();
                         }
@@ -146,6 +147,7 @@ pub fn run() {
         .on_window_event(|window, event| match (window.label(), event) {
             ("main", tauri::WindowEvent::CloseRequested { .. }) => {
                 let app = window.app_handle();
+                glass::shutdown();
                 if let Some(launcher) = app.get_webview_window("floating-launcher") {
                     let _ = launcher.destroy();
                 }

@@ -1004,3 +1004,4 @@ html[data-theme="arctic-light"] .lb-shell {
     transition-duration: 0.01ms !important;
   }
 }
+.lb-compare-divider:focus-visible .lb-compare-handle { outline:3px solid var(--indigo); outline-offset:3px; }

@@ -1449,11 +1449,6 @@ pub fn overlay_open_impl(app: &AppHandle, state: &AppState) -> Result<OverlaySta
         .maximizable(false)
         .visible(false);
 
-        #[cfg(windows)]
-        {
-            builder = builder.no_redirection_bitmap(true);
-        }
-
         if let Some(ref mon) = target_monitor {
             let scale = mon.scale_factor().max(1.0);
             let pos = mon.position();
