@@ -1,6 +1,7 @@
 mod commands;
 mod dpapi;
 mod gemini;
+mod glass;
 mod state;
 mod storage;
 mod updater;
@@ -222,6 +223,8 @@ pub fn run() {
             commands::overlay_set_passthrough,
             commands::overlay_set_focusable,
             commands::overlay_get_state,
+            glass::launcher_surface,
+            glass::theme_surface,
             commands::launcher_set_visible,
             commands::launcher_set_expanded,
             commands::launcher_clamp_bounds,

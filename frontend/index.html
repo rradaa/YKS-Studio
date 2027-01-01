@@ -10,7 +10,7 @@
       var html = document.documentElement;
       html.classList.add('st-booting');
       try {
-        var allowedThemes = ['obsidian', 'midnight-emerald', 'amber-academia', 'crimson-focus', 'arctic-light', 'xmas-sampanya', 'xmas-kuzey', 'xmas-somine'];
+        var allowedThemes = ['obsidian', 'liquid-glass', 'midnight-emerald', 'amber-academia', 'crimson-focus', 'arctic-light', 'xmas-sampanya', 'xmas-kuzey', 'xmas-somine'];
         var raw = localStorage.getItem('yks-studio-settings-v1');
         var parsed = raw ? JSON.parse(raw) : null;
         var theme = parsed && allowedThemes.indexOf(parsed.theme) !== -1 ? parsed.theme : 'obsidian';
@@ -34,7 +34,10 @@
   <link rel="stylesheet" href="pdf-viewer.css"/>
   <script defer src="pdf-viewer.js"></script>
   <link rel="stylesheet" href="optics.css"/>
+  <link rel="stylesheet" href="liquid-theme.css"/>
   <script defer src="optics.js"></script>
+  <script defer src="glass-renderer.js"></script>
+  <script defer src="liquid-scene.js"></script>
 </head>
 <body>
   <div id="toast" class="st-toast" role="status" aria-live="polite"></div>
@@ -1088,6 +1091,10 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
               <span>Tema ve Simge</span>
             </button>
+            <button type="button" role="tab" aria-selected="false" class="st-settings-nav-btn" data-set-nav="sec-glass">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2C10 6 4 10 4 14a8 8 0 0 0 16 0c0-4-6-8-8-12Z"/><path d="M8 14a4 4 0 0 0 4 4"/></svg>
+              <span>Liquid Glass</span>
+            </button>
             <button type="button" role="tab" aria-selected="false" class="st-settings-nav-btn" data-set-nav="sec-yilbasi">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M2 12h20"/><path d="m4.93 4.93 14.14 14.14"/><path d="m19.07 4.93-14.14 14.14"/><path d="m12 6-2-2"/><path d="m12 6 2-2"/><path d="m12 18-2 2"/><path d="m12 18 2 2"/></svg>
               <span>Yılbaşı Modu</span>
@@ -1155,7 +1162,15 @@
                 </div>
                 <div class="st-theme-name-row"><span>Kuzey Açık</span></div>
               </button>
+              <button type="button" class="st-theme-card" data-theme-opt="liquid-glass" aria-describedby="liquidThemeHint">
+                <div class="st-theme-preview liquid-swatch">
+                  <div class="st-theme-bar"></div>
+                  <div class="st-theme-dots"><span></span><span></span></div>
+                </div>
+                <div class="st-theme-name-row"><span>Liquid Glass</span><small>Deneysel</small></div>
+              </button>
             </div>
+            <button id="openLiquidSettings" class="st-btn st-btn-secondary" type="button">Liquid Glass ayarları</button>
 
             <div style="display:flex;flex-direction:column;gap:10px;margin-top:6px">
               <span class="st-setting-label">Uygulama Simgesi</span>
@@ -1181,6 +1196,45 @@
                   <span>Minimal</span>
                 </button>
               </div>
+            </div>
+          </section>
+
+          <section id="sec-glass" class="st-settings-section" role="tabpanel" hidden>
+            <div class="st-setting-row">
+              <div class="st-setting-row-text">
+                <h3 class="st-settings-sec-title">Liquid Glass</h3>
+                <span class="st-setting-desc">Çubuklarda ve deneysel temada cam efektlerini kullan.</span>
+              </div>
+              <button id="glassToggle" type="button" role="switch" aria-checked="true" aria-label="Liquid Glass" class="st-switch">
+                <span class="st-switch-knob"></span>
+              </button>
+            </div>
+            <p id="liquidThemeHint" class="st-setting-desc">Arkadaki pencereler görünür. Gizlemek için pencere saydamlığını sıfırlayın.</p>
+            <div class="glass-sample">
+              <div class="glass-preview">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 21 5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg>
+                Canlı önizleme
+              </div>
+            </div>
+            <fieldset id="liquidControls" aria-label="Deneysel tema">
+              <div id="desktopRefractionRow" class="st-setting-row" hidden>
+                <div class="st-setting-row-text">
+                  <span class="st-setting-label">Masaüstü kırılması</span>
+                  <span class="st-setting-desc">Kalem modundaki gibi arkadaki görüntüyü yerel olarak işler. Pencere ekran paylaşımında gizlenebilir.</span>
+                </div>
+                <button id="desktopRefraction" type="button" role="switch" aria-label="Masaüstü kırılması" aria-checked="true" class="st-switch"><span class="st-switch-knob"></span></button>
+              </div>
+              <div id="desktopFrostRow" class="st-setting-row" title="Arkadaki pencereleri bulanıklaştırır. Windows sürümüne göre zemin koyulaşabilir." hidden>
+                <span class="st-setting-label">Buzlu cam (Windows)</span>
+                <button type="button" id="desktopFrost" role="switch" aria-label="Buzlu cam (Windows)" aria-checked="false" class="st-switch"><span class="st-switch-knob"></span></button>
+              </div>
+              <label class="st-setting-label"><span>Pencere saydamlığı</span><input type="range" name="window" min="0" max="38"/><output class="st-badge is-indigo font-mono"></output></label>
+              <label class="st-setting-label"><span>Panel saydamlığı</span><input type="range" name="panel" min="0" max="85"/><output class="st-badge is-indigo font-mono"></output></label>
+            </fieldset>
+            <fieldset id="glassControls" aria-label="Cam görünümü"></fieldset>
+            <div class="st-setting-row">
+              <span class="st-setting-desc">Değişiklikler otomatik kaydedilir.</span>
+              <button type="button" class="st-btn st-btn-secondary" id="glassReset">Varsayılana dön</button>
             </div>
           </section>
 
@@ -1409,7 +1463,7 @@
               <div class="st-setting-row-text">
                 <span style="display:inline-flex;align-items:center;gap:8px">
                   <span class="st-setting-label">YKS Studio</span>
-                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.5.0</span>
+                  <span id="settingsVersionBadge" class="st-badge is-indigo font-mono">v1.5.1</span>
                 </span>
                 <span id="settingsUpdateStatus" class="st-setting-desc">Otomatik güncelleme etkin · Çevrimdışı masaüstü sürümü</span>
               </div>
@@ -2084,7 +2138,7 @@
     const VIEW_STORE = 'tyt-studio-view';
     const DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest';
     const DEFAULT_IMAGE_MODEL = 'pollinations:sana';
-    const ALLOWED_THEMES = ['obsidian', 'midnight-emerald', 'amber-academia', 'crimson-focus', 'arctic-light', 'xmas-sampanya', 'xmas-kuzey', 'xmas-somine'];
+    const ALLOWED_THEMES = ['obsidian', 'liquid-glass', 'midnight-emerald', 'amber-academia', 'crimson-focus', 'arctic-light', 'xmas-sampanya', 'xmas-kuzey', 'xmas-somine'];
     const ALLOWED_ICONS = ['classic', 'emerald', 'amber', 'crimson', 'mono-light'];
     const DEFAULT_SETTINGS = {
       theme: 'obsidian',
@@ -4315,6 +4369,8 @@
     }
 
     function syncSettingsModalUI() {
+      window.studioOptics?.apply(appSettings.liquidGlass);
+      window.studioOptics?.applyThemeSettings(appSettings.glassTheme);
       applyTheme(appSettings.theme, { refreshCharts: false });
       applyIconVariant(appSettings.iconVariant, { syncNative: false });
 
@@ -6829,6 +6885,7 @@
       });
 
       // Ayarlar Modalı (#settingsModal) & Ekran Çizimi Butonu
+      window.studioOptics?.bindSettings(patch => saveSettings(patch));
       const switchSettingsTab = (tabId = 'sec-tema') => {
         $$('[data-set-nav]').forEach(b => {
           const active = b.dataset.setNav === tabId;
@@ -6852,6 +6909,7 @@
       };
 
       $('#settingsBtn')?.addEventListener('click', () => openSettings('sec-tema'));
+      $('#openLiquidSettings')?.addEventListener('click', () => switchSettingsTab('sec-glass'));
       $('#settingsModalClose')?.addEventListener('click', closeSettings);
       $('#settingsDoneBtn')?.addEventListener('click', closeSettings);
       $('#settingsModal')?.addEventListener('click', e => {
@@ -6866,7 +6924,9 @@
         const theme = btn.dataset.themeOpt;
         if (!theme) return;
         const isXmas = btn.dataset.xmasTheme === 'true';
-        saveSettings(isXmas ? { theme, christmasMode: true } : { theme });
+        if (theme === 'liquid-glass') {
+          saveSettings({ theme, liquidGlass: { ...appSettings.liquidGlass, enabled: true } });
+        } else saveSettings(isXmas ? { theme, christmasMode: true } : { theme });
       }));
 
       $$('[data-icon-opt]').forEach(btn => btn.addEventListener('click', () => {

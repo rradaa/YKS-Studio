@@ -20,6 +20,17 @@
   --fl-font-mono: 'Source Code Pro', ui-monospace, Consolas, monospace;
 }
 
+:root[data-theme="liquid-glass"] {
+  --fl-surface: #0c1d38ef;
+  --fl-surface-low: #0a1732de;
+  --fl-surface-high: #253f60df;
+  --fl-border: #c3eaff55;
+  --fl-text: #f5faff;
+  --fl-muted: #dbeaff;
+  --fl-accent: #aeeaff;
+  --fl-on-accent: #081122;
+}
+
 :root[data-theme="obsidian"] {
   --fl-surface: rgba(18, 18, 22, 0.94);
   --fl-surface-low: rgba(27, 28, 34, 0.95);
@@ -623,8 +634,8 @@ button:disabled {
 }
 .fl-root .fl-swatch:hover,.fl-root .fl-color-picker:hover { background:var(--fl-surface-high); }
 @media(prefers-reduced-motion:no-preference) {
-  .fl-root.is-expanded .fl-dock { animation:fl-expand .37s var(--ease) both; }
-  .fl-root.is-collapsed .fl-rail { animation:fl-return .36s var(--ease) both; }
+  .fl-root.is-expanded { animation:fl-expand .37s var(--ease) both; }
+  .fl-root.is-collapsed { animation:fl-return .36s var(--ease) both; }
   .fl-dock .fl-row { animation:fl-row-in .28s .055s var(--ease) both; }
   .fl-dock .fl-row-bottom { animation-delay:.095s; }
   .fl-root button svg { transition:scale .18s var(--ease); }

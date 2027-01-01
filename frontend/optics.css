@@ -10,9 +10,9 @@
 }
 .optic-bar {
   --prism:
-    radial-gradient(ellipse 76px 8px at var(--shine) 0%, #fff8, #bfe5ff26 45%, transparent),
-    radial-gradient(ellipse 88px 6px at calc(100% - var(--shine)) 100%, #ffe1bd59, #bda6ff1f 50%, transparent),
-    radial-gradient(ellipse 135px 52px at var(--shine) var(--shine-y), #d8edff14, transparent),
+    radial-gradient(ellipse 76px 8px at var(--shine) 0%, rgb(from #fff4 r g b / calc(alpha * var(--glass-shine,1))), #bfe5ff26 45%, transparent),
+    radial-gradient(ellipse 88px 6px at calc(100% - var(--shine)) 100%, rgb(from #ffe1bd30 r g b / calc(alpha * var(--glass-shine,1))), #bda6ff1f 50%, transparent),
+    radial-gradient(ellipse 135px 52px at var(--shine) var(--shine-y), rgb(from #d8edff14 r g b / calc(alpha * var(--glass-shine,1))), transparent),
     linear-gradient(120deg,#dbf4ff0d,transparent 18% 78%,#dec7ff0a);
   --edge:inset 0 1px 1px #fff2,inset 1px 0 2px #abeaff29,
     inset -1px -1px 2px #ebd5ff21,inset 0 -3px 6px #4775a012;
@@ -32,29 +32,127 @@ html:is([data-theme=arctic-light],[data-theme=xmas-somine]) .optic-bar {
 }
 .st-header .optic-bar::before,.st-dock.optic-bar,.st-glass-composer.optic-bar,
 .lb-glass.optic-bar,#pdfStudio header .glass-bar.optic-bar {
-  backdrop-filter:blur(2.6px) saturate(145%) var(--refraction,blur(9px));
+  backdrop-filter:blur(calc(2.6px * var(--glass-blur,1))) saturate(145%) var(--refraction,blur(calc(9px * var(--glass-blur,1))));
 }
 .st-header:not(.is-scrolled) .optic-bar::before {
   backdrop-filter:none;
 }
 body.is-ai-glass-chat .st-header .optic-bar::before {
-  backdrop-filter:blur(2.6px) saturate(145%) var(--refraction,blur(9px));
+  backdrop-filter:blur(calc(2.6px * var(--glass-blur,1))) saturate(145%) var(--refraction,blur(calc(9px * var(--glass-blur,1))));
 }
-/* Lighting on the transparent drawing window follows both axes. */
-.fl-root :is(.fl-rail,.fl-dock,.fl-size-popover).optic-bar {
+/* The PDF header stays in its own row. The document never slides under it. */
+#pdfStudio header { position:relative; z-index:2; }
+.fl-root { position:relative; }
+.optic-scene {
+  position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+}
+#pdfStudio header .glass-bar.optic-bar,.fl-root .optic-bar {
+  --skin:linear-gradient(165deg,#ffffff1f,transparent 34% 70%,#ddeaff12);
+  --glint:radial-gradient(ellipse 90px 32px at var(--shine) var(--shine-y),rgb(from #ffffff16 r g b / calc(alpha * var(--glass-shine,1))),transparent);
+  --frost:linear-gradient(#0b11274a,#060a1c70);
+  --bevel:inset 0 1px 1px #fff7,inset 1px 0 1px #fff5,inset -1px -1px 1px #c1eaff61,
+    inset 0 -3px 5px #04205936,inset 0 4px 7px #fff1;
   position:relative;
-  background:var(--prism),
-    radial-gradient(ellipse 82px 76px at var(--shine) var(--shine-y),color-mix(in srgb,var(--fl-accent) 14%,transparent),transparent),
-    linear-gradient(135deg,#ffffff15,transparent 32% 70%,#b3d6ff0f),
-    color-mix(in srgb,var(--fl-surface) 86%,transparent);
-  box-shadow:var(--edge),inset 0 0 6px #bfdfff1a,0 2px 5px #0003;
+  border:1px solid #ffffff29;
+  background:var(--glint),var(--skin),var(--frost);
+  backdrop-filter:blur(calc(2px * var(--glass-blur,1))) saturate(118%) var(--refraction,blur(calc(7px * var(--glass-blur,1))));
+  box-shadow:var(--bevel),0 1px 2px #0b123332,0 8px 22px -5px #03091b45;
+  text-shadow:0 1px 3px #0009;
 }
-.fl-root .optic-bar::before {
+#pdfStudio header .glass-bar.optic-bar { border-radius:23px; }
+#pdfStudio header .header-actions .glass-bar.optic-bar { padding-inline:12px; }
+#pdfStudio header .optic-bar :is(button,input,small,.tab),#pdfStudio header button.optic-bar {
+  text-shadow:inherit; color:#fff;
+}
+#pdfStudio header .optic-bar svg,.fl-root .optic-bar button svg {
+  filter:drop-shadow(0 1px 2px #0006);
+}
+#pdfStudio header .optic-bar::after,.fl-root .optic-bar::before {
   content:''; position:absolute; inset:-1px; pointer-events:none;
-  border-radius:inherit; padding:1.5px;
+  border-radius:inherit; padding:1.25px;
   background:
-    radial-gradient(90px 90px at var(--shine) var(--shine-y),#fff9,#a5eaff40 60%,transparent),
-    linear-gradient(130deg,#fff9,#81caff1c 22%,transparent 43%,#b9a1ff26 78%,#ffeed48c);
+    radial-gradient(85px 65px at var(--shine) var(--shine-y),#fff9,transparent),
+    linear-gradient(135deg,#fff9,#a4dfff22 20%,transparent 42% 66%,#bdaeff36 83%,#fff9);
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   mask-composite:exclude;
 }
+.fl-root :is(.fl-rail,.fl-dock,.fl-size-popover).optic-bar {
+  border-radius:24px;
+  background:var(--glint),var(--skin),color-mix(in srgb,var(--fl-surface) 52%,transparent);
+  box-shadow:var(--bevel),0 2px 5px #0004;
+}
+.fl-root .fl-rail .fl-rail-btn {
+  border-radius:50%; color:var(--fl-text);
+}
+.fl-root .fl-rail .fl-rail-btn.is-danger { color:var(--fl-danger); }
+.fl-root .fl-rail .fl-rail-btn.is-passthrough[aria-pressed=true] { color:var(--fl-on-secondary); }
+.optic-output { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.glass-ready > .optic-scene { display:none; }
+.fl-root.glass-ready .optic-bar {
+  backdrop-filter:none;
+  background:var(--glint);
+  border-color:transparent;
+  box-shadow:0 1px 2px #0b12332b,0 10px 23px -7px #03091b52;
+}
+.fl-root.glass-ready .optic-bar::before {
+  opacity:calc(.5 * var(--glass-shine,1)); padding:1px;
+}
+.fl-root.glass-ready .optic-bar[data-bright] button:not(.is-active,[aria-pressed=true],.fl-mode-btn) {
+  color:#181b25; text-shadow:0 1px 2px #fffa;
+}
+.fl-root .optic-bar[data-bright] button svg { filter:none; }
+
+.fl-root.glass-ready .fl-dock:not([data-bright]) :is(.fl-tool-btn,.fl-icon-btn,.fl-board-btn,.fl-size-dot,.fl-size-readout,.fl-grip):not(.is-active,.is-danger) {
+  color:#fff;
+}
+.fl-root.glass-ready .fl-dock[data-bright] :is(.fl-size-readout,.fl-grip) { color:#1d2031; }
+.fl-root.glass-ready .optic-bar[data-bright] button:not(.is-active,[aria-pressed=true],.fl-mode-btn):hover {
+  background:#0001;
+}
+.fl-root.glass-ready .fl-dock button:not(.fl-swatch,.fl-mode-btn) { border-radius:50%; }
+.fl-root.glass-ready .fl-dock button.is-active:not(.fl-swatch) {
+  background:color-mix(in srgb,var(--fl-accent) 21%,#101627c9);
+  color:white; box-shadow:inset 0 1px 1px #fffa,0 2px 5px #0003;
+}
+.fl-root.glass-ready .fl-dock .fl-mode-btn:not([aria-pressed=true]) {
+  background:#10162978; color:white; box-shadow:inset 0 1px 1px #fff5;
+}
+
+#pdfStudio header .glass-bar.optic-bar {
+  backdrop-filter:none;
+  background:var(--glint),linear-gradient(167deg,#ffffff0e,transparent 34% 72%,#ffffff07);
+  box-shadow:inset 0 1px 1px #ffffff29,inset 1px 0 1px #ffffff23,
+    inset -1px -1px 1px #ffffff24,0 6px 14px -6px #0009;
+}
+#pdfStudio header .glass-bar.optic-bar::after { opacity:calc(.55 * var(--glass-shine,1)); padding:1px; }
+
+.glass-sample {
+  display:grid; place-items:center; min-height:116px; border-radius:16px;
+  background: radial-gradient(circle at 26% 118%,#42d8e5 0 22%,transparent 22.5%),
+    radial-gradient(circle at 74% -48%,#ffb788 0 30%,transparent 30.5%),
+    repeating-linear-gradient(118deg,transparent 0 14px,#fff3 15px 17px,transparent 18px 29px),
+    linear-gradient(115deg,#124887,#7153dd 50%,#ec7697);
+}
+.glass-preview {
+  display:flex; align-items:center; gap:10px; padding:16px 30px; border-radius:28px;
+  color:white; font-weight:600; font-size:14px; text-shadow:0 1px 3px #0008;
+  background:var(--prism),linear-gradient(#10111a45,#10111a75);
+  box-shadow:var(--edge),0 8px 20px #17143642;
+  backdrop-filter:blur(calc(2.6px * var(--glass-blur,1))) saturate(145%) var(--refraction,blur(calc(9px * var(--glass-blur,1))));
+}
+#glassControls { display:grid; gap:16px; border:0; padding:6px 0; margin:0; min-width:0; }
+#glassControls:disabled { opacity:.5; }
+#glassControls label { display:grid; grid-template-columns:110px 1fr 56px; align-items:center; gap:12px; }
+#glassControls input { min-width:0; width:100%; accent-color:var(--indigo-light); cursor:pointer; }
+#glassControls output { justify-self:end; }
+#glassReset { font-size:13px; white-space:nowrap; }
+html[data-glass-off] :is(.optic-scene,.optic-output,#pdfStudio header .optic-bar::after,.fl-root .optic-bar::before) { display:none; }
+html[data-glass-off] :is(.st-header .optic-bar)::before,
+html[data-glass-off] :is(.st-dock,.st-glass-composer,.lb-glass,.glass-preview,#pdfStudio header .glass-bar,.fl-root .optic-bar).optic-bar {
+  backdrop-filter:none !important; box-shadow:none !important; background:#212332 !important;
+}
+html[data-glass-off]:is([data-theme=arctic-light],[data-theme=xmas-somine]) .st-header .optic-bar::before,
+html[data-glass-off]:is([data-theme=arctic-light],[data-theme=xmas-somine]) :is(.st-dock,.st-glass-composer).optic-bar {
+  background:#f5f6fc !important;
+}
+html[data-glass-off] #launcherRoot.fl-root .optic-bar { background:var(--fl-surface) !important; }

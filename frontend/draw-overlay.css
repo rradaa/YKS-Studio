@@ -12,6 +12,18 @@
   --do-font-body: 'Commissioner', 'Segoe UI', system-ui, sans-serif;
 }
 
+:root[data-theme="liquid-glass"] {
+  --do-surface: #0c1d38e0;
+  --do-border: #c3eaff55;
+  --do-text: #f5faff;
+  --do-accent: #aeeaff;
+  --do-on-accent: #081122;
+}
+:root[data-theme="liquid-glass"] :is(.do-toast,.do-text-editor,.do-text-btn) {
+  background-image: linear-gradient(140deg,#e6faff21,transparent 62%,#cbbeff14);
+  box-shadow: inset 0 1px 1px #ffffff66,inset 1px -1px 2px #c0eaff40,0 5px 16px #05112436;
+}
+
 :root[data-theme="obsidian"] {
   --do-accent: #818cf8;
   --do-on-accent: #10112b;

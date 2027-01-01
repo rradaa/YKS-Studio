@@ -2,7 +2,7 @@
 
 YKS Studio, Windows için bir TYT ve AYT deneme takip uygulamasıdır. Genel ve branş denemelerini kaydedebilir, net değişimlerini grafiklerle izleyebilir ve hata defterinde tekrar gerektiren konuları işaretleyebilirsiniz.
 
-[Windows x64 için son sürümü indir](https://github.com/rradaa/YKS-Studio/releases/latest) · [1.5.0 sürüm notları](https://github.com/rradaa/YKS-Studio/releases/tag/v1.5.0)
+[Windows x64 için son sürümü indir](https://github.com/rradaa/YKS-Studio/releases/latest) · [1.5.1 sürüm notları](https://github.com/rradaa/YKS-Studio/releases/tag/v1.5.1)
 
 ## PDF Stüdyo
 

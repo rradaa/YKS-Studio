@@ -67,6 +67,7 @@
 
   function applyThemeAndIcon(settings) {
     if (!settings || typeof settings !== 'object') return;
+    if (settings.liquidGlass) window.studioOptics?.apply(settings.liquidGlass);
     if (typeof settings.theme === 'string' && settings.theme.trim()) {
       document.documentElement.dataset.theme = settings.theme.trim();
     }
@@ -276,11 +277,13 @@
         const outgoing=opening?compactRail:dockPanel;
         const motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
         // Animate inside the old native window before resizing it to the new shape.
+        let exit;
         if(motion && !outgoing.hidden) {
-          await outgoing.animate([
+          exit=root.animate([
             {opacity:1,scale:'1'},
             {opacity:0,scale:opening?'.88 .62':'.76 .88',filter:'blur(3px)'}
-          ],{duration:150,easing:'cubic-bezier(.52,0,.78,.4)',fill:'forwards'}).finished;
+          ],{duration:150,easing:'cubic-bezier(.52,0,.78,.4)',fill:'forwards'});
+          await exit.finished;
         }
         try {
           if(invoke) await invoke('launcher_set_expanded',{
@@ -290,7 +293,7 @@
           showExpandedView(opening);
           if(opening) emitToolState();
         } finally {
-          outgoing.getAnimations().forEach(a=>a.cancel());
+          exit?.cancel();
         }
       }
     } catch (err) {

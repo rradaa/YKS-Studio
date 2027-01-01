@@ -1,0 +1,6 @@
+{
+  "identifier": "main-glass",
+  "description": "Allow the main window to toggle desktop blur for Liquid Glass.",
+  "windows": ["main"],
+  "permissions": ["core:window:allow-set-effects"]
+}

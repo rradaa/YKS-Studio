@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "YKS Studio",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "identifier": "com.tytstudio.desktop",
   "build": {
     "frontendDist": "../frontend"
@@ -16,7 +16,8 @@
         "height": 940,
         "minWidth": 980,
         "minHeight": 700,
-        "backgroundColor": "#09090b",
+        "transparent": true,
+        "noRedirectionBitmap": true,
         "resizable": true,
         "center": true,
         "visible": false

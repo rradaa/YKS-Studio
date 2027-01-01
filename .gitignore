@@ -37,4 +37,5 @@ gemini-api-key.bin
 /update-backup/
 /backups/
 /coverage/
+/tmp/
 *.log
